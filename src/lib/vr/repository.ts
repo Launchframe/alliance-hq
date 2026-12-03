@@ -52,6 +52,7 @@ import { isNativeAlliance } from "@/lib/native-alliance/operating-mode";
 import { buildFlagReason, peerMaxExcludingMember, peerMaxInstituteLevelExcludingMember, shouldAnomalyConfirm } from "@/lib/vr/anomaly";
 import { MAX_DISCORD_LINKS_PER_USER, type VrEventSource } from "@/lib/vr/constants";
 import { coerceInstituteLevelFromBaseVr, validateBaseVrForSeason } from "@/lib/vr/institute-levels.shared";
+import { normalizeWarRankVrBonus } from "@/lib/vr/effective-vr.shared";
 import { shouldApplySeasonVrWrite } from "@/lib/vr/season-high-write.shared";
 import { maxAllowedDowngradeForSeason } from "@/lib/vr/validation";
 import {
@@ -1645,15 +1646,39 @@ export async function listWeeklyPassActiveByAlliance(
   );
 }
 
+export async function listWarRankVrBonusByAlliance(
+  allianceId: string,
+): Promise<Map<string, number>> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      ashedMemberId: schema.commanderAllianceMemberships.ashedMemberId,
+      warRankVrBonus: schema.commanders.warRankVrBonus,
+    })
+    .from(schema.commanderAllianceMemberships)
+    .innerJoin(
+      schema.commanders,
+      eq(schema.commanderAllianceMemberships.commanderId, schema.commanders.id),
+    )
+    .where(eq(schema.commanderAllianceMemberships.allianceId, allianceId));
+
+  return new Map(rows.map((row) => [row.ashedMemberId, row.warRankVrBonus]));
+}
+
 export async function getCommanderByAshedMemberId(
   ashedMemberId: string,
   allianceId: string,
-): Promise<{ commanderId: string; weeklyPassActive: boolean } | null> {
+): Promise<{
+  commanderId: string;
+  weeklyPassActive: boolean;
+  warRankVrBonus: number;
+} | null> {
   const db = getDb();
   const [row] = await db
     .select({
       commanderId: schema.commanderAllianceMemberships.commanderId,
       weeklyPassActive: schema.commanders.weeklyPassActive,
+      warRankVrBonus: schema.commanders.warRankVrBonus,
     })
     .from(schema.commanderAllianceMemberships)
     .innerJoin(
@@ -1819,6 +1844,62 @@ export async function setWeeklyPass(input: {
       severity: "update",
       payload: {},
     });
+    return true;
+  });
+}
+
+export class WarRankVrBonusTargetChangedError extends Error {
+  constructor() {
+    super("war_rank_vr_bonus_target_changed");
+    this.name = "WarRankVrBonusTargetChangedError";
+  }
+}
+
+/**
+ * Self-reported Faction War Rank virus resistance. Scoped to the HQ user's own
+ * linked Commander; the caller must already have proven that link.
+ */
+export async function setWarRankVrBonus(input: {
+  commanderId: string;
+  allianceId: string;
+  ashedMemberId: string;
+  warRankVrBonus: number;
+}): Promise<boolean> {
+  const bonus = normalizeWarRankVrBonus(input.warRankVrBonus);
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select({ bonus: schema.commanders.warRankVrBonus })
+      .from(schema.commanders)
+      .innerJoin(
+        schema.commanderAllianceMemberships,
+        eq(
+          schema.commanderAllianceMemberships.commanderId,
+          schema.commanders.id,
+        ),
+      )
+      .where(
+        and(
+          eq(schema.commanders.id, input.commanderId),
+          eq(schema.commanderAllianceMemberships.allianceId, input.allianceId),
+          eq(
+            schema.commanderAllianceMemberships.ashedMemberId,
+            input.ashedMemberId,
+          ),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!current) throw new WarRankVrBonusTargetChangedError();
+    if (current.bonus === bonus) return false;
+    const now = new Date();
+    await tx
+      .update(schema.commanders)
+      .set({
+        warRankVrBonus: bonus,
+        warRankVrBonusUpdatedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(schema.commanders.id, input.commanderId));
     return true;
   });
 }

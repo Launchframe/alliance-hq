@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { effectiveBaseVr, WEEKLY_PASS_BOOST } from "@/lib/vr/effective-vr.shared";
+import {
+  effectiveBaseVr,
+  vrBreakdownTerms,
+  WAR_RANK_VR_BONUS_MAX,
+  WEEKLY_PASS_BOOST,
+} from "@/lib/vr/effective-vr.shared";
 import {
   buildLeaderboardRows,
   buildTakedownTeams,
@@ -16,6 +21,7 @@ function sampleRow(
   thp: number,
   name?: string,
   weeklyPassActive = false,
+  warRankVrBonus = 0,
 ) {
   return {
     ashedMemberId: id,
@@ -25,6 +31,7 @@ function sampleRow(
     totalHeroPower: thp,
     kills: null,
     weeklyPassActive,
+    warRankVrBonus,
     flagged: false,
     flagReason: null,
   };
@@ -253,6 +260,97 @@ describe("leaderboard", () => {
   it("effectiveBaseVr adds weekly pass boost when active", () => {
     expect(effectiveBaseVr(7500, false)).toBe(7500);
     expect(effectiveBaseVr(7500, true)).toBe(7500 + WEEKLY_PASS_BOOST);
+  });
+
+  it("effectiveBaseVr adds the Faction War Rank bonus with or without the pass", () => {
+    expect(effectiveBaseVr(8000, false, 500)).toBe(8500);
+    expect(effectiveBaseVr(8000, true, 500)).toBe(8000 + WEEKLY_PASS_BOOST + 500);
+    expect(effectiveBaseVr(8000, true, -50)).toBe(8000 + WEEKLY_PASS_BOOST);
+    expect(effectiveBaseVr(8000, false, WAR_RANK_VR_BONUS_MAX + 1)).toBe(
+      8000 + WAR_RANK_VR_BONUS_MAX,
+    );
+  });
+
+  it("vrBreakdownTerms lists only the boosts that apply", () => {
+    expect(vrBreakdownTerms(8000, false)).toEqual([8000]);
+    expect(vrBreakdownTerms(8000, true)).toEqual([8000, WEEKLY_PASS_BOOST]);
+    expect(vrBreakdownTerms(8000, true, 500)).toEqual([
+      8000,
+      WEEKLY_PASS_BOOST,
+      500,
+    ]);
+    expect(vrBreakdownTerms(8000, false, 500)).toEqual([8000, 500]);
+  });
+
+  it("defaults the weekly pass on and the war rank bonus to zero for unmapped members", () => {
+    const rows = buildLeaderboardRows(
+      [
+        {
+          id: "1",
+          allianceId: "a",
+          ashedMemberId: "m1",
+          seasonKey: "6",
+          highestBaseVr: 8000,
+          instituteLevel: 18,
+          flaggedAt: null,
+          flagReason: null,
+          updatedByDiscordUserId: null,
+          updatedByHqUserId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+      [{ id: "m1", current_name: "One", total_hero_power: 1 }] as never[],
+      [],
+      "6",
+    );
+    expect(rows[0]).toMatchObject({ weeklyPassActive: true, warRankVrBonus: 0 });
+
+    const withBonus = buildLeaderboardRows(
+      [
+        {
+          id: "1",
+          allianceId: "a",
+          ashedMemberId: "m1",
+          seasonKey: "6",
+          highestBaseVr: 8000,
+          instituteLevel: 18,
+          flaggedAt: null,
+          flagReason: null,
+          updatedByDiscordUserId: null,
+          updatedByHqUserId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+      [{ id: "m1", current_name: "One", total_hero_power: 1 }] as never[],
+      [],
+      "6",
+      new Map([["m1", false]]),
+      undefined,
+      new Map([["m1", 500]]),
+    );
+    expect(withBonus[0]).toMatchObject({
+      weeklyPassActive: false,
+      warRankVrBonus: 500,
+    });
+  });
+
+  it("selects takedown leads using the Faction War Rank bonus", () => {
+    const rows = [
+      sampleRow("base-leader", 8000, 900, "Base Leader", true),
+      sampleRow("war-rank", 7600, 850, "War Rank", true, 500),
+      ...Array.from({ length: 8 }, (_, index) =>
+        sampleRow(`m${index + 1}`, 7000 - index * 100, 800 - index * 10, `P${index}`),
+      ),
+    ];
+
+    const result = buildTakedownTeams(rows, 1);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.teams[0]?.rallyLead.ashedMemberId).toBe("war-rank");
+    expect(result.teams[0]?.effectiveVr).toBe(7600 + WEEKLY_PASS_BOOST + 500);
   });
 
   it("buildTakedownTeams uses effective VR when weekly pass is active", () => {
