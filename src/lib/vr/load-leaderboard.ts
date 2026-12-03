@@ -4,6 +4,7 @@ import {
   listDiscordLinksByAlliance,
   listFlaggedSeasonVr,
   listLeaderboardRows,
+  listWarRankVrBonusByAlliance,
   listWeeklyPassActiveByAlliance,
   resolveSeasonKey,
 } from "@/lib/vr/repository";
@@ -39,6 +40,7 @@ export async function loadViralResistanceLeaderboard(
     weeklyPassByMemberId,
     progressChart,
     commanderStats,
+    warRankVrBonusByMemberId,
   ] = await Promise.all([
     listLeaderboardRows(allianceId, seasonKey),
     listDiscordLinksByAlliance(allianceId),
@@ -50,6 +52,7 @@ export async function loadViralResistanceLeaderboard(
       viewerCommanderId: viewer?.commanderId,
     }),
     loadCommanderRosterStatsByMember(allianceId),
+    listWarRankVrBonusByAlliance(allianceId),
   ]);
   const commanderThpByMemberId = new Map(
     [...commanderStats.entries()].map(([id, stats]) => [
@@ -66,6 +69,7 @@ export async function loadViralResistanceLeaderboard(
       seasonKey,
       weeklyPassByMemberId,
       commanderThpByMemberId,
+      warRankVrBonusByMemberId,
     ),
     progressChart,
   };
