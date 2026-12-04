@@ -4528,8 +4528,9 @@
     "tableLevel": "Base VR",
     "updateFailed": "Could not update VR.",
     "updateVr": "Set institute level",
-    "vrBreakdownBaseOnly": "{base}",
-    "vrBreakdownWithPass": "{base} + {pass}",
+    "warRankHint": "Musim 6 dan seterusnya. Masukkan bonus Resistensi Virus yang ditampilkan di Efek Buff pada layar Peringkat Perang Faksi Anda.",
+    "warRankLabel": "Resistensi virus Peringkat Perang Faksi",
+    "warRankUpdateFailed": "Tidak dapat memperbarui bonus Peringkat Perang Faksi.",
     "weeklyPassLabel": "Weekly pass active (+250 VR)",
     "weeklyPassUpdateFailed": "Could not update weekly pass."
   },

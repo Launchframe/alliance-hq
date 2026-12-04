@@ -5,13 +5,22 @@ import {
   getAllianceById,
   listDiscordLinksByAlliance,
   listLeaderboardRows,
+  listWarRankVrBonusByAlliance,
   listWeeklyPassActiveByAlliance,
   resolveSeasonKey,
 } from "@/lib/vr/repository";
 
 export async function loadAllianceLeaderboard(allianceId: string) {
   const seasonKey = await resolveSeasonKey(allianceId);
-  const [seasonRows, links, members, alliance, weeklyPassByMemberId, commanderStats] =
+  const [
+    seasonRows,
+    links,
+    members,
+    alliance,
+    weeklyPassByMemberId,
+    commanderStats,
+    warRankVrBonusByMemberId,
+  ] =
     await Promise.all([
       listLeaderboardRows(allianceId, seasonKey),
       listDiscordLinksByAlliance(allianceId),
@@ -19,6 +28,7 @@ export async function loadAllianceLeaderboard(allianceId: string) {
       getAllianceById(allianceId),
       listWeeklyPassActiveByAlliance(allianceId),
       loadCommanderRosterStatsByMember(allianceId),
+      listWarRankVrBonusByAlliance(allianceId),
     ]);
   const commanderThpByMemberId = new Map(
     [...commanderStats.entries()].map(([id, stats]) => [
@@ -33,6 +43,7 @@ export async function loadAllianceLeaderboard(allianceId: string) {
     seasonKey,
     weeklyPassByMemberId,
     commanderThpByMemberId,
+    warRankVrBonusByMemberId,
   );
   return { seasonKey, allianceTag: alliance?.tag ?? null, rows };
 }

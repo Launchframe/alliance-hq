@@ -4,7 +4,10 @@ import {
 } from "@/lib/discord/i18n";
 import { getCommanderKillsState } from "@/lib/kills/repository";
 import { getCommanderThpState, getCommanderIdForMember } from "@/lib/thp/repository";
-import { effectiveBaseVr } from "@/lib/vr/effective-vr.shared";
+import {
+  DEFAULT_WEEKLY_PASS_ACTIVE,
+  effectiveBaseVr,
+} from "@/lib/vr/effective-vr.shared";
 import { instituteLevelForBaseVr } from "@/lib/vr/institute-levels.shared";
 import { listDiscordLinksForStatusQuery } from "@/lib/vr/bot-member-links.server";
 import {
@@ -70,7 +73,8 @@ export async function handleDiscordWhatIsMyVr(input: {
     const level = instituteLevelForBaseVr(seasonKey, seasonHigh) ?? "?";
     const effectiveVr = effectiveBaseVr(
       seasonHigh,
-      commander?.weeklyPassActive ?? false,
+      commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
+      commander?.warRankVrBonus ?? 0,
     );
     lines.push(
       t("query.vrStatus", {

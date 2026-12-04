@@ -20,7 +20,10 @@ import {
   discordBotPendingMatchesCaller,
   gameUidFromDiscordLinkPending,
 } from "@/lib/vr/discord-bot-pending-binding.shared";
-import { effectiveBaseVr } from "@/lib/vr/effective-vr.shared";
+import {
+  DEFAULT_WEEKLY_PASS_ACTIVE,
+  effectiveBaseVr,
+} from "@/lib/vr/effective-vr.shared";
 import {
   processLinkCommand,
   processLinkFuzzyPick,
@@ -1763,7 +1766,8 @@ export async function handleDiscordVrSlash(input: {
         instituteLevelForBaseVr(seasonKey, processed.action.vr) ?? "?";
       const effectiveVr = effectiveBaseVr(
         processed.action.vr,
-        commander?.weeklyPassActive ?? false,
+        commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
+        commander?.warRankVrBonus ?? 0,
       );
       processed.reply = translate("vr.success", {
         level: instituteLevel,
@@ -2094,7 +2098,8 @@ export async function handleDiscordVrButtonConfirm(input: {
         instituteLevelForBaseVr(season.seasonKey, processed.action.vr) ?? "?";
       const effectiveVr = effectiveBaseVr(
         processed.action.vr,
-        commander?.weeklyPassActive ?? false,
+        commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
+        commander?.warRankVrBonus ?? 0,
       );
       processed.reply = translate("vr.success", {
         level: instituteLevel,
