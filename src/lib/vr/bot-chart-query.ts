@@ -207,6 +207,7 @@ export async function handleDiscordWhatIsMyVrChart(input: {
       seasonHigh,
       linkCommander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
       linkCommander?.warRankVrBonus ?? 0,
+      seasonKey,
     );
     captionLines.push(
       t("query.vrStatus", { name, level, effectiveVr }),

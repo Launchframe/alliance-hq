@@ -1768,6 +1768,7 @@ export async function handleDiscordVrSlash(input: {
         processed.action.vr,
         commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
         commander?.warRankVrBonus ?? 0,
+        seasonKey,
       );
       processed.reply = translate("vr.success", {
         level: instituteLevel,
@@ -2100,6 +2101,7 @@ export async function handleDiscordVrButtonConfirm(input: {
         processed.action.vr,
         commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
         commander?.warRankVrBonus ?? 0,
+        season.seasonKey,
       );
       processed.reply = translate("vr.success", {
         level: instituteLevel,

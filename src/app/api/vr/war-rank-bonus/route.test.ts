@@ -27,6 +27,8 @@ vi.mock("@/lib/member-link/repository.server", () => ({
     mockGetHqMemberLinkForUser(...args),
 }));
 
+const mockResolveVrSeasonContext = vi.fn();
+
 vi.mock("@/lib/vr/repository", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("@/lib/vr/repository")>();
@@ -35,6 +37,8 @@ vi.mock("@/lib/vr/repository", async (importOriginal) => {
     getCommanderByAshedMemberId: (...args: unknown[]) =>
       mockGetCommanderByAshedMemberId(...args),
     setWarRankVrBonus: (...args: unknown[]) => mockSetWarRankVrBonus(...args),
+    resolveVrSeasonContext: (...args: unknown[]) =>
+      mockResolveVrSeasonContext(...args),
   };
 });
 
@@ -86,6 +90,13 @@ describe("POST /api/vr/war-rank-bonus", () => {
       warRankVrBonus: 0,
     });
     mockSetWarRankVrBonus.mockResolvedValue(true);
+    mockResolveVrSeasonContext.mockResolvedValue({
+      seasonKey: "6",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      vrSandboxActive: false,
+      priorSeason: null,
+    });
   });
 
   it("rejects anonymous requests", async () => {
@@ -154,6 +165,21 @@ describe("POST /api/vr/war-rank-bonus", () => {
       ashedMemberId: "member-1",
       warRankVrBonus: 500,
     });
+  });
+
+  it("rejects a non-zero bonus before season 6", async () => {
+    mockResolveVrSeasonContext.mockResolvedValue({
+      seasonKey: "5",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      vrSandboxActive: false,
+      priorSeason: null,
+    });
+
+    const res = await POST(jsonRequest({ warRankVrBonus: 500 }));
+
+    expect(res.status).toBe(400);
+    expect(mockSetWarRankVrBonus).not.toHaveBeenCalled();
   });
 
   it("maps a changed target to a 404", async () => {

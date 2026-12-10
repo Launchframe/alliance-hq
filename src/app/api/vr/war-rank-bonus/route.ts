@@ -6,9 +6,14 @@ import { getActivityPrincipalForSession } from "@/lib/activity/access.server";
 import { getHqMemberLinkForUser } from "@/lib/member-link/repository.server";
 import { requireApiSession } from "@/lib/session";
 import { requireSessionPermission } from "@/lib/rbac/require-permission";
-import { WAR_RANK_VR_BONUS_MAX } from "@/lib/vr/effective-vr.shared";
+import {
+  WAR_RANK_VR_BONUS_MAX,
+  WAR_RANK_VR_FIRST_SEASON,
+} from "@/lib/vr/effective-vr.shared";
+import { seasonNumberFromKey } from "@/lib/vr/institute-levels.shared";
 import {
   getCommanderByAshedMemberId,
+  resolveVrSeasonContext,
   setWarRankVrBonus,
   WarRankVrBonusTargetChangedError,
 } from "@/lib/vr/repository";
@@ -42,6 +47,14 @@ export async function POST(request: Request) {
   try {
     body = bodySchema.parse(await request.json());
   } catch {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  const season = await resolveVrSeasonContext(allianceId);
+  if (
+    seasonNumberFromKey(season.seasonKey) < WAR_RANK_VR_FIRST_SEASON &&
+    body.warRankVrBonus !== 0
+  ) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 

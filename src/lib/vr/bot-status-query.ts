@@ -75,6 +75,7 @@ export async function handleDiscordWhatIsMyVr(input: {
       seasonHigh,
       commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
       commander?.warRankVrBonus ?? 0,
+      seasonKey,
     );
     lines.push(
       t("query.vrStatus", {

@@ -54,6 +54,7 @@ async function vrSetSuccessMessage(input: {
     input.baseVr,
     commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
     commander?.warRankVrBonus ?? 0,
+    input.seasonKey,
   );
   return input.translate("vr.success", { level, effectiveVr });
 }
@@ -125,7 +126,12 @@ export async function loadMyVrForUser(input: {
     instituteLevel,
     effectiveVr:
       currentVr != null && currentVr > 0
-        ? effectiveBaseVr(currentVr, passActive, warRankVrBonus)
+        ? effectiveBaseVr(
+            currentVr,
+            passActive,
+            warRankVrBonus,
+            season.seasonKey,
+          )
         : null,
     weeklyPassBoost: WEEKLY_PASS_BOOST,
     updatedAt: seasonRow?.updatedAt.toISOString() ?? null,
