@@ -262,9 +262,17 @@ describe("leaderboard", () => {
     expect(effectiveBaseVr(7500, true)).toBe(7500 + WEEKLY_PASS_BOOST);
   });
 
+  it("ignores the Faction War Rank bonus before season 6", () => {
+    expect(effectiveBaseVr(8000, true, 500, "5")).toBe(8000 + WEEKLY_PASS_BOOST);
+    expect(vrBreakdownTerms(8000, true, 500, "5")).toEqual([
+      8000,
+      WEEKLY_PASS_BOOST,
+    ]);
+  });
+
   it("effectiveBaseVr adds the Faction War Rank bonus with or without the pass", () => {
-    expect(effectiveBaseVr(8000, false, 500)).toBe(8500);
-    expect(effectiveBaseVr(8000, true, 500)).toBe(8000 + WEEKLY_PASS_BOOST + 500);
+    expect(effectiveBaseVr(8000, false, 500, "6")).toBe(8500);
+    expect(effectiveBaseVr(8000, true, 500, "6")).toBe(8000 + WEEKLY_PASS_BOOST + 500);
     expect(effectiveBaseVr(8000, true, -50)).toBe(8000 + WEEKLY_PASS_BOOST);
     expect(effectiveBaseVr(8000, false, WAR_RANK_VR_BONUS_MAX + 1)).toBe(
       8000 + WAR_RANK_VR_BONUS_MAX,
@@ -274,12 +282,12 @@ describe("leaderboard", () => {
   it("vrBreakdownTerms lists only the boosts that apply", () => {
     expect(vrBreakdownTerms(8000, false)).toEqual([8000]);
     expect(vrBreakdownTerms(8000, true)).toEqual([8000, WEEKLY_PASS_BOOST]);
-    expect(vrBreakdownTerms(8000, true, 500)).toEqual([
+    expect(vrBreakdownTerms(8000, true, 500, "6")).toEqual([
       8000,
       WEEKLY_PASS_BOOST,
       500,
     ]);
-    expect(vrBreakdownTerms(8000, false, 500)).toEqual([8000, 500]);
+    expect(vrBreakdownTerms(8000, false, 500, "6")).toEqual([8000, 500]);
   });
 
   it("defaults the weekly pass on and the war rank bonus to zero for unmapped members", () => {

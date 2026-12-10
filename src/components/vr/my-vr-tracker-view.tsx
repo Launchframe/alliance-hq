@@ -72,6 +72,7 @@ export function MyVrTrackerView({ initial }: Props) {
             newVr,
             prev.weeklyPassActive,
             prev.warRankVrBonus,
+            prev.seasonKey,
           ),
         };
       });
@@ -304,6 +305,7 @@ export function MyVrTrackerView({ initial }: Props) {
                   baseVr,
                   data.weeklyPassActive,
                   data.warRankVrBonus,
+                  data.seasonKey,
                 ).join(" + ")}
               </p>
             ) : null}
@@ -561,6 +563,7 @@ export function MyVrTrackerView({ initial }: Props) {
                 anomalyProposed,
                 data.weeklyPassActive,
                 data.warRankVrBonus,
+                data.seasonKey,
               ).join(" + ")}
             </p>
           ) : null}

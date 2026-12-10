@@ -450,6 +450,13 @@ describe("handleWebVrCommand", () => {
   });
 
   it("includes the Faction War Rank bonus in the set_vr success message", async () => {
+    vi.mocked(resolveVrSeasonContext).mockResolvedValue({
+      seasonKey: "6",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      priorSeason: null,
+      vrSandboxActive: false,
+    });
     vi.mocked(getCommanderByAshedMemberId).mockResolvedValue({
       commanderId: "cmd-1",
       weeklyPassActive: true,
@@ -462,7 +469,7 @@ describe("handleWebVrCommand", () => {
 
     expect(result).toMatchObject({
       status: "set_vr",
-      message: expect.stringMatching(/effective VR 850/),
+      message: expect.stringMatching(/effective VR 1000/),
     });
   });
 
@@ -554,6 +561,13 @@ describe("loadMyVrForUser", () => {
   });
 
   it("adds the weekly pass and Faction War Rank bonus to effective VR", async () => {
+    vi.mocked(resolveVrSeasonContext).mockResolvedValue({
+      seasonKey: "6",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      priorSeason: null,
+      vrSandboxActive: false,
+    });
     vi.mocked(getCommanderByAshedMemberId).mockResolvedValue({
       commanderId: "cmd-1",
       weeklyPassActive: true,

@@ -6,6 +6,7 @@ import { commanderKillsTotal } from "@/lib/kills/format.shared";
 
 import type { MemberSeasonVr } from "@/lib/db/schema";
 import {
+  applicableWarRankVrBonus,
   DEFAULT_WEEKLY_PASS_ACTIVE,
   effectiveBaseVr,
 } from "@/lib/vr/effective-vr.shared";
@@ -97,7 +98,10 @@ export function buildLeaderboardRows(
         weeklyPassActive:
           weeklyPassByMemberId?.get(row.ashedMemberId) ??
           DEFAULT_WEEKLY_PASS_ACTIVE,
-        warRankVrBonus: warRankVrBonusByMemberId?.get(row.ashedMemberId) ?? 0,
+        warRankVrBonus: applicableWarRankVrBonus(
+          warRankVrBonusByMemberId?.get(row.ashedMemberId) ?? 0,
+          seasonKey,
+        ),
         flagged: row.flaggedAt != null,
         flagReason: row.flagReason,
       };
