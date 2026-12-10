@@ -5233,7 +5233,8 @@
       },
       "professionSwitched": {
         "subject": "Profesi Anda telah diperbarui",
-        "body": "Profesi Anda telah diperbarui: {from} → {to}. Kunjungi {url} untuk memulai."
+        "body": "Profesi Anda telah diperbarui: {from} → {to}. Kunjungi {url} untuk memulai.",
+        "bodyWithName": "{name}. Berubah dari {from} ke {to}. Kunjungi {url} untuk memulai."
       },
       "profession": {
         "engineer": "Engineer",

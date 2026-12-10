@@ -505,7 +505,8 @@
       },
       "professionSwitched": {
         "subject": "Your profession has been updated",
-        "body": "Your profession has been updated: {from} → {to}. Visit {url} to get started."
+        "body": "Your profession has been updated: {from} → {to}. Visit {url} to get started.",
+        "bodyWithName": "{name}. Changed from {from} to {to}. Visit {url} to get started."
       },
       "profession": {
         "engineer": "Engineer",

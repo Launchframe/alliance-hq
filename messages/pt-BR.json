@@ -505,7 +505,8 @@
       },
       "professionSwitched": {
         "subject": "Sua profissão foi atualizada",
-        "body": "Sua profissão foi atualizada: {from} → {to}. Acesse {url} para começar."
+        "body": "Sua profissão foi atualizada: {from} → {to}. Acesse {url} para começar.",
+        "bodyWithName": "{name}. Alterou de {from} para {to}. Acesse {url} para começar."
       },
       "profession": {
         "engineer": "Engenheiro",

@@ -17,10 +17,18 @@ export function resolveEffectiveSeasonFromRow(
 ): EffectiveSeason {
   const override = row.seasonKeyOverride?.trim();
   if (override) {
+    const overrideKey = normalizeSeasonKey(override);
+    // cpt-hedge's post-season flag describes the season it last synced (seasonKeySynced).
+    // An override to a different season must not inherit that flag, or a stale
+    // "season 5 post-season" marker locks the alliance after a season 6 override.
+    const syncedKey = row.seasonKeySynced?.trim()
+      ? normalizeSeasonKey(row.seasonKeySynced)
+      : null;
+    const postSeasonApplies = syncedKey === overrideKey;
     return {
-      seasonKey: normalizeSeasonKey(override),
+      seasonKey: overrideKey,
       source: "override",
-      isPostSeason: row.seasonIsPostSeason === 1,
+      isPostSeason: postSeasonApplies && row.seasonIsPostSeason === 1,
       week: row.seasonWeek,
       gameServerNumber: row.gameServerNumber,
     };
