@@ -6,7 +6,7 @@ describe("buildAshedConnectionMeta", () => {
   it("formats token expiry without throwing when dateStyle is long", () => {
     const meta = buildAshedConnectionMeta(
       {
-        tokenExpiresAt: new Date("2026-12-01T12:00:00.000Z"),
+        tokenExpiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
         expiryReminderDays: 14,
       },
       "en-US",

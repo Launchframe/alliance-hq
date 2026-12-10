@@ -15,7 +15,10 @@ import {
   renderThpHistoryChartPng,
   renderVrProgressChartPng,
 } from "@/lib/charts/render-chart-png.server";
-import { effectiveBaseVr } from "@/lib/vr/effective-vr.shared";
+import {
+  DEFAULT_WEEKLY_PASS_ACTIVE,
+  effectiveBaseVr,
+} from "@/lib/vr/effective-vr.shared";
 import { instituteLevelForBaseVr } from "@/lib/vr/institute-levels.shared";
 import { listDiscordLinksForStatusQuery } from "@/lib/vr/bot-member-links.server";
 import {
@@ -202,7 +205,9 @@ export async function handleDiscordWhatIsMyVrChart(input: {
     const level = instituteLevelForBaseVr(seasonKey, seasonHigh) ?? "?";
     const effectiveVr = effectiveBaseVr(
       seasonHigh,
-      linkCommander?.weeklyPassActive ?? false,
+      linkCommander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
+      linkCommander?.warRankVrBonus ?? 0,
+      seasonKey,
     );
     captionLines.push(
       t("query.vrStatus", { name, level, effectiveVr }),

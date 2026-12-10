@@ -3344,11 +3344,17 @@ export const commanders = pgTable(
     mainSquadUpdatedAt: timestamp("main_squad_updated_at", {
       withTimezone: true,
     }),
-    weeklyPassActive: boolean("weekly_pass_active").notNull().default(false),
+    /** Free in-game, so defaults on; `weeklyPassSource` null means never explicitly set. */
+    weeklyPassActive: boolean("weekly_pass_active").notNull().default(true),
     weeklyPassSource: text("weekly_pass_source").$type<
       "self" | "officer" | null
     >(),
     weeklyPassUpdatedAt: timestamp("weekly_pass_updated_at", {
+      withTimezone: true,
+    }),
+    /** Self-reported Season 6+ Faction War Rank virus resistance (Buff Effects panel). */
+    warRankVrBonus: integer("war_rank_vr_bonus").notNull().default(0),
+    warRankVrBonusUpdatedAt: timestamp("war_rank_vr_bonus_updated_at", {
       withTimezone: true,
     }),
     currentAllianceId: text("current_alliance_id").references(

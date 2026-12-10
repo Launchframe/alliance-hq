@@ -5,7 +5,11 @@ import { commanderThpTotal } from "@/lib/commanders/power-stats.shared";
 import { commanderKillsTotal } from "@/lib/kills/format.shared";
 
 import type { MemberSeasonVr } from "@/lib/db/schema";
-import { effectiveBaseVr } from "@/lib/vr/effective-vr.shared";
+import {
+  applicableWarRankVrBonus,
+  DEFAULT_WEEKLY_PASS_ACTIVE,
+  effectiveBaseVr,
+} from "@/lib/vr/effective-vr.shared";
 import { coerceInstituteLevelFromBaseVr } from "@/lib/vr/institute-levels.shared";
 
 export type LeaderboardRow = {
@@ -17,6 +21,7 @@ export type LeaderboardRow = {
   /** Reported lifetime kills; null when unreported. */
   kills: number | null;
   weeklyPassActive: boolean;
+  warRankVrBonus: number;
   flagged: boolean;
   flagReason: string | null;
 };
@@ -62,6 +67,7 @@ export function buildLeaderboardRows(
     string,
     { currentTotalHeroPower?: number | null; currentKills?: number | null }
   >,
+  warRankVrBonusByMemberId?: ReadonlyMap<string, number>,
 ): LeaderboardRow[] {
   const memberById = new Map(members.map((m) => [m.id, m]));
   const linkNameById = new Map(
@@ -89,7 +95,13 @@ export function buildLeaderboardRows(
           ? memberTotalHeroPower(member, commanderStats)
           : 0,
         kills: commanderKillsTotal(commanderStats ?? {}),
-        weeklyPassActive: weeklyPassByMemberId?.get(row.ashedMemberId) ?? false,
+        weeklyPassActive:
+          weeklyPassByMemberId?.get(row.ashedMemberId) ??
+          DEFAULT_WEEKLY_PASS_ACTIVE,
+        warRankVrBonus: applicableWarRankVrBonus(
+          warRankVrBonusByMemberId?.get(row.ashedMemberId) ?? 0,
+          seasonKey,
+        ),
         flagged: row.flaggedAt != null,
         flagReason: row.flagReason,
       };
@@ -151,8 +163,8 @@ export function buildTakedownTeams(
 
   const teamOrder = rows.slice().sort((a, b) => {
     const effectiveDelta =
-      effectiveBaseVr(b.highestBaseVr, b.weeklyPassActive) -
-      effectiveBaseVr(a.highestBaseVr, a.weeklyPassActive);
+      effectiveBaseVr(b.highestBaseVr, b.weeklyPassActive, b.warRankVrBonus) -
+      effectiveBaseVr(a.highestBaseVr, a.weeklyPassActive, a.warRankVrBonus);
     if (effectiveDelta !== 0) return effectiveDelta;
     if (b.highestBaseVr !== a.highestBaseVr) {
       return b.highestBaseVr - a.highestBaseVr;
@@ -172,7 +184,11 @@ export function buildTakedownTeams(
     teamIndex: index + 1,
     rallyLead: lead,
     fillers: fillerGroups[index] ?? [],
-    effectiveVr: effectiveBaseVr(lead.highestBaseVr, lead.weeklyPassActive),
+    effectiveVr: effectiveBaseVr(
+      lead.highestBaseVr,
+      lead.weeklyPassActive,
+      lead.warRankVrBonus,
+    ),
   }));
 
   return { ok: true, teams };
