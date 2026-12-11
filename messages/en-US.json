@@ -4810,15 +4810,12 @@
     },
     "pool": {
       "skipTurn": "Skip turn",
-      "skipTurnConfirm": "Skip {name} for the rest of this round? They stay out of the draw until the next pool generation.",
       "tabSkipped": "Skipped",
       "unskip": "Unskip",
-      "unskipConfirm": "Put {count} skipped members back in this round? They join at the end of the line.",
       "skipUntilReleased": "Pause {name}",
-      "skipUntilReleasedConfirm": "Pause {name} for this rotation? They stay out of this round and every later round until an officer resumes them.",
       "releaseSkip": "Resume {name}",
-      "releaseSkipConfirm": "Resume {name} in this rotation? They join at the end of the line.",
-      "permanentBadge": "Paused"
+      "permanentBadge": "Paused",
+      "actionFailed": "Could not complete this action. Try again."
     },
     "poolDetails": {
       "title": "Eligibility",

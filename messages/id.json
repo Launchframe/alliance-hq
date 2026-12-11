@@ -7389,15 +7389,12 @@
     },
     "pool": {
       "skipTurn": "Lewati giliran",
-      "skipTurnConfirm": "Lewati {name} untuk sisa putaran ini? Mereka tidak diundi lagi sampai generasi pool berikutnya.",
       "tabSkipped": "Dilewati",
       "unskip": "Batalkan lewati",
-      "unskipConfirm": "Kembalikan {count} anggota yang dilewati ke putaran ini? Mereka masuk di akhir antrean.",
       "skipUntilReleased": "Jeda {name}",
-      "skipUntilReleasedConfirm": "Jeda {name} dari rotasi ini? Mereka tetap di luar putaran ini dan setiap putaran berikutnya sampai seorang perwira melanjutkan mereka.",
       "releaseSkip": "Lanjutkan {name}",
-      "releaseSkipConfirm": "Lanjutkan {name} di rotasi ini? Mereka masuk di akhir antrean.",
-      "permanentBadge": "Dijeda"
+      "permanentBadge": "Dijeda",
+      "actionFailed": "Tidak dapat menyelesaikan tindakan ini. Coba lagi."
     },
     "poolDetails": {
       "close": "Tutup",

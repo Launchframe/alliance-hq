@@ -4757,15 +4757,12 @@
     },
     "pool": {
       "skipTurn": "Pular a vez",
-      "skipTurnConfirm": "Pular {name} no restante desta rodada? A pessoa fica fora do sorteio até a próxima geração do grupo.",
       "tabSkipped": "Pulados",
       "unskip": "Desfazer pulo",
-      "unskipConfirm": "Devolver {count} membros pulados a esta rodada? Eles entram no fim da fila.",
       "skipUntilReleased": "Pausar {name}",
-      "skipUntilReleasedConfirm": "Pausar {name} nesta rotação? A pessoa fica fora desta rodada e de todas as seguintes até um oficial retomá-la.",
       "releaseSkip": "Retomar {name}",
-      "releaseSkipConfirm": "Retomar {name} nesta rotação? A pessoa entra no fim da fila.",
-      "permanentBadge": "Em pausa"
+      "permanentBadge": "Em pausa",
+      "actionFailed": "Não foi possível concluir esta ação. Tente novamente."
     },
     "poolDetails": {
       "title": "Elegibilidade",

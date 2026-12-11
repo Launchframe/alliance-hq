@@ -4106,18 +4106,30 @@ export function TrainsDashboard({
                       const name = selectedRecord?.conductorMemberName;
                       if (!poolType || !name) return;
                       setConductorLockBusy("clear");
-                      void fetch("/api/trains/pool/skip", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          poolType,
-                          memberIds: [selectedRecord?.conductorMemberId],
-                          date: selectedDate,
-                          track: selectedTrack,
-                        }),
-                      })
-                        .then(() => refreshRef.current())
-                        .finally(() => setConductorLockBusy(null));
+                      void (async () => {
+                        try {
+                          const res = await fetch("/api/trains/pool/skip", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              poolType,
+                              memberIds: [selectedRecord?.conductorMemberId],
+                              date: selectedDate,
+                              track: selectedTrack,
+                            }),
+                          });
+                          if (!res.ok) {
+                            const body = (await res.json()) as { error?: string };
+                            setError(body.error ?? t("pool.actionFailed"));
+                          } else {
+                            await refreshRef.current();
+                          }
+                        } catch {
+                          setError(t("pool.actionFailed"));
+                        } finally {
+                          setConductorLockBusy(null);
+                        }
+                      })();
                     }}
                     className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 w-full sm:w-auto"
                   >
@@ -4135,18 +4147,30 @@ export function TrainsDashboard({
                       const memberId = selectedRecord?.conductorMemberId;
                       if (!poolType || !name || !memberId) return;
                       setConductorLockBusy("clear");
-                      void fetch("/api/trains/pool/skip-permanent", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          poolType,
-                          members: [{ memberId, memberName: name }],
-                          date: selectedDate,
-                          track: selectedTrack,
-                        }),
-                      })
-                        .then(() => refreshRef.current())
-                        .finally(() => setConductorLockBusy(null));
+                      void (async () => {
+                        try {
+                          const res = await fetch("/api/trains/pool/skip-permanent", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              poolType,
+                              members: [{ memberId, memberName: name }],
+                              date: selectedDate,
+                              track: selectedTrack,
+                            }),
+                          });
+                          if (!res.ok) {
+                            const body = (await res.json()) as { error?: string };
+                            setError(body.error ?? t("pool.actionFailed"));
+                          } else {
+                            await refreshRef.current();
+                          }
+                        } catch {
+                          setError(t("pool.actionFailed"));
+                        } finally {
+                          setConductorLockBusy(null);
+                        }
+                      })();
                     }}
                     className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 w-full sm:w-auto"
                   >

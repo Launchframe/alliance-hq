@@ -836,19 +836,29 @@ export function TrainEligibilityDialog({
                   onClick={() => {
                     if (!activePoolType) return;
                     setSkipBusy(true);
-                    void fetch("/api/trains/pool/unskip", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        poolType: activePoolType,
-                        memberIds: skippedSelection,
-                      }),
-                    })
-                      .then(() => {
-                        setSkippedSelection([]);
-                        setReloadNonce((value) => value + 1);
-                      })
-                      .finally(() => setSkipBusy(false));
+                    void (async () => {
+                      try {
+                        const res = await fetch("/api/trains/pool/unskip", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            poolType: activePoolType,
+                            memberIds: skippedSelection,
+                          }),
+                        });
+                        if (!res.ok) {
+                          const body = (await res.json()) as { error?: string };
+                          setFetchError(body.error ?? tPool("actionFailed"));
+                        } else {
+                          setSkippedSelection([]);
+                          setReloadNonce((value) => value + 1);
+                        }
+                      } catch {
+                        setFetchError(tPool("actionFailed"));
+                      } finally {
+                        setSkipBusy(false);
+                      }
+                    })();
                   }}
                 >
                   {tPool("unskip")}
@@ -947,17 +957,29 @@ export function TrainEligibilityDialog({
                               disabled={skipBusy}
                               onClick={() => {
                                 setSkipBusy(true);
-                                void fetch("/api/trains/pool/skip", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    poolType: activePoolType,
-                                    memberIds: [entry.memberId],
-                                    date: trainDate,
-                                  }),
-                                })
-                                  .then(() => setReloadNonce((value) => value + 1))
-                                  .finally(() => setSkipBusy(false));
+                                void (async () => {
+                                  try {
+                                    const res = await fetch("/api/trains/pool/skip", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        poolType: activePoolType,
+                                        memberIds: [entry.memberId],
+                                        date: trainDate,
+                                      }),
+                                    });
+                                    if (!res.ok) {
+                                      const body = (await res.json()) as { error?: string };
+                                      setFetchError(body.error ?? tPool("actionFailed"));
+                                    } else {
+                                      setReloadNonce((value) => value + 1);
+                                    }
+                                  } catch {
+                                    setFetchError(tPool("actionFailed"));
+                                  } finally {
+                                    setSkipBusy(false);
+                                  }
+                                })();
                               }}
                             >
                               <SkipForward className="h-4 w-4" aria-hidden />
@@ -974,22 +996,34 @@ export function TrainEligibilityDialog({
                               disabled={skipBusy}
                               onClick={() => {
                                 setSkipBusy(true);
-                                void fetch("/api/trains/pool/skip-permanent", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    poolType: activePoolType,
-                                    members: [
-                                      {
-                                        memberId: entry.memberId,
-                                        memberName: entry.memberName,
-                                      },
-                                    ],
-                                    date: trainDate,
-                                  }),
-                                })
-                                  .then(() => setReloadNonce((value) => value + 1))
-                                  .finally(() => setSkipBusy(false));
+                                void (async () => {
+                                  try {
+                                    const res = await fetch("/api/trains/pool/skip-permanent", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        poolType: activePoolType,
+                                        members: [
+                                          {
+                                            memberId: entry.memberId,
+                                            memberName: entry.memberName,
+                                          },
+                                        ],
+                                        date: trainDate,
+                                      }),
+                                    });
+                                    if (!res.ok) {
+                                      const body = (await res.json()) as { error?: string };
+                                      setFetchError(body.error ?? tPool("actionFailed"));
+                                    } else {
+                                      setReloadNonce((value) => value + 1);
+                                    }
+                                  } catch {
+                                    setFetchError(tPool("actionFailed"));
+                                  } finally {
+                                    setSkipBusy(false);
+                                  }
+                                })();
                               }}
                             >
                               <Pause className="h-4 w-4" aria-hidden />
@@ -1006,21 +1040,31 @@ export function TrainEligibilityDialog({
                               disabled={skipBusy}
                               onClick={() => {
                                 setSkipBusy(true);
-                                void fetch("/api/trains/pool/release-permanent", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    poolType: activePoolType,
-                                    memberIds: [entry.memberId],
-                                  }),
-                                })
-                                  .then(() => {
-                                    setSkippedSelection((current) =>
-                                      current.filter((id) => id !== entry.memberId),
-                                    );
-                                    setReloadNonce((value) => value + 1);
-                                  })
-                                  .finally(() => setSkipBusy(false));
+                                void (async () => {
+                                  try {
+                                    const res = await fetch("/api/trains/pool/release-permanent", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        poolType: activePoolType,
+                                        memberIds: [entry.memberId],
+                                      }),
+                                    });
+                                    if (!res.ok) {
+                                      const body = (await res.json()) as { error?: string };
+                                      setFetchError(body.error ?? tPool("actionFailed"));
+                                    } else {
+                                      setSkippedSelection((current) =>
+                                        current.filter((id) => id !== entry.memberId),
+                                      );
+                                      setReloadNonce((value) => value + 1);
+                                    }
+                                  } catch {
+                                    setFetchError(tPool("actionFailed"));
+                                  } finally {
+                                    setSkipBusy(false);
+                                  }
+                                })();
                               }}
                             >
                               <Play className="h-4 w-4" aria-hidden />

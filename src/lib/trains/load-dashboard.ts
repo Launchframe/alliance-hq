@@ -644,59 +644,53 @@ export async function loadWeekSchedulePage(
   const effectiveSeason = await getEffectiveSeasonForAlliance(allianceId);
   const recordAccess = await loadConductorRecordAccess(sessionId, allianceId);
   const leadDays = await loadAllianceTrainLeadTimeDays(allianceId);
-  const tracks: WeekTrackSchedule[] = [];
-  for (const trainTrack of TRAIN_TRACKS) {
-    const scheduleRow = await getWeekSchedule(
-      allianceId,
-      weekStart,
-      effectiveSeason.seasonKey,
-      { track: trainTrack },
-    );
-    const dayConfigRows = await listDayConfigsForWeek(
-      allianceId,
-      weekStart,
-      weekEnd,
-      undefined,
-      trainTrack,
-    );
-    const dayConfigs: WeekScheduleDayConfig[] = resolveWeekDisplayDayConfigs(
-      weekStart,
-      await resolveWeekFillTemplateResolver(
+  const tracks: WeekTrackSchedule[] = await Promise.all(
+    TRAIN_TRACKS.map(async (trainTrack) => {
+      const [scheduleRow, dayConfigRows, templateFn, weekRecordRows] =
+        await Promise.all([
+          getWeekSchedule(allianceId, weekStart, effectiveSeason.seasonKey, {
+            track: trainTrack,
+          }),
+          listDayConfigsForWeek(allianceId, weekStart, weekEnd, undefined, trainTrack),
+          resolveWeekFillTemplateResolver(
+            allianceId,
+            weekDatesInTrainWeek(weekStart),
+            effectiveSeason.seasonKey,
+            undefined,
+            { track: trainTrack },
+          ),
+          listConductorRecordsForWeek(
+            allianceId,
+            weekStart,
+            weekEnd,
+            effectiveSeason.seasonKey,
+            undefined,
+            trainTrack,
+          ),
+        ]);
+      const dayConfigs: WeekScheduleDayConfig[] = resolveWeekDisplayDayConfigs(
+        weekStart,
+        templateFn,
+        dayConfigRows,
+      );
+      const dayScoreStats = await loadTrainDayScoreStatsForDates(
         allianceId,
-        weekDatesInTrainWeek(weekStart),
+        dayConfigs.map((day) => ({
+          trainDate: day.date,
+          rule: day.conductorRule,
+        })),
+        leadDays,
         effectiveSeason.seasonKey,
-        undefined,
-        { track: trainTrack },
-      ),
-      dayConfigRows,
-    );
-    const weekRecordRows = await listConductorRecordsForWeek(
-      allianceId,
-      weekStart,
-      weekEnd,
-      effectiveSeason.seasonKey,
-      undefined,
-      trainTrack,
-    );
-    const dayScoreStats = await loadTrainDayScoreStatsForDates(
-      allianceId,
-      dayConfigs.map((day) => ({
-        trainDate: day.date,
-        rule: day.conductorRule,
-      })),
-      leadDays,
-      effectiveSeason.seasonKey,
-    );
-    tracks.push({
-      track: trainTrack,
-      templateId: scheduleRow?.templateId ?? null,
-      dayConfigs,
-      weekRecords: weekRecordRows.map((row) =>
-        mapConductorRecord(row, recordAccess),
-      ),
-      dayScoreStats,
-    });
-  }
+      );
+      return {
+        track: trainTrack,
+        templateId: scheduleRow?.templateId ?? null,
+        dayConfigs,
+        weekRecords: weekRecordRows.map((row) => mapConductorRecord(row, recordAccess)),
+        dayScoreStats,
+      };
+    }),
+  );
   const selected = tracks.find((row) => row.track === track) ?? tracks[0]!;
 
   return {
