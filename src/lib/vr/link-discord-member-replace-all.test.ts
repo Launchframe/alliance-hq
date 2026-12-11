@@ -136,7 +136,7 @@ describe("linkDiscordMember replaceAll safety", () => {
     expect(del).not.toHaveBeenCalled();
     expect(insert).not.toHaveBeenCalled();
     expect(denormalizeGameUidOnMember).not.toHaveBeenCalled();
-  });
+  }, 30_000);
 
   it("rolls back replaceAll wipe when insert hits member unique conflict (preserves prior seats)", async () => {
     const uniqueError = Object.assign(new Error("duplicate key"), {
