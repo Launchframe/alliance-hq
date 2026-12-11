@@ -51,6 +51,7 @@ export async function applyManualConductorDraft(input: {
   allowSameGenerationReuse?: boolean;
   hqUserId?: string | null;
   sessionId?: string | null;
+  track?: import("@/lib/trains/track.shared").TrainTrack;
 }): Promise<typeof import("@/lib/db/schema").trainConductorRecords.$inferSelect> {
   const seasonKey = (await getEffectiveSeasonForAlliance(input.allianceId))
     .seasonKey;
@@ -58,6 +59,8 @@ export async function applyManualConductorDraft(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    undefined,
+    input.track,
   );
   if (existing?.lockedAt) {
     throw new Error("Conductor is already locked for this day.");
@@ -67,6 +70,7 @@ export async function applyManualConductorDraft(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    { track: input.track },
   );
   const rule = dayConfig.conductorRule;
   const mechanism = encodeLegacyConductorMechanism(rule);
@@ -205,6 +209,7 @@ export async function applyManualConductorDraft(input: {
     conductorEligibilityOverridden: eligibilityOverridden ? 1 : 0,
     conductorEligibilityOverriddenAt: overrideAt,
     conductorEligibilityOverriddenByHqUserId: overrideBy,
+    track: input.track,
   });
 
   if (eligibilityOverridden) {

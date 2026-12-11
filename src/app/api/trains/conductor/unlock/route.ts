@@ -11,6 +11,7 @@ import {
 import { getServerCalendarDate } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 import {
   canUnlockLockedConductor,
   TRAIN_OWNERSHIP_REQUIRED_CODE,
@@ -34,13 +35,14 @@ export async function POST(request: Request) {
   const ctx = await resolveTrainRequestContext();
   if (ctx instanceof NextResponse) return ctx;
 
-  const body = (await request.json()) as { date?: string };
+  const body = (await request.json()) as { date?: string; track?: unknown };
   const date = body.date?.trim() || getServerCalendarDate();
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
       .seasonKey;
-    const record = await getConductorRecord(ctx.allianceId, date, seasonKey);
+    const record = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
 
     if (!record) {
       return NextResponse.json(

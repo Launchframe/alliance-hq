@@ -10,6 +10,7 @@ import {
 import { getServerCalendarDate } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 import { withTrainCoverage } from "@/lib/time-off/train-coverage-route.server";
 
 export const dynamic = "force-dynamic";
@@ -32,13 +33,14 @@ async function post(request: Request) {
   const ctx = await resolveTrainRequestContext();
   if (ctx instanceof NextResponse) return ctx;
 
-  const body = (await request.json()) as { date?: string };
+  const body = (await request.json()) as { date?: string; track?: unknown };
   const date = body.date?.trim() || getServerCalendarDate();
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
       .seasonKey;
-    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey);
+    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
     if (!existing?.conductorMemberId) {
       return NextResponse.json(
         { error: "No conductor set for this day." },
@@ -50,6 +52,7 @@ async function post(request: Request) {
       allianceId: ctx.allianceId,
       date,
       seasonKey,
+      track,
     });
 
     await writeTrainsOfficerAudit({

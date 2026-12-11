@@ -733,4 +733,23 @@ test.describe("Week strip day template menu", () => {
       )
       .toBe("rank_pool:r3:wheel");
   });
+
+  test("week chart stacks both tracks and the switcher changes the ritual", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await setupPersistedTrainsWeek(request);
+    await page.context().addCookies(fixture.cookies);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/trains?track=1");
+
+    const shell = page.locator("#hq-app-shell");
+    await expect(shell.getByTestId("trains-track-switch")).toHaveValue("1");
+    await expect(shell.getByTestId("trains-week-track-1")).toBeVisible();
+    await expect(shell.getByTestId("trains-week-track-2")).toBeVisible();
+
+    await shell.getByTestId("trains-track-switch").selectOption("2");
+    await expect(page).toHaveURL(/track=2/);
+    await expect(shell.getByTestId("trains-track-switch")).toHaveValue("2");
+  });
 });

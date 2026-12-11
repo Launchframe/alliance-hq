@@ -621,6 +621,7 @@
     "subtitle": "Inteligência consolidada sobre vínculos HQ, trens, uploads e análises do roster.",
     "loading": "Carregando painel…",
     "loadFailed": "Falha ao carregar o painel",
+    "selectAlliance": "Selecione uma aliança para ver o painel dela.",
     "youAreHere": "Você está aqui",
     "viewingAs": "Visualizando como {name}",
     "linkToSeeStanding": "Vincule seu comandante para ver sua posição nos gráficos.",
@@ -2706,6 +2707,17 @@
         "saving": "Salvando…",
         "saveFailed": "Não foi possível salvar as configurações de antecedência.",
         "adminsOnly": "Somente administradores da aliança podem alterar a antecedência."
+      },
+      "trackTimes": {
+        "title": "Horários dos trilhos",
+        "description": "Quando cada trilho parte, no horário do servidor. O quadro da semana mostra esse horário ao lado do trilho.",
+        "serverTimeHint": "Os horários usam o horário do servidor, não o relógio local. O reset é 00:00. O meio-dia é 12:00.",
+        "loading": "Carregando horários dos trilhos…",
+        "loadFailed": "Não foi possível carregar os horários dos trilhos.",
+        "save": "Salvar horários",
+        "saving": "Salvando…",
+        "saveFailed": "Não foi possível salvar os horários dos trilhos.",
+        "adminsOnly": "Somente administradores da aliança podem alterar os horários dos trilhos."
       }
     },
     "gameSeasons": {
@@ -4735,6 +4747,25 @@
       "donationsLeaderboardSecond": "Segundo doador",
       "eventLeaderboard": "Top do evento (roda VIP)",
       "vsMinScore": "VS acima de {score} mi"
+    },
+    "tracks": {
+      "switchLabel": "Trilho do trem",
+      "track1": "Trilho 1",
+      "track2": "Trilho 2",
+      "weekRow": "Trilho {n}",
+      "hint": "Cada trilho mantém as próprias regras da semana. Um sorteio é compartilhado quando os dois trilhos usam o mesmo."
+    },
+    "pool": {
+      "skipTurn": "Pular a vez",
+      "skipTurnConfirm": "Pular {name} no restante desta rodada? A pessoa fica fora do sorteio até a próxima geração do grupo.",
+      "tabSkipped": "Pulados",
+      "unskip": "Desfazer pulo",
+      "unskipConfirm": "Devolver {count} membros pulados a esta rodada? Eles entram no fim da fila.",
+      "skipUntilReleased": "Pausar {name}",
+      "skipUntilReleasedConfirm": "Pausar {name} nesta rotação? A pessoa fica fora desta rodada e de todas as seguintes até um oficial retomá-la.",
+      "releaseSkip": "Retomar {name}",
+      "releaseSkipConfirm": "Retomar {name} nesta rotação? A pessoa entra no fim da fila.",
+      "permanentBadge": "Em pausa"
     },
     "poolDetails": {
       "title": "Elegibilidade",

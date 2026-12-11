@@ -233,6 +233,7 @@ describe("applyPaint partial patches", () => {
       expect.anything(),
       true,
       expect.objectContaining({ rollback: expect.any(Function) }),
+      1,
     );
   });
 
@@ -262,6 +263,7 @@ describe("applyPaint partial patches", () => {
       expect.objectContaining({ conductorRule: r4, vipRule: eventVip }),
       true,
       expect.anything(),
+      1,
     );
     expect(mocks.restampConductorRules).not.toHaveBeenCalled();
     expect(mocks.clearConductorAssignment).not.toHaveBeenCalled();
@@ -294,6 +296,7 @@ describe("applyPaint partial patches", () => {
       }),
       true,
       expect.anything(),
+      1,
     );
     expect(mocks.restampConductorRules).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -334,6 +337,7 @@ describe("applyPaint partial patches", () => {
       }),
       true,
       expect.anything(),
+      1,
     );
     expect(mocks.restampConductorRules).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -366,9 +370,15 @@ describe("applyPaint partial patches", () => {
       "a1",
       DATE,
       "1",
-      { db: expect.anything() },
+      expect.objectContaining({ db: expect.anything(), track: 1 }),
     );
-    expect(mocks.clearVipAssignment).toHaveBeenCalledWith("a1", DATE, "1", expect.anything());
+    expect(mocks.clearVipAssignment).toHaveBeenCalledWith(
+      "a1",
+      DATE,
+      "1",
+      expect.anything(),
+      1,
+    );
   });
 
   it("rejects an empty patch without touching the repository", async () => {
@@ -425,7 +435,7 @@ describe("applyPaint partial patches", () => {
       "a1",
       DATE,
       "1",
-      { db: expect.anything() },
+      expect.objectContaining({ db: expect.anything(), track: 1 }),
     );
   });
 

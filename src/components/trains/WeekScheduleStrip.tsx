@@ -19,6 +19,13 @@ import type {
 } from "@/lib/trains/load-dashboard";
 import { addCalendarDays, isCalendarDateOnOrAfter } from "@/lib/trains/game-time";
 import {
+  DEFAULT_TRAIN_TRACK,
+  defaultTrackDepartMinutes,
+  formatTrackDepartTime,
+  type TrackDepartMinutes,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
+import {
   DEFAULT_ALLIANCE_TRAIN_WEEK,
   getTrainWeekStart,
   weekDatesInTrainWeek,
@@ -103,7 +110,9 @@ type Props = {
   displayWeekStartDow?: number;
   trainWeekConfig?: AllianceTrainWeekConfig;
   externalWeek?: WeekSchedulePagePayload;
-  onSelectDate: (date: string) => void;
+  selectedTrack?: TrainTrack;
+  trackDepartMinutes?: TrackDepartMinutes;
+  onSelectDate: (date: string, track?: TrainTrack) => void;
   onWeekChange?: (page: WeekSchedulePagePayload) => void;
   onWeekLoadError?: (message: string) => void;
   draftScheduleAriaLabel?: string;
@@ -659,6 +668,8 @@ export function WeekScheduleStrip({
   initialDayConfigs,
   initialWeekRecords,
   selectedDate,
+  selectedTrack = DEFAULT_TRAIN_TRACK,
+  trackDepartMinutes = defaultTrackDepartMinutes(),
   ruleTextLabels,
   ruleLabels,
   eventRuleSummary,
@@ -676,6 +687,7 @@ export function WeekScheduleStrip({
   draftScheduleAriaLabel,
 }: Props) {
   const tc = useTranslations("common");
+  const tTracks = useTranslations("trains.tracks");
   const [viewWeekStart, setViewWeekStart] = useState(initialWeekStart);
   const lastNotifiedWeekStartRef = useRef(initialWeekStart);
   const [page, setPage] = useState<WeekSchedulePagePayload>({
@@ -685,6 +697,7 @@ export function WeekScheduleStrip({
     dayConfigs: initialDayConfigs,
     weekRecords: initialWeekRecords,
     dayScoreStats: externalWeek?.dayScoreStats ?? {},
+    tracks: externalWeek?.tracks ?? [],
   });
   const [loading, setLoading] = useState(false);
   const selectedWeekRange = weekRangeForDate(selectedDate, trainWeekConfig);
@@ -699,6 +712,7 @@ export function WeekScheduleStrip({
     dayConfigs: initialDayConfigs,
     weekRecords: initialWeekRecords,
     dayScoreStats: externalWeek?.dayScoreStats ?? {},
+    tracks: externalWeek?.tracks ?? [],
   }));
   const [templateMenuAnchor, setTemplateMenuAnchor] =
     useState<DayTemplateMenuAnchor | null>(null);
@@ -785,6 +799,7 @@ export function WeekScheduleStrip({
                 dayConfigs: initialDayConfigs,
                 weekRecords: initialWeekRecords,
                 dayScoreStats: externalWeek?.dayScoreStats ?? {},
+                tracks: externalWeek?.tracks ?? [],
               },
         );
         return;
@@ -849,34 +864,77 @@ export function WeekScheduleStrip({
   const { weekStart, weekEnd, dayConfigs, weekRecords, dayScoreStats } =
     displayPage;
 
+  const trackRows = (
+    displayPage.tracks.length > 0
+      ? displayPage.tracks
+      : [
+          {
+            track: DEFAULT_TRAIN_TRACK,
+            templateId: displayPage.templateId,
+            dayConfigs,
+            weekRecords,
+            dayScoreStats,
+          },
+        ]
+  ).map((row) =>
+    row.track === selectedTrack
+      ? {
+          ...row,
+          templateId: displayPage.templateId,
+          dayConfigs,
+          weekRecords,
+          dayScoreStats,
+        }
+      : row,
+  );
   const dayGrid = (
-    <div className="hidden grid-cols-7 gap-1.5 week-schedule-grid:grid">
-      {dayConfigs.map((day) => {
-        const isSelected = day.date === selectedDate;
-        const selectable =
-          isCalendarDateOnOrAfter(day.date, weekStart) &&
-          isCalendarDateOnOrAfter(weekEnd, day.date);
-
-        return (
-          <WeekScheduleDayCell
-            key={day.id}
-            day={day}
-            weekRecords={weekRecords}
-            today={today}
-            weekStart={weekStart}
-            weekEnd={weekEnd}
-            showDetail={isSelected}
-            ruleTextLabels={ruleTextLabels}
-          eventRuleSummary={eventRuleSummary}
-            scoreStats={dayScoreStats?.[day.date] ?? null}
-            className="aspect-square min-w-0 p-1.5 min-h-0 w-auto"
-            onSelect={selectable ? () => onSelectDate(day.date) : undefined}
-            draftScheduleAriaLabel={draftScheduleAriaLabel}
-            canPaint={dateCanPaint(day.date)}
-            onOpenTemplateMenu={handleOpenTemplateMenu}
-          />
-        );
-      })}
+    <div className="hidden flex-col gap-2 week-schedule-grid:flex">
+      {trackRows.map((row) => (
+        <div key={row.track} className="flex flex-col gap-1">
+          <p
+            data-testid={`trains-week-track-${row.track}`}
+            className={`text-xs font-medium ${
+              row.track === selectedTrack ? "text-hq-fg" : "text-hq-fg-muted"
+            }`}
+          >
+            {tTracks("weekRow", { n: row.track })}
+            {" · "}
+            {formatTrackDepartTime(trackDepartMinutes[row.track])}
+          </p>
+          <div className="grid grid-cols-7 gap-1.5">
+            {row.dayConfigs.map((day) => {
+              const isSelected =
+                day.date === selectedDate && row.track === selectedTrack;
+              const selectable =
+                isCalendarDateOnOrAfter(day.date, weekStart) &&
+                isCalendarDateOnOrAfter(weekEnd, day.date);
+              return (
+                <WeekScheduleDayCell
+                  key={`${row.track}-${day.id}`}
+                  day={day}
+                  weekRecords={row.weekRecords}
+                  today={today}
+                  weekStart={weekStart}
+                  weekEnd={weekEnd}
+                  showDetail={isSelected}
+                  ruleTextLabels={ruleTextLabels}
+                  eventRuleSummary={eventRuleSummary}
+                  scoreStats={row.dayScoreStats?.[day.date] ?? null}
+                  className="aspect-square min-w-0 p-1.5 min-h-0 w-auto"
+                  onSelect={
+                    selectable
+                      ? () => onSelectDate(day.date, row.track)
+                      : undefined
+                  }
+                  draftScheduleAriaLabel={draftScheduleAriaLabel}
+                  canPaint={dateCanPaint(day.date)}
+                  onOpenTemplateMenu={handleOpenTemplateMenu}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 

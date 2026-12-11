@@ -8,6 +8,7 @@ import { AllianceTrainDiscordSettings } from "@/components/settings/AllianceTrai
 import { AllianceTrainEconomyThresholdSettings } from "@/components/settings/AllianceTrainEconomyThresholdSettings";
 import { AllianceTrainMinimumsSettings } from "@/components/settings/AllianceTrainMinimumsSettings";
 import { AllianceTrainScheduleSettings } from "@/components/settings/AllianceTrainScheduleSettings";
+import { AllianceTrainTrackTimeSettings } from "@/components/settings/AllianceTrainTrackTimeSettings";
 import { AllianceTrainTopScoreEligibilitySettings } from "@/components/settings/AllianceTrainTopScoreEligibilitySettings";
 import { AllianceTrainWeekSettings } from "@/components/settings/AllianceTrainWeekSettings";
 import { AllianceContextRequired } from "@/components/settings/AllianceContextRequired";
@@ -72,6 +73,7 @@ export default async function SettingsTrainsPage({
         </p>
       </div>
 
+      <AllianceTrainTrackTimeSettings allianceTag={allianceTag} />
       <AllianceTrainWeekSettings allianceTag={allianceTag} />
       <AllianceTrainScheduleSettings
         allianceTag={allianceTag}

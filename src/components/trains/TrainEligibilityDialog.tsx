@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Info } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Info, Pause, Play, SkipForward } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { ScoreLeaderboardPodium } from "@/components/trains/ScoreLeaderboardPodium";
@@ -17,12 +17,14 @@ import {
 } from "@/lib/trains/pool-reset-copy.shared";
 import type { ScoreLeaderboardKind } from "@/lib/trains/score-leaderboard-podium.shared";
 import type { PoolType } from "@/lib/trains/types";
+import { isRankPoolSkipType } from "@/lib/trains/pool-skip.shared";
 
 type PoolSummary = {
   generation: number;
   total: number;
   remaining: number;
   exhausted: boolean;
+  skipped?: number;
 };
 
 type PoolEntryRow = {
@@ -33,6 +35,8 @@ type PoolEntryRow = {
   sequencePosition: number | null;
   selectedAt: string | null;
   selectedForDate: string | null;
+  skippedAt?: string | null;
+  permanent?: boolean;
   vsScore?: number | null;
 };
 
@@ -60,9 +64,15 @@ type RestorePreviousGenerationInfo = {
   blockReason?: string | null;
 };
 
+type PermanentPoolSkip = {
+  memberId: string;
+  memberName: string;
+};
+
 type PoolPayload = {
   summary: PoolSummary;
   entries: PoolEntryRow[];
+  permanentSkips?: PermanentPoolSkip[];
   priorGenerations?: PriorGenerationSnapshot[];
   restorePreviousGeneration?: RestorePreviousGenerationInfo | null;
   eventContext?: EventPoolContext | null;
@@ -83,7 +93,7 @@ export type EligibilityPickMember = {
   memberName: string;
 };
 
-type MemberTab = "eligible" | "chosen";
+type MemberTab = "eligible" | "chosen" | "skipped";
 
 const EVENT_KIND_BADGE_KEY: Record<string, string> = {
   real: "leaderboardEvidence",
@@ -146,6 +156,55 @@ function resolveInitialPoolType(
   return fallback;
 }
 
+function PoolIconButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [tip, setTip] = useState<{ top: number; right: number } | null>(null);
+
+  function showTip() {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setTip({ top: rect.top, right: window.innerWidth - rect.right });
+  }
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+        onMouseEnter={showTip}
+        onMouseLeave={() => setTip(null)}
+        onFocus={showTip}
+        onBlur={() => setTip(null)}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-hq-border bg-hq-surface text-hq-fg hover:bg-hq-canvas disabled:opacity-50"
+      >
+        {children}
+      </button>
+      {tip ? (
+        <span
+          role="tooltip"
+          style={{ top: tip.top - 6, right: tip.right }}
+          className="pointer-events-none fixed z-[80] -translate-y-full whitespace-nowrap rounded-md border border-hq-border bg-hq-surface px-2 py-1 text-xs text-hq-fg shadow-lg"
+        >
+          {label}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export function TrainEligibilityDialog({
   open,
   options,
@@ -165,6 +224,7 @@ export function TrainEligibilityDialog({
   onClose,
 }: Props) {
   const t = useTranslations("trains.poolDetails");
+  const tPool = useTranslations("trains.pool");
   const tRoot = useTranslations("trains");
   const tEvent = useTranslations("eventEvidence");
   const locale = useLocale();
@@ -177,6 +237,8 @@ export function TrainEligibilityDialog({
   const [resetConfirm, setResetConfirm] = useState(false);
   const [restoreConfirm, setRestoreConfirm] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [skippedSelection, setSkippedSelection] = useState<string[]>([]);
+  const [skipBusy, setSkipBusy] = useState(false);
   const [expandedPriorGeneration, setExpandedPriorGeneration] = useState<
     number | null
   >(null);
@@ -242,6 +304,7 @@ export function TrainEligibilityDialog({
     setPoolSwitch(null);
     setMemberTab("eligible");
     setSearchQuery("");
+    setSkippedSelection([]);
     setPayload(null);
     setFetchError(null);
     setResetConfirm(false);
@@ -255,9 +318,33 @@ export function TrainEligibilityDialog({
 
   const filteredEntries = useMemo(() => {
     if (!payload) return [];
-    const rows = payload.entries.filter((entry) =>
-      memberTab === "eligible" ? !entry.selectedAt : Boolean(entry.selectedAt),
-    );
+    const permanentSkips = payload.permanentSkips ?? [];
+    const permanentIds = new Set(permanentSkips.map((skip) => skip.memberId));
+    const rows = payload.entries.filter((entry) => {
+      if (memberTab === "eligible") return !entry.selectedAt;
+      if (memberTab === "skipped") return Boolean(entry.skippedAt);
+      return Boolean(entry.selectedAt) && !entry.skippedAt;
+    }).map((entry) => ({
+      ...entry,
+      permanent: permanentIds.has(entry.memberId),
+    }));
+    if (memberTab === "skipped") {
+      const listed = new Set(rows.map((entry) => entry.memberId));
+      for (const skip of permanentSkips) {
+        if (listed.has(skip.memberId)) continue;
+        rows.push({
+          id: `permanent-${skip.memberId}`,
+          memberId: skip.memberId,
+          memberName: skip.memberName,
+          allianceRank: null,
+          sequencePosition: null,
+          selectedAt: null,
+          selectedForDate: null,
+          skippedAt: null,
+          permanent: true,
+        });
+      }
+    }
     const sortByScore =
       activePoolType === "event_top_x" &&
       rows.some((entry) => entry.vsScore != null);
@@ -535,10 +622,36 @@ export function TrainEligibilityDialog({
                 {t("tabChosen")}
                 {payload ? (
                   <span className="ml-1 tabular-nums text-hq-fg-muted">
-                    ({payload.summary.total - payload.summary.remaining})
+                    ({Math.max(
+                      0,
+                      payload.summary.total -
+                        payload.summary.remaining -
+                        (payload.summary.skipped ?? 0),
+                    )})
                   </span>
                 ) : null}
               </button>
+              {activePoolType && isRankPoolSkipType(activePoolType) ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={memberTab === "skipped"}
+                  onClick={() => {
+                    setMemberTab("skipped");
+                    setSearchQuery("");
+                  }}
+                  className={`min-w-0 flex-1 sm:flex-initial ${tabButtonClass(
+                    memberTab === "skipped",
+                  )}`}
+                >
+                  {tPool("tabSkipped")}
+                  {payload ? (
+                    <span className="ml-1 tabular-nums text-hq-fg-muted">
+                      ({payload.summary.skipped ?? 0})
+                    </span>
+                  ) : null}
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -555,7 +668,9 @@ export function TrainEligibilityDialog({
                 placeholder={
                   memberTab === "eligible"
                     ? t("searchEligiblePlaceholder")
-                    : t("searchChosenPlaceholder")
+                    : memberTab === "skipped"
+                      ? tPool("tabSkipped")
+                      : t("searchChosenPlaceholder")
                 }
                 className="w-full rounded-lg border border-hq-border bg-hq-canvas px-3 py-2 text-sm text-hq-fg placeholder:text-hq-fg-muted"
                 data-testid="trains-eligibility-search"
@@ -699,7 +814,9 @@ export function TrainEligibilityDialog({
                     ? t("emptyUnseeded")
                     : memberTab === "eligible"
                       ? t("emptyEligible")
-                      : t("emptyChosen")}
+                      : memberTab === "skipped"
+                        ? tPool("tabSkipped")
+                        : t("emptyChosen")}
                 </p>
               ) : null}
 
@@ -707,6 +824,35 @@ export function TrainEligibilityDialog({
               filteredEntries.length > 0 &&
               visibleEntries.length === 0 ? (
                 <p className="text-sm text-hq-fg-muted">{t("searchEmpty")}</p>
+              ) : null}
+
+              {memberTab === "skipped" &&
+              canResetPool &&
+              skippedSelection.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={skipBusy}
+                  className="rounded-lg border border-hq-border bg-hq-surface px-3 py-1.5 text-xs font-medium text-hq-fg"
+                  onClick={() => {
+                    if (!activePoolType) return;
+                    setSkipBusy(true);
+                    void fetch("/api/trains/pool/unskip", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        poolType: activePoolType,
+                        memberIds: skippedSelection,
+                      }),
+                    })
+                      .then(() => {
+                        setSkippedSelection([]);
+                        setReloadNonce((value) => value + 1);
+                      })
+                      .finally(() => setSkipBusy(false));
+                  }}
+                >
+                  {tPool("unskip")}
+                </button>
               ) : null}
 
               {!loading && visibleEntries.length > 0 ? (
@@ -725,7 +871,22 @@ export function TrainEligibilityDialog({
                         key={entry.id}
                         className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-hq-border bg-hq-canvas/60 px-3 py-2"
                       >
-                        <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {memberTab === "skipped" && canResetPool && !entry.permanent ? (
+                            <input
+                              type="checkbox"
+                              checked={skippedSelection.includes(entry.memberId)}
+                              onChange={(event) => {
+                                setSkippedSelection((current) =>
+                                  event.target.checked
+                                    ? [...current, entry.memberId]
+                                    : current.filter((id) => id !== entry.memberId),
+                                );
+                              }}
+                              aria-label={entry.memberName}
+                            />
+                          ) : null}
+                          <div className="min-w-0">
                           <div className="truncate text-sm font-medium text-hq-fg">
                             {listPosition != null ? (
                               <span className="mr-2 tabular-nums text-hq-fg-muted">
@@ -733,12 +894,18 @@ export function TrainEligibilityDialog({
                               </span>
                             ) : null}
                             {entry.memberName}
+                            {entry.permanent ? (
+                              <span className="ml-2 text-xs font-normal text-hq-fg-muted">
+                                {tPool("permanentBadge")}
+                              </span>
+                            ) : null}
                           </div>
                           {entry.allianceRank != null ? (
                             <div className="text-xs text-hq-fg-muted">
                               {t("rankLabel", { rank: entry.allianceRank })}
                             </div>
                           ) : null}
+                          </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <div className="flex flex-col items-end gap-0.5">
@@ -765,11 +932,99 @@ export function TrainEligibilityDialog({
                                   memberName: entry.memberName,
                                 })
                               }
-                              className="rounded-md border border-hq-border bg-hq-surface px-2.5 py-1 text-xs font-medium text-hq-fg hover:bg-hq-canvas disabled:opacity-50"
+                              className="inline-flex h-8 items-center rounded-md border border-hq-border bg-hq-surface px-2.5 text-xs font-medium text-hq-fg hover:bg-hq-canvas disabled:opacity-50"
                               data-testid={`trains-eligibility-pick-${entry.memberId}`}
                             >
                               {t("pickMember")}
                             </button>
+                          ) : null}
+                          {memberTab === "eligible" &&
+                          canResetPool &&
+                          activePoolType &&
+                          isRankPoolSkipType(activePoolType) ? (
+                            <PoolIconButton
+                              label={tPool("skipTurn")}
+                              disabled={skipBusy}
+                              onClick={() => {
+                                setSkipBusy(true);
+                                void fetch("/api/trains/pool/skip", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    poolType: activePoolType,
+                                    memberIds: [entry.memberId],
+                                    date: trainDate,
+                                  }),
+                                })
+                                  .then(() => setReloadNonce((value) => value + 1))
+                                  .finally(() => setSkipBusy(false));
+                              }}
+                            >
+                              <SkipForward className="h-4 w-4" aria-hidden />
+                            </PoolIconButton>
+                          ) : null}
+                          {memberTab === "eligible" &&
+                          canResetPool &&
+                          activePoolType &&
+                          isRankPoolSkipType(activePoolType) ? (
+                            <PoolIconButton
+                              label={tPool("skipUntilReleased", {
+                                name: entry.memberName,
+                              })}
+                              disabled={skipBusy}
+                              onClick={() => {
+                                setSkipBusy(true);
+                                void fetch("/api/trains/pool/skip-permanent", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    poolType: activePoolType,
+                                    members: [
+                                      {
+                                        memberId: entry.memberId,
+                                        memberName: entry.memberName,
+                                      },
+                                    ],
+                                    date: trainDate,
+                                  }),
+                                })
+                                  .then(() => setReloadNonce((value) => value + 1))
+                                  .finally(() => setSkipBusy(false));
+                              }}
+                            >
+                              <Pause className="h-4 w-4" aria-hidden />
+                            </PoolIconButton>
+                          ) : null}
+                          {memberTab === "skipped" &&
+                          canResetPool &&
+                          entry.permanent &&
+                          activePoolType ? (
+                            <PoolIconButton
+                              label={tPool("releaseSkip", {
+                                name: entry.memberName,
+                              })}
+                              disabled={skipBusy}
+                              onClick={() => {
+                                setSkipBusy(true);
+                                void fetch("/api/trains/pool/release-permanent", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    poolType: activePoolType,
+                                    memberIds: [entry.memberId],
+                                  }),
+                                })
+                                  .then(() => {
+                                    setSkippedSelection((current) =>
+                                      current.filter((id) => id !== entry.memberId),
+                                    );
+                                    setReloadNonce((value) => value + 1);
+                                  })
+                                  .finally(() => setSkipBusy(false));
+                              }}
+                            >
+                              <Play className="h-4 w-4" aria-hidden />
+                            </PoolIconButton>
                           ) : null}
                         </div>
                       </li>

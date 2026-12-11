@@ -225,6 +225,14 @@ import {
   isProvisionalDayConfig,
   resolveWeekTemplateDisplay,
 } from "@/lib/trains/week-schedule-day-configs.shared";
+import {
+  DEFAULT_TRAIN_TRACK,
+  defaultTrackDepartMinutes,
+  formatTrackDepartTime,
+  parseTrainTrack,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
+import { rankPoolForSkip } from "@/lib/trains/pool-skip.shared";
 
 const TrainsInlineVsUpload = dynamic(() =>
   import("@/components/trains/TrainsInlineVsUpload").then(
@@ -236,6 +244,7 @@ type Props = {
   initial: TrainsDashboardPayload;
   /** From `?date=` when returning from VS score upload, or the hub default. */
   initialSelectedDate?: string | null;
+  initialTrack?: TrainTrack;
   /**
    * Train week for `initialSelectedDate` when that day is outside the week
    * bundled on `initial` (the week that contains server today).
@@ -286,12 +295,14 @@ function weekPageFromDashboard(
     dayConfigs: initial.dayConfigs,
     weekRecords: initial.weekRecords,
     dayScoreStats: initial.weekDayScoreStats ?? {},
+    tracks: initial.tracks ?? [],
   };
 }
 
 export function TrainsDashboard({
   initial,
   initialSelectedDate = null,
+  initialTrack = DEFAULT_TRAIN_TRACK,
   initialViewedWeek = null,
   initialEventId = null,
   initialScoresReady = false,
@@ -340,18 +351,42 @@ export function TrainsDashboard({
     initialSelectedDate ?? initial.today,
   );
   const selectedDateRef = useRef(selectedDate);
-  const selectDate = useCallback((date: string) => {
-    selectedDateRef.current = date;
-    setUnlockRequestCopied(false);
-    setUnlockConfirm(false);
-    setSelectedDate(date);
-  }, []);
-
-  const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
+  const [selectedTrack, setSelectedTrack] = useState<TrainTrack>(initialTrack);
+  const selectedTrackRef = useRef(selectedTrack);
   const openingWeek = initialViewedWeek ?? weekPageFromDashboard(initial);
   const [viewedWeek, setViewedWeek] = useState<WeekSchedulePagePayload>(
     openingWeek,
   );
+  const viewedWeekStartRef = useRef(openingWeek.weekStart);
+  const selectDate = useCallback((date: string, track?: TrainTrack) => {
+    if (track) {
+      selectedTrackRef.current = track;
+      setSelectedTrack(track);
+      setViewedWeek((page) => {
+        const slice = page.tracks.find((row) => row.track === track);
+        if (!slice || page.dayConfigs === slice.dayConfigs) return page;
+        return {
+          ...page,
+          templateId: slice.templateId,
+          dayConfigs: slice.dayConfigs,
+          weekRecords: slice.weekRecords,
+          dayScoreStats: slice.dayScoreStats,
+        };
+      });
+    }
+    selectedDateRef.current = date;
+    setUnlockRequestCopied(false);
+    setUnlockConfirm(false);
+    setSelectedDate(date);
+    const params = new URLSearchParams(
+      typeof window === "undefined" ? "" : window.location.search,
+    );
+    params.set("date", date);
+    params.set("track", String(track ?? selectedTrackRef.current));
+    router.replace(`${pathname}?${params.toString()}`);
+  }, [pathname, router]);
+
+  const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
   const initialMonthKey = getMonthKey(initial.today);
   const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
     monthKey: initialMonthKey,
@@ -360,7 +395,6 @@ export function TrainsDashboard({
     dayConfigs: initial.dayConfigs,
     monthRecords: initial.weekRecords,
   });
-  const viewedWeekStartRef = useRef(openingWeek.weekStart);
   const viewedMonthKeyRef = useRef(initialMonthKey);
   const [pickOpen, setPickOpen] = useState(false);
   const [pickRole, setPickRole] = useState<"conductor" | "vip">("conductor");
@@ -556,6 +590,7 @@ export function TrainsDashboard({
       dayConfigs: initial.dayConfigs,
       weekRecords: initial.weekRecords,
       dayScoreStats: initial.weekDayScoreStats ?? {},
+      tracks: initial.tracks ?? [],
     },
     viewedMonth: {
       monthKey: initialMonthKey,
@@ -719,7 +754,7 @@ export function TrainsDashboard({
 
   const fetchMonth = useCallback(async (monthKey: string) => {
     const res = await fetch(
-      `/api/trains/schedule/month?month=${encodeURIComponent(monthKey)}`,
+      `/api/trains/schedule/month?month=${encodeURIComponent(monthKey)}&track=${selectedTrackRef.current}`,
     );
     if (!res.ok) {
       setError(t("monthLoadFailed"));
@@ -734,7 +769,7 @@ export function TrainsDashboard({
     async (weekStart: string) => {
       const gen = ++weekFetchGenRef.current;
       const res = await fetch(
-        `/api/trains/schedule/week?weekStart=${encodeURIComponent(weekStart)}`,
+        `/api/trains/schedule/week?weekStart=${encodeURIComponent(weekStart)}&track=${selectedTrackRef.current}`,
       );
       if (gen !== weekFetchGenRef.current) return;
       if (!res.ok) {
@@ -823,6 +858,7 @@ export function TrainsDashboard({
           dayConfigs,
           weekRecords,
           dayScoreStats: {},
+          tracks: [],
         };
       }
     }
@@ -1106,7 +1142,7 @@ export function TrainsDashboard({
   );
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/trains/schedule");
+    const res = await fetch(`/api/trains/schedule?track=${selectedTrackRef.current}`);
     const body = (await res.json()) as TrainsDashboardPayload & { error?: string };
     if (!res.ok) {
       setError(body.error ?? t("loadFailed"));
@@ -1124,10 +1160,11 @@ export function TrainsDashboard({
         dayConfigs: body.dayConfigs,
         weekRecords: body.weekRecords,
         dayScoreStats: body.weekDayScoreStats ?? {},
+        tracks: body.tracks ?? [],
       });
     } else {
       const weekRes = await fetch(
-        `/api/trains/schedule/week?weekStart=${encodeURIComponent(viewedStart)}`,
+        `/api/trains/schedule/week?weekStart=${encodeURIComponent(viewedStart)}&track=${selectedTrackRef.current}`,
       );
       if (weekRes.ok) {
         const weekBody = (await weekRes.json()) as WeekSchedulePagePayload;
@@ -1137,7 +1174,7 @@ export function TrainsDashboard({
 
     const viewedMonthKey = viewedMonthKeyRef.current;
     const monthRes = await fetch(
-      `/api/trains/schedule/month?month=${encodeURIComponent(viewedMonthKey)}`,
+      `/api/trains/schedule/month?month=${encodeURIComponent(viewedMonthKey)}&track=${selectedTrackRef.current}`,
     );
     if (monthRes.ok) {
       handleMonthChange((await monthRes.json()) as MonthSchedulePagePayload);
@@ -1371,6 +1408,7 @@ export function TrainsDashboard({
       const requestBody: Record<string, unknown> = {
         role,
         date: selectedDate,
+        track: selectedTrackRef.current,
       };
       if (eventRule?.kind === "event_scores") {
         // Fenced draw: preview first for the fingerprint + wheel candidates,
@@ -1567,6 +1605,7 @@ export function TrainsDashboard({
             memberName: pending.result.memberName,
             mechanism: pending.result.mechanism,
             overrideReason,
+            track: selectedTrackRef.current,
           }),
         });
         const body = (await res.json()) as RollResponse;
@@ -1611,6 +1650,7 @@ export function TrainsDashboard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               date,
+              track: selectedTrackRef.current,
               ...(options?.announce === false ? { announce: false } : {}),
             }),
           });
@@ -1645,7 +1685,7 @@ export function TrainsDashboard({
         const res = await coverageFetch("/api/trains/conductor/swap", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dateA: selectedDate, dateB: targetDate }),
+          body: JSON.stringify({ dateA: selectedDate, dateB: targetDate, track: selectedTrackRef.current }),
         });
         const body = (await res.json()) as { error?: string };
         return {
@@ -1672,7 +1712,7 @@ export function TrainsDashboard({
           const res = await coverageFetch("/api/trains/conductor/unlock", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date }),
+            body: JSON.stringify({ date, track: selectedTrackRef.current }),
           });
           const body = (await res.json()) as {
             error?: string;
@@ -1727,7 +1767,7 @@ export function TrainsDashboard({
           const res = await coverageFetch("/api/trains/conductor/clear", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date }),
+            body: JSON.stringify({ date, track: selectedTrackRef.current }),
           });
           const body = (await res.json()) as { error?: string };
           return {
@@ -1764,6 +1804,7 @@ export function TrainsDashboard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             date: selectedDate,
+            track: selectedTrackRef.current,
             memberId: member.memberId,
             memberName: member.memberName,
             ...(overrideConfirmed
@@ -1822,6 +1863,7 @@ export function TrainsDashboard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             date: selectedDate,
+            track: selectedTrackRef.current,
             memberId: member.memberId,
             memberName: member.memberName,
             guardianIsVip,
@@ -1846,7 +1888,7 @@ export function TrainsDashboard({
         const res = await coverageFetch("/api/trains/conductor/vip/none", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ date: selectedDate }),
+          body: JSON.stringify({ date: selectedDate, track: selectedTrackRef.current }),
         });
         const body = (await res.json()) as { error?: string };
         return {
@@ -1871,6 +1913,7 @@ export function TrainsDashboard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               dates,
+              track: selectedTrackRef.current,
               conductorRule: patch.conductorRule,
               vipRule: patch.vipRule,
               updateWeekTemplate: options?.updateWeekTemplate ?? null,
@@ -2229,7 +2272,7 @@ export function TrainsDashboard({
       const res = await fetch("/api/trains/schedule", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStart: viewedWeek.weekStart }),
+        body: JSON.stringify({ weekStart: viewedWeek.weekStart, track: selectedTrackRef.current }),
       });
       const body = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -3467,6 +3510,36 @@ export function TrainsDashboard({
             </p>
           ) : null}
 
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex items-center gap-2 text-sm text-hq-fg">
+              <span>{t("tracks.switchLabel")}</span>
+              <select
+                value={selectedTrack}
+                data-testid="trains-track-switch"
+                className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
+                onChange={(event) =>
+                  selectDate(selectedDate, parseTrainTrack(event.target.value))
+                }
+              >
+                <option value={1}>
+                  {t("tracks.weekRow", { n: 1 })}
+                  {" · "}
+                  {formatTrackDepartTime(
+                    (data.trackDepartMinutes ?? defaultTrackDepartMinutes())[1],
+                  )}
+                </option>
+                <option value={2}>
+                  {t("tracks.weekRow", { n: 2 })}
+                  {" · "}
+                  {formatTrackDepartTime(
+                    (data.trackDepartMinutes ?? defaultTrackDepartMinutes())[2],
+                  )}
+                </option>
+              </select>
+            </label>
+            <p className="text-xs text-hq-fg-muted">{t("tracks.hint")}</p>
+          </div>
+
           {scheduleView === "week" ? (
             <WeekScheduleStrip
               today={data.today}
@@ -3475,6 +3548,10 @@ export function TrainsDashboard({
               initialDayConfigs={weekViewSeed.dayConfigs}
               initialWeekRecords={weekViewSeed.weekRecords}
               selectedDate={selectedDate}
+              selectedTrack={selectedTrack}
+              trackDepartMinutes={
+                data.trackDepartMinutes ?? defaultTrackDepartMinutes()
+              }
               displayWeekStartDow={displayWeekStartDow}
               ruleTextLabels={ruleTextLabels}
               ruleLabels={ruleLabels}
@@ -4017,6 +4094,65 @@ export function TrainsDashboard({
                     className="rounded-lg border border-[#8957e5]/50 bg-[#8957e5]/10 px-4 py-2 text-sm font-medium text-[#d2a8ff] hover:bg-[#8957e5]/20 w-full sm:w-auto"
                   >
                     {t("swap.action")}
+                  </button>
+                ) : null}
+                {canClearPending && rankPoolForSkip(selectedConductorRule) ? (
+                  <button
+                    type="button"
+                    disabled={trainQuickActionBusy}
+                    data-testid="trains-skip-pending-conductor"
+                    onClick={() => {
+                      const poolType = rankPoolForSkip(selectedConductorRule);
+                      const name = selectedRecord?.conductorMemberName;
+                      if (!poolType || !name) return;
+                      setConductorLockBusy("clear");
+                      void fetch("/api/trains/pool/skip", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          poolType,
+                          memberIds: [selectedRecord?.conductorMemberId],
+                          date: selectedDate,
+                          track: selectedTrack,
+                        }),
+                      })
+                        .then(() => refreshRef.current())
+                        .finally(() => setConductorLockBusy(null));
+                    }}
+                    className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 w-full sm:w-auto"
+                  >
+                    {t("pool.skipTurn")}
+                  </button>
+                ) : null}
+                {canClearPending && rankPoolForSkip(selectedConductorRule) ? (
+                  <button
+                    type="button"
+                    disabled={trainQuickActionBusy}
+                    data-testid="trains-skip-permanent-conductor"
+                    onClick={() => {
+                      const poolType = rankPoolForSkip(selectedConductorRule);
+                      const name = selectedRecord?.conductorMemberName;
+                      const memberId = selectedRecord?.conductorMemberId;
+                      if (!poolType || !name || !memberId) return;
+                      setConductorLockBusy("clear");
+                      void fetch("/api/trains/pool/skip-permanent", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          poolType,
+                          members: [{ memberId, memberName: name }],
+                          date: selectedDate,
+                          track: selectedTrack,
+                        }),
+                      })
+                        .then(() => refreshRef.current())
+                        .finally(() => setConductorLockBusy(null));
+                    }}
+                    className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 w-full sm:w-auto"
+                  >
+                    {t("pool.skipUntilReleased", {
+                      name: selectedRecord?.conductorMemberName ?? "",
+                    })}
                   </button>
                 ) : null}
                 {canClearPending ? (

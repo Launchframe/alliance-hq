@@ -16,6 +16,7 @@ import {
   getAllianceRanksAsOf,
   resolveMemberPoolAllianceRank,
 } from "@/lib/trains/rank-history";
+import { listPermanentPoolSkipMemberIds } from "@/lib/trains/pool";
 
 export type RankPoolEligibilitySyncResult = {
   removed: number;
@@ -100,6 +101,10 @@ export async function syncRankEligibilityForCurrentGeneration(
     poolType,
     entries,
     members: await loadMemberSnapshots(allianceId),
+    permanentSkipMemberIds: await listPermanentPoolSkipMemberIds(
+      allianceId,
+      poolType,
+    ),
   });
 
   if (plan.unselectedEntryIdsToRemove.length > 0) {
