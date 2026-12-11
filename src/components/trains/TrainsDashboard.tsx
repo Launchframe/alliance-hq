@@ -4119,8 +4119,7 @@ export function TrainsDashboard({
                             }),
                           });
                           if (!res.ok) {
-                            const body = (await res.json()) as { error?: string };
-                            setError(body.error ?? t("pool.actionFailed"));
+                            setError(t("pool.actionFailed"));
                           } else {
                             await refreshRef.current();
                           }
@@ -4160,8 +4159,7 @@ export function TrainsDashboard({
                             }),
                           });
                           if (!res.ok) {
-                            const body = (await res.json()) as { error?: string };
-                            setError(body.error ?? t("pool.actionFailed"));
+                            setError(t("pool.actionFailed"));
                           } else {
                             await refreshRef.current();
                           }

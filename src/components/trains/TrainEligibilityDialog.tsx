@@ -847,8 +847,7 @@ export function TrainEligibilityDialog({
                           }),
                         });
                         if (!res.ok) {
-                          const body = (await res.json()) as { error?: string };
-                          setFetchError(body.error ?? tPool("actionFailed"));
+                          setFetchError(tPool("actionFailed"));
                         } else {
                           setSkippedSelection([]);
                           setReloadNonce((value) => value + 1);
@@ -969,8 +968,7 @@ export function TrainEligibilityDialog({
                                       }),
                                     });
                                     if (!res.ok) {
-                                      const body = (await res.json()) as { error?: string };
-                                      setFetchError(body.error ?? tPool("actionFailed"));
+                                      setFetchError(tPool("actionFailed"));
                                     } else {
                                       setReloadNonce((value) => value + 1);
                                     }
@@ -1013,8 +1011,7 @@ export function TrainEligibilityDialog({
                                       }),
                                     });
                                     if (!res.ok) {
-                                      const body = (await res.json()) as { error?: string };
-                                      setFetchError(body.error ?? tPool("actionFailed"));
+                                      setFetchError(tPool("actionFailed"));
                                     } else {
                                       setReloadNonce((value) => value + 1);
                                     }
@@ -1051,8 +1048,7 @@ export function TrainEligibilityDialog({
                                       }),
                                     });
                                     if (!res.ok) {
-                                      const body = (await res.json()) as { error?: string };
-                                      setFetchError(body.error ?? tPool("actionFailed"));
+                                      setFetchError(tPool("actionFailed"));
                                     } else {
                                       setSkippedSelection((current) =>
                                         current.filter((id) => id !== entry.memberId),
