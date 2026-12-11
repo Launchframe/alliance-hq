@@ -23,6 +23,10 @@ export function allianceTrainWeekApiPath(tag: string): string {
   return `/api/alliance/${encodeURIComponent(allianceTagPathSegment(tag))}/train-week`;
 }
 
+export function allianceTrainTrackTimesApiPath(tag: string): string {
+  return `/api/alliance/${encodeURIComponent(allianceTagPathSegment(tag))}/train-track-times`;
+}
+
 export function allianceTrainLeadTimeApiPath(tag: string): string {
   return `/api/alliance/${encodeURIComponent(allianceTagPathSegment(tag))}/train-lead-time`;
 }

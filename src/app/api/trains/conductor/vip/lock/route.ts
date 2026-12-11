@@ -11,6 +11,7 @@ import { getMemberRankAsOf } from "@/lib/trains/rank-history";
 import { getServerCalendarDate } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ async function post(request: Request) {
     memberId?: string;
     memberName?: string;
     guardianIsVip?: boolean;
+    track?: unknown;
   };
 
   if (!body.memberId?.trim() || !body.memberName?.trim()) {
@@ -44,11 +46,12 @@ async function post(request: Request) {
   }
 
   const date = body.date?.trim() || getServerCalendarDate();
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
       .seasonKey;
-    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey);
+    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
     if (existing?.lockedAt) {
       return NextResponse.json(
         { error: "Conductor is already locked for this day." },
@@ -72,6 +75,7 @@ async function post(request: Request) {
       vipMemberName,
       vipRankEventId: rankEvent?.id ?? null,
       guardianIsVip: body.guardianIsVip ? 1 : 0,
+      track,
     });
 
     await writeTrainsOfficerAudit({

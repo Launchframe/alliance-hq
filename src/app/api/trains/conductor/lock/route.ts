@@ -31,6 +31,7 @@ import {
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
 import { resolveTrainActorHqUserId } from "@/lib/trains/train-ownership.server";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -55,18 +56,21 @@ async function post(request: Request) {
     memberName?: string;
     announce?: boolean;
     locale?: string;
+    track?: unknown;
   };
 
   const date = body.date?.trim() || getServerCalendarDate();
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
       .seasonKey;
-    let record = await getConductorRecord(ctx.allianceId, date, seasonKey);
+    let record = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
     const dayConfig = await resolveRollDayConfig(
       ctx.allianceId,
       date,
       seasonKey,
+      { track },
     );
 
     if (body.memberId && body.memberName && record?.conductorMemberId !== body.memberId) {
@@ -81,6 +85,7 @@ async function post(request: Request) {
         seasonKey,
         conductorMemberId: body.memberId,
         conductorMemberName: body.memberName,
+        track,
         conductorRankEventId: rankEvent?.id ?? null,
         conductorRule: dayConfig.conductorRule,
         vipRule: dayConfig.vipRule,

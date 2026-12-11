@@ -111,6 +111,7 @@ describe("conductor clear POST", () => {
       "ally-1",
       "2026-08-10",
       "1",
+      { track: 1 },
     );
     expect(writeAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({

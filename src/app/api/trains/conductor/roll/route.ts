@@ -19,6 +19,7 @@ import { resolveTrainActorHqUserId } from "@/lib/trains/train-ownership.server";
 import { trainRollErrorResponse } from "@/lib/trains/roll-errors.server";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +41,12 @@ export async function POST(request: Request) {
     requestId?: string;
     expectedEligibilityFingerprint?: string;
     acknowledgePollFallback?: boolean;
+    track?: unknown;
   };
 
   const date = body.date?.trim() || getServerCalendarDate();
   const role = body.role ?? "conductor";
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = await resolveTrainSeasonKey(ctx.allianceId);
@@ -51,11 +54,12 @@ export async function POST(request: Request) {
       ctx.allianceId,
       date,
       seasonKey,
+      { track },
     );
     const dayRule =
       role === "vip" ? dayConfig.vipRule : dayConfig.conductorRule;
 
-    const previous = await getConductorRecord(ctx.allianceId, date);
+    const previous = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
     const result =
       dayRule?.kind === "event_scores"
         ? (
@@ -73,6 +77,7 @@ export async function POST(request: Request) {
                   body.expectedEligibilityFingerprint ?? "",
                 acknowledgePollFallback: body.acknowledgePollFallback,
                 seasonKey,
+                track,
               },
             )
           ).result
@@ -80,10 +85,12 @@ export async function POST(request: Request) {
           ? await rollForVip({
               allianceId: ctx.allianceId,
               date,
+              track,
             })
           : await rollForConductor({
               allianceId: ctx.allianceId,
               date,
+              track,
             });
 
     const previousMemberId =

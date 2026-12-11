@@ -57,6 +57,7 @@ export async function resolveMergedDayConfigsForDateRange(input: {
   startDate: string;
   endDate: string;
   seasonKey: string;
+  track?: import("@/lib/trains/track.shared").TrainTrack;
 }): Promise<Map<string, WeekScheduleDayConfigShape>> {
   const allianceRow = await loadAllianceRow(input.allianceId);
   const trainWeek = allianceTrainWeekFromRow(allianceRow ?? {});
@@ -79,11 +80,14 @@ export async function resolveMergedDayConfigsForDateRange(input: {
       weekDatesInTrainWeek(weekStart),
       input.seasonKey,
       templateCache,
+      { track: input.track },
     );
     const dayConfigRows = await listDayConfigsForWeek(
       input.allianceId,
       weekStart,
       weekEnd,
+      undefined,
+      input.track,
     );
     const merged = buildWeekScheduleDayConfigs(
       weekStart,

@@ -8,6 +8,7 @@ import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
 import {
   listPoolEntries,
   getPoolSummary,
+  listPermanentPoolSkips,
   listPriorPoolGenerationSnapshots,
 } from "@/lib/trains/pool";
 import {
@@ -58,10 +59,11 @@ export async function GET(request: Request) {
 
   const summary = await getPoolSummary(ctx.allianceId, poolType);
   const canManageTrains = await sessionHasPermission(session.id, "trains:write");
-  const [rawEntries, priorGenerations, restorePreviousGeneration] =
+  const [rawEntries, priorGenerations, permanentSkips, restorePreviousGeneration] =
     await Promise.all([
       listPoolEntries(ctx.allianceId, poolType),
       listPriorPoolGenerationSnapshots(ctx.allianceId, poolType),
+      listPermanentPoolSkips(ctx.allianceId, poolType),
       canManageTrains
         ? assessRestorePreviousPoolGeneration({
             allianceId: ctx.allianceId,
@@ -124,6 +126,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         summary,
         priorGenerations,
+        permanentSkips,
         restorePreviousGeneration,
         requiresEventSelection: true,
         entries,
@@ -137,6 +140,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       summary,
       priorGenerations,
+      permanentSkips,
       restorePreviousGeneration,
       eventContext,
       entries: entries.map((entry) => ({
@@ -149,6 +153,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     summary,
     priorGenerations,
+    permanentSkips,
     restorePreviousGeneration,
     entries,
   });

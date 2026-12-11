@@ -621,6 +621,7 @@
     "subtitle": "Top-level intelligence across HQ linking, trains, uploads, and roster analytics.",
     "loading": "Loading dashboard…",
     "loadFailed": "Failed to load dashboard",
+    "selectAlliance": "Select an alliance to view its dashboard.",
     "youAreHere": "You are here",
     "viewingAs": "Viewing as {name}",
     "linkToSeeStanding": "Link your commander to see where you stand in alliance charts.",
@@ -2764,6 +2765,17 @@
         "saving": "Saving…",
         "saveFailed": "Could not save lead time settings.",
         "adminsOnly": "Only alliance admins can change lead time."
+      },
+      "trackTimes": {
+        "title": "Track times",
+        "description": "When each track departs, in server time. The week chart shows this time next to the track.",
+        "serverTimeHint": "Times use server time, not your local clock. Reset is 00:00. Noon is 12:00.",
+        "loading": "Loading track times…",
+        "loadFailed": "Could not load track times.",
+        "save": "Save track times",
+        "saving": "Saving…",
+        "saveFailed": "Could not save track times.",
+        "adminsOnly": "Only alliance admins can change track times."
       }
     },
     "gameSeasons": {
@@ -4788,6 +4800,22 @@
       "donationsLeaderboardSecond": "Second-place donor",
       "eventLeaderboard": "Event top scorers (VIP wheel)",
       "vsMinScore": "VS score above {score}M"
+    },
+    "tracks": {
+      "switchLabel": "Train track",
+      "track1": "Track 1",
+      "track2": "Track 2",
+      "weekRow": "Track {n}",
+      "hint": "Each track keeps its own weekly rules. A lottery is shared when both tracks use it."
+    },
+    "pool": {
+      "skipTurn": "Skip turn",
+      "tabSkipped": "Skipped",
+      "unskip": "Unskip",
+      "skipUntilReleased": "Pause {name}",
+      "releaseSkip": "Resume {name}",
+      "permanentBadge": "Paused",
+      "actionFailed": "Could not complete this action. Try again."
     },
     "poolDetails": {
       "title": "Eligibility",

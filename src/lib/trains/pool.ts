@@ -2,6 +2,11 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
 import { getDb, schema } from "@/lib/db";
+import {
+  DEFAULT_TRAIN_TRACK,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
+import { omitPermanentlySkippedCandidates, sequencePositionsAfterMax } from "@/lib/trains/pool-skip.shared";
 import { getServerCalendarDate } from "@/lib/trains/game-time";
 import { isRankEligibilityPoolType } from "@/lib/trains/pool-rank-eligibility.shared";
 import { POOL_TYPES, type PoolType, type RollCandidate } from "@/lib/trains/types";
@@ -125,7 +130,12 @@ export async function seedPool(
 ): Promise<{ generation: number; count: number }> {
   const db = getDb();
   const generation = await getCurrentPoolGeneration(allianceId, poolType);
-  const shuffled = shuffle(candidates);
+  const shuffled = shuffle(
+    omitPermanentlySkippedCandidates(
+      candidates,
+      await listPermanentPoolSkipMemberIds(allianceId, poolType),
+    ),
+  );
 
   for (let i = 0; i < shuffled.length; i += 1) {
     const c = shuffled[i]!;
@@ -156,7 +166,12 @@ export async function startNewPoolGeneration(
 ): Promise<{ generation: number; count: number }> {
   const nextGen = (await getCurrentPoolGeneration(allianceId, poolType)) + 1;
   const db = getDb();
-  const shuffled = shuffle(candidates);
+  const shuffled = shuffle(
+    omitPermanentlySkippedCandidates(
+      candidates,
+      await listPermanentPoolSkipMemberIds(allianceId, poolType),
+    ),
+  );
 
   for (let i = 0; i < shuffled.length; i += 1) {
     const c = shuffled[i]!;
@@ -366,6 +381,7 @@ export async function pickWeightedRandomPoolEntry(
 export async function markPoolEntrySelected(
   entryId: string,
   date: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<boolean> {
   const db = getDb();
   const claimed = await db
@@ -373,6 +389,7 @@ export async function markPoolEntrySelected(
     .set({
       selectedAt: new Date(),
       selectedForDate: date,
+      selectedForTrack: track,
     })
     .where(
       and(
@@ -557,18 +574,22 @@ export async function releasePoolSelectionForDate(
   date: string,
   memberId: string,
   db: ReturnType<typeof getDb> | import("@/lib/time-off/availability.server").AvailabilityTransaction = getDb(),
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<void> {
   await db
     .update(schema.conductorPoolEntries)
     .set({
       selectedAt: null,
       selectedForDate: null,
+      selectedForTrack: null,
     })
     .where(
       and(
         eq(schema.conductorPoolEntries.allianceId, allianceId),
         eq(schema.conductorPoolEntries.selectedForDate, date),
+        eq(schema.conductorPoolEntries.selectedForTrack, track),
         eq(schema.conductorPoolEntries.memberId, memberId),
+        isNull(schema.conductorPoolEntries.skippedAt),
       ),
     );
 }
@@ -582,6 +603,7 @@ export async function movePoolSelectionForDate(
   memberId: string,
   fromDate: string,
   toDate: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<void> {
   if (fromDate === toDate) return;
   const db = getDb();
@@ -590,12 +612,15 @@ export async function movePoolSelectionForDate(
     .set({
       selectedForDate: toDate,
       selectedAt: new Date(),
+      selectedForTrack: track,
     })
     .where(
       and(
         eq(schema.conductorPoolEntries.allianceId, allianceId),
         eq(schema.conductorPoolEntries.selectedForDate, fromDate),
+        eq(schema.conductorPoolEntries.selectedForTrack, track),
         eq(schema.conductorPoolEntries.memberId, memberId),
+        isNull(schema.conductorPoolEntries.skippedAt),
       ),
     );
 }
@@ -607,6 +632,7 @@ export async function getPoolSummary(
   generation: number;
   total: number;
   remaining: number;
+  skipped: number;
   exhausted: boolean;
   nextInSequence: { memberId: string; memberName: string } | null;
 }> {
@@ -626,6 +652,7 @@ export async function getPoolSummary(
     );
 
   const remaining = rows.filter((r) => !r.selectedAt).length;
+  const skipped = rows.filter((r) => r.skippedAt).length;
   const nextEntry = poolTypeUsesSequence(poolType)
     ? await peekNextPoolEntry(allianceId, poolType)
     : null;
@@ -633,6 +660,7 @@ export async function getPoolSummary(
     generation,
     total: rows.length,
     remaining,
+    skipped,
     exhausted: rows.length > 0 && remaining === 0,
     nextInSequence: nextEntry
       ? { memberId: nextEntry.memberId, memberName: nextEntry.memberName }
@@ -726,4 +754,259 @@ export async function poolHasEntries(
 ): Promise<boolean> {
   const summary = await getPoolSummary(allianceId, poolType);
   return summary.total > 0;
+}
+
+/**
+ * Forfeit current-generation slots. Pending conductors pass `selectedForDate`
+ * so the stamp records which train they missed. Pool-list skips leave the
+ * date null. Does not open the next generation.
+ */
+export async function skipPoolMembers(input: {
+  allianceId: string;
+  poolType: PoolType;
+  memberIds: string[];
+  selectedForDate?: string | null;
+  track?: TrainTrack | null;
+}): Promise<{ skipped: string[] }> {
+  const ids = [...new Set(input.memberIds)];
+  if (ids.length === 0) return { skipped: [] };
+  const db = getDb();
+  const generation = await getCurrentPoolGeneration(input.allianceId, input.poolType);
+  const now = new Date();
+  const skipped: string[] = [];
+  for (const memberId of ids) {
+    const [row] = await db
+      .update(schema.conductorPoolEntries)
+      .set({
+        selectedAt: now,
+        skippedAt: now,
+        selectedForDate: input.selectedForDate ?? null,
+        selectedForTrack: input.track ?? null,
+      })
+      .where(
+        and(
+          eq(schema.conductorPoolEntries.allianceId, input.allianceId),
+          eq(schema.conductorPoolEntries.poolType, input.poolType),
+          eq(schema.conductorPoolEntries.generation, generation),
+          eq(schema.conductorPoolEntries.memberId, memberId),
+          isNull(schema.conductorPoolEntries.skippedAt),
+        ),
+      )
+      .returning({ memberId: schema.conductorPoolEntries.memberId });
+    if (row) skipped.push(row.memberId);
+  }
+  return { skipped };
+}
+
+/** Put skipped members back at the end of the current generation. */
+export async function unskipPoolMembers(input: {
+  allianceId: string;
+  poolType: PoolType;
+  memberIds: string[];
+}): Promise<{ unskipped: string[] }> {
+  const ids = [...new Set(input.memberIds)];
+  if (ids.length === 0) return { unskipped: [] };
+  const db = getDb();
+  const generation = await getCurrentPoolGeneration(input.allianceId, input.poolType);
+  const generationRows = await db
+    .select({
+      id: schema.conductorPoolEntries.id,
+      memberId: schema.conductorPoolEntries.memberId,
+      sequencePosition: schema.conductorPoolEntries.sequencePosition,
+      skippedAt: schema.conductorPoolEntries.skippedAt,
+    })
+    .from(schema.conductorPoolEntries)
+    .where(
+      and(
+        eq(schema.conductorPoolEntries.allianceId, input.allianceId),
+        eq(schema.conductorPoolEntries.poolType, input.poolType),
+        eq(schema.conductorPoolEntries.generation, generation),
+      ),
+    );
+  const permanentIds = await listPermanentPoolSkipMemberIds(
+    input.allianceId,
+    input.poolType,
+  );
+  const wanted = new Set(ids);
+  const skippedRows = generationRows.filter(
+    (row) =>
+      row.skippedAt &&
+      wanted.has(row.memberId) &&
+      !permanentIds.has(row.memberId),
+  );
+  const maxSequence = generationRows.reduce(
+    (max, row) => Math.max(max, row.sequencePosition ?? 0),
+    0,
+  );
+  const positions = sequencePositionsAfterMax(maxSequence, skippedRows.length);
+  const unskipped: string[] = [];
+  for (let index = 0; index < skippedRows.length; index += 1) {
+    const row = skippedRows[index]!;
+    await db
+      .update(schema.conductorPoolEntries)
+      .set({
+        selectedAt: null,
+        skippedAt: null,
+        selectedForDate: null,
+        selectedForTrack: null,
+        sequencePosition: positions[index]!,
+      })
+      .where(eq(schema.conductorPoolEntries.id, row.id));
+    unskipped.push(row.memberId);
+  }
+  return { unskipped };
+}
+
+export async function listPermanentPoolSkips(
+  allianceId: string,
+  poolType: PoolType,
+): Promise<Array<{ memberId: string; memberName: string }>> {
+  return getDb()
+    .select({
+      memberId: schema.conductorPoolPermanentSkips.memberId,
+      memberName: schema.conductorPoolPermanentSkips.memberName,
+    })
+    .from(schema.conductorPoolPermanentSkips)
+    .where(
+      and(
+        eq(schema.conductorPoolPermanentSkips.allianceId, allianceId),
+        eq(schema.conductorPoolPermanentSkips.poolType, poolType),
+      ),
+    );
+}
+
+export async function listPermanentPoolSkipMemberIds(
+  allianceId: string,
+  poolType: PoolType,
+): Promise<Set<string>> {
+  const rows = await listPermanentPoolSkips(allianceId, poolType);
+  return new Set(rows.map((row) => row.memberId));
+}
+
+/**
+ * Keep these members out of the current generation and every later reseed
+ * until an officer releases the skip.
+ */
+export async function permanentlySkipPoolMembers(input: {
+  allianceId: string;
+  poolType: PoolType;
+  members: Array<{ memberId: string; memberName: string }>;
+  createdByHqUserId?: string | null;
+  selectedForDate?: string | null;
+  track?: TrainTrack | null;
+}): Promise<{ skipped: string[] }> {
+  const members = [
+    ...new Map(input.members.map((member) => [member.memberId, member])).values(),
+  ];
+  if (members.length === 0) return { skipped: [] };
+  const db = getDb();
+  for (const member of members) {
+    await db
+      .insert(schema.conductorPoolPermanentSkips)
+      .values({
+        id: nanoid(),
+        allianceId: input.allianceId,
+        poolType: input.poolType,
+        memberId: member.memberId,
+        memberName: member.memberName,
+        createdByHqUserId: input.createdByHqUserId ?? null,
+      })
+      .onConflictDoUpdate({
+        target: [
+          schema.conductorPoolPermanentSkips.allianceId,
+          schema.conductorPoolPermanentSkips.poolType,
+          schema.conductorPoolPermanentSkips.memberId,
+        ],
+        set: { memberName: member.memberName },
+      });
+  }
+  return skipPoolMembers({
+    allianceId: input.allianceId,
+    poolType: input.poolType,
+    memberIds: members.map((member) => member.memberId),
+    selectedForDate: input.selectedForDate,
+    track: input.track,
+  });
+}
+
+/** Drop the durable skip and put the member at the end of an open generation. */
+export async function releasePermanentPoolSkips(input: {
+  allianceId: string;
+  poolType: PoolType;
+  memberIds: string[];
+}): Promise<{ released: string[] }> {
+  const ids = [...new Set(input.memberIds)];
+  if (ids.length === 0) return { released: [] };
+  const db = getDb();
+  const existing = await db
+    .select({
+      memberId: schema.conductorPoolPermanentSkips.memberId,
+      memberName: schema.conductorPoolPermanentSkips.memberName,
+    })
+    .from(schema.conductorPoolPermanentSkips)
+    .where(
+      and(
+        eq(schema.conductorPoolPermanentSkips.allianceId, input.allianceId),
+        eq(schema.conductorPoolPermanentSkips.poolType, input.poolType),
+        inArray(schema.conductorPoolPermanentSkips.memberId, ids),
+      ),
+    );
+  if (existing.length === 0) return { released: [] };
+
+  await db
+    .delete(schema.conductorPoolPermanentSkips)
+    .where(
+      and(
+        eq(schema.conductorPoolPermanentSkips.allianceId, input.allianceId),
+        eq(schema.conductorPoolPermanentSkips.poolType, input.poolType),
+        inArray(
+          schema.conductorPoolPermanentSkips.memberId,
+          existing.map((row) => row.memberId),
+        ),
+      ),
+    );
+
+  await unskipPoolMembers({
+    allianceId: input.allianceId,
+    poolType: input.poolType,
+    memberIds: existing.map((row) => row.memberId),
+  });
+
+  const generation = await getCurrentPoolGeneration(input.allianceId, input.poolType);
+  const generationRows = await db
+    .select({
+      memberId: schema.conductorPoolEntries.memberId,
+      sequencePosition: schema.conductorPoolEntries.sequencePosition,
+    })
+    .from(schema.conductorPoolEntries)
+    .where(
+      and(
+        eq(schema.conductorPoolEntries.allianceId, input.allianceId),
+        eq(schema.conductorPoolEntries.poolType, input.poolType),
+        eq(schema.conductorPoolEntries.generation, generation),
+      ),
+    );
+  if (generationRows.length === 0) {
+    return { released: existing.map((row) => row.memberId) };
+  }
+  const present = new Set(generationRows.map((row) => row.memberId));
+  const missing = existing.filter((row) => !present.has(row.memberId));
+  const maxSequence = generationRows.reduce(
+    (max, row) => Math.max(max, row.sequencePosition ?? 0),
+    0,
+  );
+  const positions = sequencePositionsAfterMax(maxSequence, missing.length);
+  for (let index = 0; index < missing.length; index += 1) {
+    const member = missing[index]!;
+    await db.insert(schema.conductorPoolEntries).values({
+      id: nanoid(),
+      allianceId: input.allianceId,
+      poolType: input.poolType,
+      generation,
+      memberId: member.memberId,
+      memberName: member.memberName,
+      sequencePosition: positions[index]!,
+    });
+  }
+  return { released: existing.map((row) => row.memberId) };
 }

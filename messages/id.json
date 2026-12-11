@@ -2428,6 +2428,7 @@
       "youUnlinked": "You are not linked yet — link your commander to participate fully."
     },
     "loadFailed": "Failed to load dashboard",
+    "selectAlliance": "Pilih aliansi untuk melihat dasbornya.",
     "loading": "Loading dashboard…",
     "myVr": "My VR",
     "openItem": "Terbuka",
@@ -6244,6 +6245,17 @@
         "saving": "Menyimpan…",
         "title": "Lead time"
       },
+      "trackTimes": {
+        "adminsOnly": "Hanya admin aliansi yang dapat mengubah waktu jalur.",
+        "description": "Kapan setiap jalur berangkat, dalam waktu server. Bagan minggu menampilkan waktu ini di samping jalur.",
+        "loadFailed": "Tidak dapat memuat waktu jalur.",
+        "loading": "Memuat waktu jalur…",
+        "save": "Simpan waktu jalur",
+        "saveFailed": "Tidak dapat menyimpan waktu jalur.",
+        "saving": "Menyimpan…",
+        "serverTimeHint": "Waktu memakai waktu server, bukan jam lokal. Reset adalah 00:00. Siang adalah 12:00.",
+        "title": "Waktu jalur"
+      },
       "subtitle": "Train configuration for {tag}.",
       "title": "Trains"
     },
@@ -7367,6 +7379,22 @@
       "body": "This week is a draft from your default template. Pick a template, paint days, or roll today's conductor — your plan saves when you take action.",
       "chooseTemplate": "Choose a template",
       "title": "Plan this train week"
+    },
+    "tracks": {
+      "switchLabel": "Jalur kereta",
+      "track1": "Jalur 1",
+      "track2": "Jalur 2",
+      "weekRow": "Jalur {n}",
+      "hint": "Setiap jalur menyimpan aturan mingguannya sendiri. Undian dibagikan saat kedua jalur memakai aturan yang sama."
+    },
+    "pool": {
+      "skipTurn": "Lewati giliran",
+      "tabSkipped": "Dilewati",
+      "unskip": "Batalkan lewati",
+      "skipUntilReleased": "Jeda {name}",
+      "releaseSkip": "Lanjutkan {name}",
+      "permanentBadge": "Dijeda",
+      "actionFailed": "Tidak dapat menyelesaikan tindakan ini. Coba lagi."
     },
     "poolDetails": {
       "close": "Tutup",

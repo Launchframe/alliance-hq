@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const NATIVE_DIALOG_PATTERN = /\bwindow\.(alert|confirm)\s*\(/;
+const NATIVE_DIALOG_PATTERN = /\bwindow\.(alert|confirm|prompt)\s*\(/;
 
 function collectSourceFiles(dir: string, acc: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

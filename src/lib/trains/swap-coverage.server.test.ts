@@ -31,7 +31,7 @@ describe("atomic conductor swaps", () => {
   it("clears the orphan source VIP and its pool claim without releasing the conductor", async () => {
     await swapConductorDrafts(input);
     expect(mocks.updates).toHaveBeenCalledWith(schema.trainConductorRecords, expect.objectContaining({ conductorMemberId: null, vipMemberId: null }));
-    expect(mocks.updates).toHaveBeenCalledWith(schema.conductorPoolEntries, { selectedAt: null, selectedForDate: null });
+    expect(mocks.updates).toHaveBeenCalledWith(schema.conductorPoolEntries, { selectedAt: null, selectedForDate: null, selectedForTrack: null });
     expect(mocks.updates).toHaveBeenCalledWith(schema.conductorPoolEntries, { selectedForDate: input.dateB });
     expect(mocks.inserts).toHaveBeenCalledWith(schema.trainConductorRecords, expect.objectContaining({ conductorMemberId: "m1", date: input.dateB }));
     expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.snapshot.mock.invocationCallOrder[0]!);
@@ -40,7 +40,7 @@ describe("atomic conductor swaps", () => {
   it("does not release a VIP pool claim when source has no VIP", async () => {
     mocks.snapshot.mockReturnValue([{ row: { ...row, vipMemberId: null }, version: "1" }]);
     await swapConductorDrafts(input);
-    expect(mocks.updates).not.toHaveBeenCalledWith(schema.conductorPoolEntries, { selectedAt: null, selectedForDate: null });
+    expect(mocks.updates).not.toHaveBeenCalledWith(schema.conductorPoolEntries, { selectedAt: null, selectedForDate: null, selectedForTrack: null });
   });
   it("preserves both locks and assignments when a day is locked", async () => {
     mocks.snapshot.mockReturnValue([{ row: { ...row, lockedAt: new Date() }, version: "1" }]);
