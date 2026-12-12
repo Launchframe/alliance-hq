@@ -45,8 +45,12 @@ export async function findCoverageConflicts(tx: AvailabilityTransaction, allianc
 
 export async function assertDutyCoverage(tx: AvailabilityTransaction, allianceId: string, duties: Duty[]): Promise<void> {
   const conflicts = await findCoverageConflicts(tx, allianceId, duties);
-  if (!conflicts.length) return;
   const actor = actors.getStore();
+  // Keep/acceptance with no live conflicts is stale — officer must re-check, not silently succeed.
+  if (!conflicts.length) {
+    if (actor?.acceptance) throw new CoverageConflictError([]);
+    return;
+  }
   if (!actor || actor.allianceId !== allianceId || (!actor.hqUserId && !actor.discordUserId) || !acceptsCoverage(conflicts, actor.acceptance)) {
     const error = new CoverageConflictError(conflicts);
     if (actor) actor.conflict = error;

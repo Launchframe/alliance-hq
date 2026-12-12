@@ -53,6 +53,7 @@ export async function handleDiscordCoverage(payload: DiscordInteractionPayload):
       else if (state.action === "lock") boardingRecordId = (await lockTrainAndAnnounce({ allianceId, guildId, date: state.date, locale, lockedByHqUserId: hqUserId })).record.id;
       else throw new CoverageConflictError([]);
     });
+    await getDb().delete(schema.timeOffDiscordInteractions).where(eq(schema.timeOffDiscordInteractions.id, token));
     if (boardingRecordId) {
       const prompt = await boardingDiscordPrompt({ allianceId, guildId, discordUserId, locale, recordId: boardingRecordId });
       if (prompt) return reply(prompt.content, prompt.components);
@@ -60,6 +61,7 @@ export async function handleDiscordCoverage(payload: DiscordInteractionPayload):
     return reply(t(state.action === "pick" ? "train.draftSaved" : "train.readyLocked", { name: escapeTimeOffDiscordText(state.memberName ?? state.conflicts[0]?.memberName ?? ""), date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${state.date}T12:00:00Z`)) }));
   } catch (error) {
     if (error instanceof CoverageConflictError && error.conflicts.length) {
+      await getDb().delete(schema.timeOffDiscordInteractions).where(eq(schema.timeOffDiscordInteractions.id, token));
       const updated = await showDiscordCoverage({ allianceId, guildId, discordUserId, locale }, { ...state, conflicts: error.conflicts });
       return reply(updated.content, updated.components);
     }
