@@ -74,7 +74,7 @@ export function CoveragePanel({ refreshKey, memberIds, onResolved, heading }: { 
       <CoverageDescription conflict={conflict} />
       {conflict.routing ? <p>{t("assignedTo", { name: conflict.routing.name })}</p> : null}
       <div className="flex gap-4">
-        {conflict.dutyRole === "engineer" ? conflict.canManage === true ? <ProfessionWindowEditor conflict={conflict} onSaved={async () => setConflicts(await load())} /> : <p>{timeOff("errors.forbidden")}</p> : <Link href={`/trains?date=${conflict.dutyDate}`}>{t("reassign")}</Link>}
+        {conflict.dutyRole === "engineer" ? conflict.canManage === true ? <ProfessionWindowEditor conflict={conflict} onSaved={async () => setConflicts(await load())} /> : <p>{t("engineerAdminRequired")}</p> : <Link href={`/trains?date=${conflict.dutyDate}`}>{t("reassign")}</Link>}
         <button type="button" disabled={busy || conflict.canManage !== true} onClick={() => void keep(conflict)}>{t("keep")}</button>
       </div>
       {error && failedDuty === conflict.assignmentId ? <p ref={errorRef} role="alert">{error}</p> : null}

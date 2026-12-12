@@ -7629,6 +7629,7 @@
     "reassign": "Reatribuir tarefa",
     "keep": "Manter atribuição",
     "keepHint": "Mantenha esta atribuição somente após confirmar a cobertura. Os bloqueios e as permissões existentes continuam valendo.",
+    "engineerAdminRequired": "Somente administradores da aliança podem alterar a cobertura de Engenheiro.",
     "auditReason": "Nota de auditoria",
     "leadAway": "{lead} está ausente. O trabalho é encaminhado para {fallback}.",
     "leadUnlinked": "Este líder não está vinculado ao HQ. O trabalho é encaminhado à liderança da aliança.",
