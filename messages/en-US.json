@@ -7628,6 +7628,7 @@
     "reassign": "Reassign duty",
     "keep": "Keep assignment",
     "keepHint": "Only keep this assignment after confirming coverage. Existing locks and permissions still apply.",
+    "engineerAdminRequired": "Only alliance admins can change Engineer coverage.",
     "auditReason": "Audit note",
     "leadAway": "{lead} is away. Work is routed to {fallback}.",
     "leadUnlinked": "This lead is not linked to HQ. Work is routed to alliance leadership.",
