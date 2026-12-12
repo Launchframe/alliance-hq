@@ -23,6 +23,7 @@ vi.mock("@/lib/trains/discord-bot.server", () => ({ draftConductorForAlliance: m
 vi.mock("@/lib/trains/train-ownership.server", () => ({ resolveDiscordHqUserId: async () => "officer" }));
 vi.mock("@/lib/vr/service", () => ({ resolveAllianceForGuild: async () => "alliance" }));
 vi.mock("@/lib/vr/repository", () => ({ getDiscordUserLocale: async () => "pt-BR" }));
+import { CoverageConflictError } from "./coverage.server";
 import { handleDiscordCoverage } from "./discord-coverage.server";
 
 const token = "123456789012345678901";
@@ -60,6 +61,12 @@ describe("private Discord coverage interactions", () => {
     await handleDiscordCoverage(payload);
     expect(mocks.draft).not.toHaveBeenCalled();
     expect(mocks.deleteWhere).not.toHaveBeenCalled();
+  });
+  it("deletes the interaction token when Keep is stale", async () => {
+    mocks.draft.mockRejectedValueOnce(new CoverageConflictError([]));
+    const reply = await (await handleDiscordCoverage(payload)).json();
+    expect(mocks.deleteWhere).toHaveBeenCalledTimes(1);
+    expect(reply.data.content).toContain("versão mais recente");
   });
   it("shows the approved localized audit-note modal without executing a duty", async () => {
     const reply = await (await handleDiscordCoverage({ ...payload, type: 3 })).json();

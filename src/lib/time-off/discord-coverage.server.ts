@@ -60,10 +60,12 @@ export async function handleDiscordCoverage(payload: DiscordInteractionPayload):
     }
     return reply(t(state.action === "pick" ? "train.draftSaved" : "train.readyLocked", { name: escapeTimeOffDiscordText(state.memberName ?? state.conflicts[0]?.memberName ?? ""), date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${state.date}T12:00:00Z`)) }));
   } catch (error) {
-    if (error instanceof CoverageConflictError && error.conflicts.length) {
+    if (error instanceof CoverageConflictError) {
       await getDb().delete(schema.timeOffDiscordInteractions).where(eq(schema.timeOffDiscordInteractions.id, token));
-      const updated = await showDiscordCoverage({ allianceId, guildId, discordUserId, locale }, { ...state, conflicts: error.conflicts });
-      return reply(updated.content, updated.components);
+      if (error.conflicts.length) {
+        const updated = await showDiscordCoverage({ allianceId, guildId, discordUserId, locale }, { ...state, conflicts: error.conflicts });
+        return reply(updated.content, updated.components);
+      }
     }
     return reply(t("timeOff.workflow.errors.staleEntry"));
   }

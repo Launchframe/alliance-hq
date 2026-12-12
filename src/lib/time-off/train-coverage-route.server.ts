@@ -1,6 +1,7 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
+import { getTranslations } from "next-intl/server";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
 import { resolveTrainRequestContext } from "@/lib/trains/api-context";
@@ -25,8 +26,13 @@ export function withTrainCoverage(handler: (request: Request) => Promise<Respons
         response = new Response(null, { status: 409 });
       }
       if (!actor.conflict) return response;
+      const conflicts = actor.conflict.conflicts;
       // Omit keepHint from JSON — CoverageConfirmation renders it from i18n; do not reuse as cancel copy.
-      return NextResponse.json({ code: "coverage_conflict", conflicts: actor.conflict.conflicts }, { status: 409 });
+      if (!conflicts.length) {
+        const t = await getTranslations("timeOff.workflow.errors");
+        return NextResponse.json({ code: "coverage_conflict", error: t("staleEntry"), conflicts }, { status: 409 });
+      }
+      return NextResponse.json({ code: "coverage_conflict", conflicts }, { status: 409 });
     });
   };
 }
