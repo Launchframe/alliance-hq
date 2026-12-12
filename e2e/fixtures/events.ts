@@ -170,6 +170,7 @@ export async function paintDayRule(
     ON CONFLICT (alliance_id, date)
     DO UPDATE SET
       conductor_rule = EXCLUDED.conductor_rule,
-      vip_rule = COALESCE(EXCLUDED.vip_rule, train_day_configs.vip_rule)
+      -- null is free-choice VIP (a real paint), not "leave unchanged".
+      vip_rule = EXCLUDED.vip_rule
   `;
 }

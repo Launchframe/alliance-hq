@@ -618,9 +618,22 @@ test.describe("VS weekly planner UI", () => {
     for (const offset of [1, 2]) {
       const trainDate = addCalendarDays(pastWeek, offset);
       await sql`
-        INSERT INTO train_day_configs (id, week_schedule_id, alliance_id, date, conductor_rule, is_override, created_at)
-        VALUES (${nanoid(16)}, ${schedule!.id}, ${scenario.allianceId}, ${trainDate}, ${sql.json({ kind: "price_is_freight", board: "weekday" })}, 0, ${new Date()})
-        ON CONFLICT (alliance_id, date) DO UPDATE SET conductor_rule = EXCLUDED.conductor_rule
+        INSERT INTO train_day_configs (
+          id, week_schedule_id, alliance_id, date, conductor_rule, vip_rule, is_override, created_at
+        )
+        VALUES (
+          ${nanoid(16)},
+          ${schedule!.id},
+          ${scenario.allianceId},
+          ${trainDate},
+          ${sql.json({ kind: "price_is_freight", board: "weekday" })},
+          ${null},
+          0,
+          ${new Date()}
+        )
+        ON CONFLICT (alliance_id, date) DO UPDATE SET
+          conductor_rule = EXCLUDED.conductor_rule,
+          vip_rule = EXCLUDED.vip_rule
       `;
     }
     for (let i = 0; i < 12; i += 1) {

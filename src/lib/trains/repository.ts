@@ -179,6 +179,23 @@ export async function upsertWeekSchedule(input: {
   });
 }
 
+function normalizeDayConfigWrite(config: DayConfigInput): {
+  date: string;
+  conductorRule: DayConfigInput["conductorRule"];
+  vipRule: DayConfigInput["vipRule"];
+  sourceTemplateId: string | null;
+} {
+  // Empty string is not a template id — the FK would reject it. Treat blank as
+  // "no provenance" the same way null means free-choice on the rule columns.
+  const sourceTemplateId = config.sourceTemplateId?.trim() || null;
+  return {
+    date: config.date,
+    conductorRule: config.conductorRule ?? null,
+    vipRule: config.vipRule ?? null,
+    sourceTemplateId,
+  };
+}
+
 export async function replaceDayConfigs(
   allianceId: string,
   weekScheduleId: string,
@@ -187,16 +204,17 @@ export async function replaceDayConfigs(
 ): Promise<void> {
   return withTrainScheduleWriteLock(allianceId, db, async (tx) => {
   for (const config of configs) {
+    const normalized = normalizeDayConfigWrite(config);
     await tx
       .insert(schema.trainDayConfigs)
       .values({
         id: nanoid(),
         weekScheduleId,
         allianceId,
-        date: config.date,
-        conductorRule: config.conductorRule,
-        vipRule: config.vipRule,
-        sourceTemplateId: config.sourceTemplateId ?? null,
+        date: normalized.date,
+        conductorRule: normalized.conductorRule,
+        vipRule: normalized.vipRule,
+        sourceTemplateId: normalized.sourceTemplateId,
       })
       .onConflictDoUpdate({
         target: [
@@ -205,9 +223,9 @@ export async function replaceDayConfigs(
         ],
         set: {
           weekScheduleId,
-          conductorRule: config.conductorRule,
-          vipRule: config.vipRule,
-          sourceTemplateId: config.sourceTemplateId ?? null,
+          conductorRule: normalized.conductorRule,
+          vipRule: normalized.vipRule,
+          sourceTemplateId: normalized.sourceTemplateId,
           isOverride: 0,
         },
       });
@@ -269,16 +287,17 @@ export async function upsertDayConfigOverride(
   db?: AvailabilityTransaction,
 ): Promise<void> {
   return withTrainScheduleWriteLock(allianceId, db, async (tx) => {
+  const normalized = normalizeDayConfigWrite(config);
   await tx
     .insert(schema.trainDayConfigs)
     .values({
       id: nanoid(),
       weekScheduleId,
       allianceId,
-      date: config.date,
-      conductorRule: config.conductorRule,
-      vipRule: config.vipRule,
-      sourceTemplateId: config.sourceTemplateId ?? null,
+      date: normalized.date,
+      conductorRule: normalized.conductorRule,
+      vipRule: normalized.vipRule,
+      sourceTemplateId: normalized.sourceTemplateId,
       isOverride: isOverride ? 1 : 0,
     })
     .onConflictDoUpdate({
@@ -288,9 +307,9 @@ export async function upsertDayConfigOverride(
       ],
       set: {
         weekScheduleId,
-        conductorRule: config.conductorRule,
-        vipRule: config.vipRule,
-        sourceTemplateId: config.sourceTemplateId ?? null,
+        conductorRule: normalized.conductorRule,
+        vipRule: normalized.vipRule,
+        sourceTemplateId: normalized.sourceTemplateId,
         isOverride: isOverride ? 1 : 0,
       },
     });

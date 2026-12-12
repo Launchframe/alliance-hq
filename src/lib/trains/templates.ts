@@ -26,7 +26,10 @@ export function dayConfigForPresetDate(
     date,
     conductorRule: rules.conductorRule,
     vipRule: rules.vipRule,
-    sourceTemplateId: templateType,
+    // Preset keys are not train_rule_templates.id values — never write them
+    // into source_template_id (FK). Callers that paint from a real template
+    // row must pass that row's id via weekDayConfigsForTemplate instead.
+    sourceTemplateId: null,
   };
 }
 
@@ -42,7 +45,7 @@ export function weekDayConfigsForPreset(
       date,
       conductorRule: rules.conductorRule,
       vipRule: rules.vipRule,
-      sourceTemplateId: templateType,
+      sourceTemplateId: null,
     };
   });
 }
