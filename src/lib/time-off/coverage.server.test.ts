@@ -27,6 +27,14 @@ describe("transaction-local coverage guard", () => {
     await assertDutyCoverage(tx, "alliance", [duty]);
     expect(audit).not.toHaveBeenCalled();
   });
+  it("rejects Keep acceptance when conflicts have cleared", async () => {
+    notices = [];
+    const acceptance = { conflicts: [{ ...duty, absenceVersion: "stale" }], note: "Coverage confirmed", requestId: "request_1234567890" };
+    await expect(
+      withCoverageActor({ allianceId: "alliance", hqUserId: "officer", acceptance }, () => assertDutyCoverage(tx, "alliance", [duty])),
+    ).rejects.toBeInstanceOf(CoverageConflictError);
+    expect(audit).not.toHaveBeenCalled();
+  });
   it("binds the confirmed assignment to actor and idempotency and never stores absence details", async () => {
     const conflicts = await findCoverageConflicts(tx, "alliance", [duty]);
     await withCoverageActor({ allianceId: "alliance", hqUserId: "officer", acceptance: { conflicts, note: "Coverage confirmed", requestId: "request_1234567890" } }, () => assertDutyCoverage(tx, "alliance", [duty]));

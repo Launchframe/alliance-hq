@@ -26,8 +26,13 @@ export function withTrainCoverage(handler: (request: Request) => Promise<Respons
         response = new Response(null, { status: 409 });
       }
       if (!actor.conflict) return response;
-      const t = await getTranslations("teamWork");
-      return NextResponse.json({ code: "coverage_conflict", error: t("keepHint"), conflicts: actor.conflict.conflicts }, { status: 409 });
+      const conflicts = actor.conflict.conflicts;
+      // Omit keepHint from JSON — CoverageConfirmation renders it from i18n; do not reuse as cancel copy.
+      if (!conflicts.length) {
+        const t = await getTranslations("timeOff.workflow.errors");
+        return NextResponse.json({ code: "coverage_conflict", error: t("staleEntry"), conflicts }, { status: 409 });
+      }
+      return NextResponse.json({ code: "coverage_conflict", conflicts }, { status: 409 });
     });
   };
 }
