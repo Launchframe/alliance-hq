@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { lockAllianceAvailability, loadTimeOffAvailability } from "@/lib/time-off/availability.server";
 import { findCoverageConflicts, trainCoverageDuties } from "@/lib/time-off/coverage.server";
@@ -17,7 +17,7 @@ import {
 import {
   lockConductorRecord,
 } from "@/lib/trains/repository";
-import { getPoolSummary, releasePoolSelectionForDate } from "@/lib/trains/pool";
+import { getPoolSummary, listUnselectedPoolEntries, releasePoolSelectionForDate } from "@/lib/trains/pool";
 import { rollForConductor } from "@/lib/trains/service";
 import { fetchAllianceVsTopScorersForTrainDate } from "@/lib/trains/vs-scores.server";
 import {
@@ -115,28 +115,9 @@ async function buildSuccessionSnapshot(input: {
   const poolType = conductorRulePoolType(input.rule);
 
   if (poolType) {
-    const db = getDb();
-    const rows = await db
-      .select({
-        memberId: schema.conductorPoolEntries.memberId,
-        memberName: schema.conductorPoolEntries.memberName,
-        allianceRank: schema.conductorPoolEntries.allianceRank,
-        sequencePosition: schema.conductorPoolEntries.sequencePosition,
-        selectedAt: schema.conductorPoolEntries.selectedAt,
-      })
-      .from(schema.conductorPoolEntries)
-      .where(
-        and(
-          eq(schema.conductorPoolEntries.allianceId, input.allianceId),
-          eq(schema.conductorPoolEntries.poolType, poolType),
-          awayMemberIds.size > 0 ? notInArray(schema.conductorPoolEntries.memberId, [...awayMemberIds]) : undefined,
-          isNull(schema.conductorPoolEntries.selectedAt),
-        ),
-      )
-      .orderBy(
-        sql`${schema.conductorPoolEntries.sequencePosition} ASC NULLS LAST`,
-      )
-      .limit(20);
+    const rows = (await listUnselectedPoolEntries(input.allianceId, poolType))
+      .filter((row) => !awayMemberIds.has(row.memberId))
+      .slice(0, 20);
 
     const snapshot: SuccessionSnapshotEntry[] = [
       {
@@ -472,25 +453,8 @@ async function assignR4Fallback(input: {
   let memberName: string | null = null;
 
   if (summary.remaining > 0) {
-    const db = getDb();
-    const [row] = await db
-      .select({
-        memberId: schema.conductorPoolEntries.memberId,
-        memberName: schema.conductorPoolEntries.memberName,
-      })
-      .from(schema.conductorPoolEntries)
-      .where(
-        and(
-          eq(schema.conductorPoolEntries.allianceId, input.allianceId),
-          eq(schema.conductorPoolEntries.poolType, "r4_plus"),
-          awayMemberIds.size > 0 ? notInArray(schema.conductorPoolEntries.memberId, [...awayMemberIds]) : undefined,
-          isNull(schema.conductorPoolEntries.selectedAt),
-        ),
-      )
-      .orderBy(
-        sql`${schema.conductorPoolEntries.sequencePosition} ASC NULLS LAST`,
-      )
-      .limit(1);
+    const row = (await listUnselectedPoolEntries(input.allianceId, "r4_plus"))
+      .find((entry) => !awayMemberIds.has(entry.memberId));
     if (row) {
       memberId = row.memberId;
       memberName = row.memberName;

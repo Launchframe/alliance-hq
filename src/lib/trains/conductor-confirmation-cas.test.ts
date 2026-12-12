@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   writeAuditLog: vi.fn(),
   releasePoolSelectionForDate: vi.fn(),
   getPoolSummary: vi.fn(),
+  listUnselectedPoolEntries: vi.fn(),
   getEffectiveSeasonForAlliance: vi.fn(),
   resolveTrainDayContext: vi.fn(),
   rollForConductor: vi.fn(),
@@ -76,6 +77,7 @@ vi.mock("@/lib/bff/audit", () => ({
 vi.mock("@/lib/trains/pool", () => ({
   releasePoolSelectionForDate: mocks.releasePoolSelectionForDate,
   getPoolSummary: mocks.getPoolSummary,
+  listUnselectedPoolEntries: mocks.listUnselectedPoolEntries,
 }));
 
 vi.mock("@/lib/game-season/sync", () => ({
@@ -225,8 +227,8 @@ describe("conductor confirmation CAS", () => {
       mechanism: "r3_lottery",
     });
     mocks.lockedRead.mockResolvedValueOnce([{ id: "rec-1", updatedAt: new Date(0), lockedAt: null }]);
-    // buildSuccessionSnapshot pool rows
-    chainSelect([]);
+    // buildSuccessionSnapshot uses current-generation unselected pool entries
+    mocks.listUnselectedPoolEntries.mockResolvedValueOnce([]);
     mocks.updateReturning.mockResolvedValueOnce([]);
 
     const result = await nominateConductorForDate({
