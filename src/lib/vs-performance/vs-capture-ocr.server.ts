@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { runTesseract } from "@/lib/members/roster-ocr/tesseract";
 import { MAX_SCREENSHOT_UPLOAD_BYTES } from "@/lib/ocr/screenshot-upload.shared";
 import { VsPerformanceError } from "./weekly-plan.shared";
+import { dailyDuelLabelsFromLines, type DailySideLabel } from "./vs-batch-duel.shared";
 import { parseVsCaptureLines, type VsCaptureCandidate, type VsCaptureFieldText, type VsCaptureKind, type VsCaptureOcrLine } from "./vs-capture.shared";
 import type { VsVideoRequestedKind } from "./video-evidence.shared";
 
@@ -63,7 +64,11 @@ export function findVsCaptureTitle(kind: VsCaptureKind, lines: readonly VsCaptur
   return undefined;
 }
 
-export async function parseVsCaptureImage(bytes: Buffer, kind: VsCaptureKind, requireWeeklyRows = false): Promise<VsCaptureCandidate> {
+async function readVsCaptureImage(
+  bytes: Buffer,
+  kind: VsCaptureKind,
+  requireWeeklyRows = false,
+): Promise<{ candidate: VsCaptureCandidate; lines: VsCaptureOcrLine[] }> {
   if (!["weekly_overview", "daily_totals"].includes(kind) || bytes.length === 0 || bytes.length > MAX_SCREENSHOT_UPLOAD_BYTES) throw new VsPerformanceError("capture_invalid", 400);
   const config = VS_CAPTURE_OCR_LAYOUT;
   const metadata = await sharp(bytes, { limitInputPixels: config.maxPixels }).metadata();
@@ -130,8 +135,43 @@ export async function parseVsCaptureImage(bytes: Buffer, kind: VsCaptureKind, re
     fields.rightTag = await readField(config.dayRightTagX, dayBottom + width * config.dayTagYFromDay, config.dayRightTagWidth, config.dayTagHeight, "light", false, false);
     fields.leftScore = await readField(config.dayLeftScoreX, dayBottom + width * config.dayScoreYFromDay, config.dayScoreWidth, config.dayScoreHeight, "light", true, false);
     fields.rightScore = await readField(config.dayRightScoreX, dayBottom + width * config.dayScoreYFromDay, config.dayRightScoreWidth, config.dayRightScoreHeight, "light", true, true);
+    const leftScoreClipped = (fields.leftScore ?? []).some((value) => /^[^0-9]/.test(value.trim()));
+    if (leftScoreClipped || (fields.leftScore ?? []).length === 0) {
+      const wider = await readField(Math.max(0, config.dayLeftScoreX - 0.1), dayBottom + width * config.dayScoreYFromDay, config.dayScoreWidth + 0.1, config.dayScoreHeight, "light", true, false);
+      fields.leftScore = [...(fields.leftScore ?? []), ...wider];
+    }
+    for (const line of lines) {
+      if (!line.bbox) continue;
+      const mid = (line.bbox.x0 + line.bbox.x1) / 2;
+      const left = mid < config.processedWidth * 0.5;
+      if (/\[[^\]\r\n]{2,}\]/.test(line.text)) {
+        const key = left ? "leftTag" : "rightTag";
+        fields[key] = [...(fields[key] ?? []), line.text];
+      }
+      if (/\d{1,3}(?:[,.\u00a0\u202f]\d{3}){2,}/.test(line.text)) {
+        const key = left ? "leftScore" : "rightScore";
+        fields[key] = [...(fields[key] ?? []), line.text];
+      }
+    }
   }
-  return parseVsCaptureLines({ kind, lines, imageWidth: config.processedWidth, fields });
+  return {
+    candidate: parseVsCaptureLines({ kind, lines, imageWidth: config.processedWidth, fields }),
+    lines,
+  };
+}
+
+export async function parseVsCaptureImage(bytes: Buffer, kind: VsCaptureKind, requireWeeklyRows = false): Promise<VsCaptureCandidate> {
+  return (await readVsCaptureImage(bytes, kind, requireWeeklyRows)).candidate;
+}
+
+export async function parseDailyTotalsForBatch(bytes: Buffer): Promise<{
+  candidate: VsCaptureCandidate;
+  leftLabel: DailySideLabel;
+  rightLabel: DailySideLabel;
+}> {
+  const read = await readVsCaptureImage(bytes, "daily_totals");
+  const labels = dailyDuelLabelsFromLines(read.lines, VS_CAPTURE_OCR_LAYOUT.processedWidth);
+  return { candidate: read.candidate, leftLabel: labels.left, rightLabel: labels.right };
 }
 
 export async function parseVsCaptureImageAuto(bytes: Buffer, requestedKind: VsVideoRequestedKind = "auto"): Promise<VsCaptureCandidate> {

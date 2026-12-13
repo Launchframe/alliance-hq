@@ -25,6 +25,8 @@ export type FinalizeVideoUploadInput = {
   enqueuedByHqUserId: string | null;
   bankId?: string | null;
   vsContext?: VsVideoContext;
+  /** Week batch: leave the VS day unset until the officer confirms the lineup. */
+  deferVsDay?: boolean;
   /** "image" for event-evidence still uploads (single normalized frame). */
   mediaKind?: "video" | "image";
   eventContext?: EventUploadContext | null;
@@ -100,7 +102,7 @@ export async function finalizeVideoUploadEnqueue(
     bankId: input.bankId ?? null,
     enqueuedByHqUserId: input.enqueuedByHqUserId,
     ingestMethod: input.mediaKind ?? "video",
-    ...(input.scoreTarget === "vs-performance"
+    ...(input.scoreTarget === "vs-performance" && !input.deferVsDay
       ? {
           recordedDate:
             input.vsContext?.recordedDate ??
@@ -120,7 +122,7 @@ export async function finalizeVideoUploadEnqueue(
     updatedAt: now,
   });
 
-  if (input.scoreTarget === "vs-performance") {
+  if (input.scoreTarget === "vs-performance" && !input.deferVsDay) {
     const { initializeVsVideoEvidence } = await import(
       "@/lib/vs-performance/video-evidence.server"
     );

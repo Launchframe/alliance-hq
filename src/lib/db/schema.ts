@@ -1238,6 +1238,10 @@ export const videoJobs = pgTable("video_jobs", {
   team: text("team"),
   /** Calendar date scores were recorded for (YYYY-MM-DD). */
   recordedDate: text("recorded_date"),
+  /** Median-frame Daily Rank day probe for a week batch upload. */
+  vsDayProbe: jsonb("vs_day_probe").$type<
+    import("@/lib/video/vs-week-batch.shared").VsDayProbe | null
+  >(),
   /** Alliance Star commendation (when enabled) */
   commendationId: text("commendation_id"),
   /** HQ native event occurrence */

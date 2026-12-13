@@ -38,6 +38,7 @@ function mapQueueRows(
     frameCount: number | null;
     uploadedFrameCount: number | null;
     errorMessage: string | null;
+    recordedDate?: string | null;
     enqueuedByName: string | null;
     enqueuedByEmail: string | null;
   }>,
@@ -53,6 +54,7 @@ function mapQueueRows(
     frameCount: row.frameCount,
     uploadedFrameCount: row.uploadedFrameCount,
     errorMessage: row.errorMessage,
+    recordedDate: row.recordedDate ?? null,
   }));
 }
 
@@ -73,6 +75,7 @@ async function selectActiveQueueJobs(
       frameCount: schema.videoJobs.frameCount,
       uploadedFrameCount: schema.videoJobs.uploadedFrameCount,
       errorMessage: schema.videoJobs.errorMessage,
+      recordedDate: schema.videoJobs.recordedDate,
       enqueuedByName: schema.hqUsers.displayName,
       enqueuedByEmail: schema.hqUsers.email,
     })

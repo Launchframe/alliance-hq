@@ -30,6 +30,7 @@ import {
 } from "@/lib/video/video-job-alliance.shared";
 import { isVideoProcessTimings } from "@/lib/video/pipeline-stats-display";
 import { resolveJobVideoStorageKey } from "@/lib/video/resolve-job-video-storage";
+import { getObjectSize } from "@/lib/storage";
 import { sortParsedRowsForInitialReview } from "@/lib/video/parsed-row-review-order";
 import {
   getScoreTarget,
@@ -219,6 +220,15 @@ export async function GET(_request: Request, { params }: Props) {
       groupId: job.groupId,
       fileName: job.fileName,
     });
+    let sourceVideoPresent = storageKey != null;
+    if (sourceVideoPresent && storageKey) {
+      try {
+        sourceVideoPresent = (await getObjectSize(storageKey)) > 0;
+      } catch {
+        // R2 retention may already have deleted the object. Results stay readable.
+        sourceVideoPresent = false;
+      }
+    }
 
     const dbFrames = await db
       .select({
@@ -416,7 +426,7 @@ export async function GET(_request: Request, { params }: Props) {
           ? (job.extractionConfigJson ?? null)
           : null,
       },
-      hasSourceVideo: storageKey != null && !isSpreadsheetIngest,
+      hasSourceVideo: sourceVideoPresent && !isSpreadsheetIngest,
       frameTimestamps,
       scoreTargetMeta: target ? toScoreTargetClientMeta(target) : null,
       ...(isFrontlineBreakthroughVideoTarget(scoreTargetId) && allianceIdForJob

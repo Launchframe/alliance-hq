@@ -9,6 +9,8 @@ export type VideoJobRow = {
   uploadedFrameCount: number | null;
   parseSessionId?: string | null;
   errorMessage: string | null;
+  /** VS performance day, when the upload already has one. */
+  recordedDate?: string | null;
   createdAt: string;
   /** Set when a processor approves the job to run OCR. */
   approvedAt?: string | null;
