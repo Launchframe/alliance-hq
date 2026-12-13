@@ -33,7 +33,9 @@ function nativeKindForRule(
   if (conductorRuleUsesPriceIsFreightRoll(rule)) return "tpif";
   if (rule.kind === "vs_top_n") return "vs_push";
   if (rule.kind === "vr_top_n") return "vr_push";
-  if (rule.kind === "donations_top") return "donations";
+  if (rule.kind === "donations_top" || rule.kind === "donations_top_n") {
+    return "donations";
+  }
   return null;
 }
 
