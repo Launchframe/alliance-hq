@@ -14,6 +14,7 @@ import { getServerCalendarDate } from "@/lib/trains/service";
 import { encodeLegacyVipMechanism } from "@/lib/trains/rules/encode.shared";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ async function post(request: Request) {
     memberId?: string;
     memberName?: string;
     guardianIsVip?: boolean;
+    track?: unknown;
   };
 
   if (!body.memberId?.trim() || !body.memberName?.trim()) {
@@ -55,11 +57,12 @@ async function post(request: Request) {
   const memberId = body.memberId.trim();
   const memberName = body.memberName.trim();
   const date = body.date?.trim() || getServerCalendarDate();
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
       .seasonKey;
-    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey);
+    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
     if (!existing?.conductorMemberId) {
       return NextResponse.json(
         { error: "Select a conductor before assigning VIP." },
@@ -71,6 +74,7 @@ async function post(request: Request) {
       ctx.allianceId,
       date,
       seasonKey,
+      { track },
     );
     const vipRule = dayConfig.vipRule;
     const mechanism = encodeLegacyVipMechanism(vipRule);
@@ -94,6 +98,7 @@ async function post(request: Request) {
           vipRule,
           dayConfigId: dayConfig.dayConfigId,
           guardianIsVip,
+          track,
         })
       : await upsertConductorDraft({
           allianceId: ctx.allianceId,
@@ -106,6 +111,7 @@ async function post(request: Request) {
           vipRule,
           dayConfigId: dayConfig.dayConfigId,
           guardianIsVip,
+          track,
         });
 
     await writeTrainsOfficerAudit({

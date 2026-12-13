@@ -17,6 +17,14 @@ globs:
 
 **Lifecycle order:** assign conductor → assign VIP (optional pending) → **lock**. Guided Simple Mode follows the same order. Product UX invariants (day vs week paint, swap dates, share preview, wizard recovery): [trains-conductor-ux.mdc](./trains-conductor-ux.mdc).
 
+## Two tracks
+
+Each alliance date has two independent trains, `track` `1 | 2`, on week schedules, day configs, conductor records, day spin exclusions, and event draws. Existing rows are track 1. Omitted API `track` means track 1, so Discord, departing-soon, scheduled nomination, and VS weekly-plan repaint stay on track 1.
+
+The hub switches with `?track=1|2`. The week chart stacks both tracks for the same seven dates; choosing a cell selects that date and that track. Each track has an alliance departure time in server time (default track 1 at 00:00, track 2 at 12:00), shown beside the track on the week chart and in the track switcher. The month calendar and the ritual follow the selected track only.
+
+Pools stay alliance-wide per `pool_type` and generation. The same depleting rule on both tracks shares one pool. A claim, release, or swap stamps `selected_for_track` so one track cannot move the other track's stamp. `skipped_at` spends the generation slot and is not released by a later clear.
+
 ## Day rules
 
 A day's conductor and VIP are described by a **typed rule** (`src/lib/trains/rules/catalog.shared.ts`), not by a mechanism string plus a paint template plus a `topN`:

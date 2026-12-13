@@ -11,6 +11,7 @@ import {
   trainActionErrorResponse,
 } from "@/lib/trains/service";
 import { canOfficerChangeTemplateForDate } from "@/lib/trains/trains-day-actions.shared";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 import {
   conductorRuleSchema,
   vipRuleSchema,
@@ -39,6 +40,7 @@ const paintBodySchema = z
     preferredWeekTemplate: z.string().max(64).nullish(),
     /** Provenance for the calendar cell — never a draw input. */
     sourceTemplateId: z.string().max(64).nullish(),
+    track: z.union([z.literal(1), z.literal(2), z.literal("1"), z.literal("2")]).optional(),
   })
   .refine(
     (body) => body.conductorRule !== undefined || body.vipRule !== undefined,
@@ -139,6 +141,7 @@ export async function PATCH(request: Request) {
               preferredWeekTemplate: body.preferredWeekTemplate,
             }
           : {}),
+        track: parseTrainTrack(body.track),
       },
     );
     await writeTrainsOfficerAudit({

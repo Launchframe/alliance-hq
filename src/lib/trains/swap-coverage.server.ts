@@ -6,14 +6,16 @@ import { getDb, schema } from "@/lib/db";
 import { lockAllianceAvailability } from "@/lib/time-off/availability.server";
 import { assertDutyCoverage, recordAppliedTrainCoverage, trainCoverageDuties } from "@/lib/time-off/coverage.server";
 import { getServerCalendarDate } from "./game-time";
+import { DEFAULT_TRAIN_TRACK, type TrainTrack } from "@/lib/trains/track.shared";
 
-export async function swapConductorDrafts(input: { allianceId: string; dateA: string; dateB: string }) {
+export async function swapConductorDrafts(input: { allianceId: string; dateA: string; dateB: string; track?: TrainTrack }) {
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   if (input.dateA === input.dateB) throw new Error("Pick two different days to swap.");
   if (input.dateB <= getServerCalendarDate()) throw new Error("Swap targets must be a future day.");
   return getDb().transaction(async (tx) => {
     await lockAllianceAvailability(tx, input.allianceId);
     const snapshots = await tx.select({ row: schema.trainConductorRecords, version: sql<string>`${schema.trainConductorRecords}.xmin::text` }).from(schema.trainConductorRecords)
-      .where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), inArray(schema.trainConductorRecords.date, [input.dateA, input.dateB])))
+      .where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), eq(schema.trainConductorRecords.track, track), inArray(schema.trainConductorRecords.date, [input.dateA, input.dateB])))
       .orderBy(schema.trainConductorRecords.date).for("update");
     const a = snapshots.find(({ row }) => row.date === input.dateA);
     const b = snapshots.find(({ row }) => row.date === input.dateB);
@@ -35,13 +37,13 @@ export async function swapConductorDrafts(input: { allianceId: string; dateA: st
     await tx.update(schema.trainConductorRecords).set({ conductorMemberId: nextA.conductorMemberId, conductorMemberName: nextA.conductorMemberName, conductorRankEventId: nextA.conductorRankEventId, substituteForMemberId: source.conductorMemberId, substituteForMemberName: source.conductorMemberName, ...(nextA.conductorMemberId ? {} : { vipMemberId: null, vipMemberName: null, vipRankEventId: null }), updatedAt: nextA.updatedAt }).where(eq(schema.trainConductorRecords.id, source.id));
     const targetPatch = { conductorMemberId: nextB.conductorMemberId, conductorMemberName: nextB.conductorMemberName, conductorRankEventId: nextB.conductorRankEventId, substituteForMemberId: target?.conductorMemberId ?? null, substituteForMemberName: target?.conductorMemberName ?? null, updatedAt: nextB.updatedAt };
     if (target) await tx.update(schema.trainConductorRecords).set(targetPatch).where(eq(schema.trainConductorRecords.id, target.id));
-    else await tx.insert(schema.trainConductorRecords).values({ id: nextB.id, allianceId: input.allianceId, date: input.dateB, seasonKey: source.seasonKey, ...targetPatch });
+    else await tx.insert(schema.trainConductorRecords).values({ id: nextB.id, allianceId: input.allianceId, date: input.dateB, track, seasonKey: source.seasonKey, ...targetPatch });
     for (const [memberId, fromDate, toDate] of [[source.conductorMemberId, input.dateA, input.dateB], [target?.conductorMemberId, input.dateB, input.dateA]]) {
       if (!memberId) continue;
-      await tx.update(schema.conductorPoolEntries).set({ selectedForDate: toDate }).where(and(eq(schema.conductorPoolEntries.allianceId, input.allianceId), eq(schema.conductorPoolEntries.memberId, memberId), eq(schema.conductorPoolEntries.selectedForDate, fromDate!)));
+      await tx.update(schema.conductorPoolEntries).set({ selectedForDate: toDate }).where(and(eq(schema.conductorPoolEntries.allianceId, input.allianceId), eq(schema.conductorPoolEntries.memberId, memberId), eq(schema.conductorPoolEntries.selectedForDate, fromDate!), eq(schema.conductorPoolEntries.selectedForTrack, track), sql`${schema.conductorPoolEntries.skippedAt} is null`));
     }
-    if (!nextA.conductorMemberId && source.vipMemberId) await tx.update(schema.conductorPoolEntries).set({ selectedAt: null, selectedForDate: null }).where(and(eq(schema.conductorPoolEntries.allianceId, input.allianceId), eq(schema.conductorPoolEntries.memberId, source.vipMemberId), eq(schema.conductorPoolEntries.selectedForDate, input.dateA)));
-    const records = await tx.select().from(schema.trainConductorRecords).where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), inArray(schema.trainConductorRecords.date, [input.dateA, input.dateB])));
+    if (!nextA.conductorMemberId && source.vipMemberId) await tx.update(schema.conductorPoolEntries).set({ selectedAt: null, selectedForDate: null, selectedForTrack: null }).where(and(eq(schema.conductorPoolEntries.allianceId, input.allianceId), eq(schema.conductorPoolEntries.memberId, source.vipMemberId), eq(schema.conductorPoolEntries.selectedForDate, input.dateA), eq(schema.conductorPoolEntries.selectedForTrack, track), sql`${schema.conductorPoolEntries.skippedAt} is null`));
+    const records = await tx.select().from(schema.trainConductorRecords).where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), eq(schema.trainConductorRecords.track, track), inArray(schema.trainConductorRecords.date, [input.dateA, input.dateB])));
     for (const record of records) await recordAppliedTrainCoverage(tx, input.allianceId, record.id);
     return { records: records.filter((row) => row.conductorMemberId && row.conductorMemberName) };
   });

@@ -37,6 +37,13 @@ import { loadSession, getAshedConnection } from "@/lib/session";
 
 import type { DashboardSummaryPayload } from "@/lib/analytics/dashboard-summary.shared";
 
+export class MissingDashboardAllianceError extends Error {
+  constructor() {
+    super("No alliance context");
+    this.name = "MissingDashboardAllianceError";
+  }
+}
+
 export async function loadDashboardSummary(
   sessionId: string,
   commanderIndex?: CommanderIndexPayload,
@@ -44,7 +51,7 @@ export async function loadDashboardSummary(
   const session = await loadSession(sessionId);
   const allianceId = session?.currentAllianceId ?? session?.allianceId ?? null;
   if (!session?.hqUserId || !allianceId) {
-    throw new Error("No alliance context");
+    throw new MissingDashboardAllianceError();
   }
 
   const ctx = await getRbacContext(sessionId);
@@ -265,14 +272,25 @@ export async function loadViralResistanceDashboard(
   };
 }
 
-export async function loadDashboardInitialData(sessionId: string): Promise<{
-  summary: DashboardSummaryPayload;
-  vr: Awaited<ReturnType<typeof loadViralResistanceDashboard>>;
-}> {
+export async function loadDashboardInitialData(sessionId: string): Promise<
+  | { needsAlliance: true }
+  | {
+      needsAlliance: false;
+      summary: DashboardSummaryPayload;
+      vr: Awaited<ReturnType<typeof loadViralResistanceDashboard>>;
+    }
+> {
   const commanderIndex = await loadCommanderIndex(sessionId);
-  const summary = await loadDashboardSummary(sessionId, commanderIndex);
-  const vr = summary.vrAvailable
-    ? await loadViralResistanceDashboard(sessionId, commanderIndex)
-    : { available: false as const };
-  return { summary, vr };
+  try {
+    const summary = await loadDashboardSummary(sessionId, commanderIndex);
+    const vr = summary.vrAvailable
+      ? await loadViralResistanceDashboard(sessionId, commanderIndex)
+      : { available: false as const };
+    return { needsAlliance: false, summary, vr };
+  } catch (error) {
+    if (error instanceof MissingDashboardAllianceError) {
+      return { needsAlliance: true };
+    }
+    throw error;
+  }
 }

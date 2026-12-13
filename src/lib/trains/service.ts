@@ -103,6 +103,10 @@ import { conductorLockBlockedByPendingConfirmation } from "@/lib/trains/conducto
 import { loadWeekFillTemplateById } from "@/lib/trains/rules/week-template-resolve.server";
 import { getRuleTemplateByPresetKey } from "@/lib/trains/rules/templates.server";
 import { templateRulesForDate } from "@/lib/trains/rules/template-days.shared";
+import {
+  DEFAULT_TRAIN_TRACK,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
 import type { WeekFillTemplate } from "@/lib/trains/week-schedule-day-configs.shared";
 import { clampTrainConductorLeadTimeDays, vsScoreReferenceDate } from "@/lib/trains/vs-week-days.shared";
 import {
@@ -530,6 +534,11 @@ export async function ensureConductorPoolSeeded(input: {
   if (summary.total > 0 && !summary.exhausted) {
     return;
   }
+  // A generation emptied only by skips stays closed. A real last draw still
+  // reseeds through refreshExhaustedPoolIfNeeded after the claim.
+  if (summary.skipped > 0) {
+    return;
+  }
 
   const candidates = await buildPoolCandidates({
     hqAllianceId: input.hqAllianceId,
@@ -681,6 +690,7 @@ async function applyConductorQualificationGate(input: {
   result: RollResult;
   rule?: ConductorRule | null;
   leadDays?: number;
+  track?: TrainTrack;
 }): Promise<RollResult> {
   const qualification = await evaluateConductorQualification({
     allianceId: input.allianceId,
@@ -696,6 +706,8 @@ async function applyConductorQualificationGate(input: {
         input.allianceId,
         input.date,
         input.result.memberId,
+        undefined,
+        input.track ?? DEFAULT_TRAIN_TRACK,
       );
     }
     return {
@@ -716,11 +728,18 @@ async function recheckAutomaticDutyAvailability(input: {
   allianceId: string;
   date: string;
   result: RollResult;
+  track?: TrainTrack;
 }): Promise<void> {
   const { awayMemberIds } = await loadTimeOffAvailability(input.allianceId, input.date);
   if (!awayMemberIds.has(input.result.memberId)) return;
   if (input.result.poolType) {
-    await releasePoolSelectionForDate(input.allianceId, input.date, input.result.memberId);
+    await releasePoolSelectionForDate(
+      input.allianceId,
+      input.date,
+      input.result.memberId,
+      undefined,
+      input.track ?? DEFAULT_TRAIN_TRACK,
+    );
     throwPoolUnavailable(input.result.poolType);
   }
   throwPoolUnavailable();
@@ -738,6 +757,7 @@ async function persistConductorRoll(input: {
   vipRule?: VipRule | null;
   manualCoverageOverride?: boolean;
   pairedVip?: RollResult["pairedVip"];
+  track?: TrainTrack;
 }): Promise<RollResult> {
   const rankEvent = await getMemberRankAsOf(
     input.allianceId,
@@ -758,6 +778,7 @@ async function persistConductorRoll(input: {
     automaticDuty: !input.manualCoverageOverride,
     allianceId: input.allianceId,
     date: input.date,
+    track: input.track,
     seasonKey: input.seasonKey,
     conductorMemberId: input.result.memberId,
     conductorMemberName: input.result.memberName,
@@ -776,7 +797,15 @@ async function persistConductorRoll(input: {
     conductorEligibilityOverriddenAt: null,
     conductorEligibilityOverriddenByHqUserId: null,
   }).catch(async (error) => {
-    if (!input.manualCoverageOverride && input.result.poolType) await releasePoolSelectionForDate(input.allianceId, input.date, input.result.memberId);
+    if (!input.manualCoverageOverride && input.result.poolType) {
+      await releasePoolSelectionForDate(
+        input.allianceId,
+        input.date,
+        input.result.memberId,
+        undefined,
+        input.track ?? DEFAULT_TRAIN_TRACK,
+      );
+    }
     if (!input.manualCoverageOverride && error instanceof CoverageConflictError) throwPoolUnavailable(input.result.poolType);
     throw error;
   });
@@ -793,6 +822,7 @@ export async function confirmConductorMinimumOverride(input: {
   overrideReason?: string;
   sessionId: string;
   hqUserId?: string | null;
+  track?: TrainTrack;
 }): Promise<RollResult> {
   const settings = await loadTrainConductorMinimums(input.allianceId, false);
   if (!minimumsEnforcementEnabled(settings)) {
@@ -804,6 +834,8 @@ export async function confirmConductorMinimumOverride(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    undefined,
+    input.track,
   );
   if (record?.lockedAt) {
     throw new Error("Conductor is already locked for this day.");
@@ -813,6 +845,7 @@ export async function confirmConductorMinimumOverride(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    { track: input.track },
   );
   const leadDays = await loadAllianceTrainLeadTimeDays(input.allianceId);
 
@@ -846,6 +879,7 @@ export async function confirmConductorMinimumOverride(input: {
     dayConfigId: dayConfig.dayConfigId,
     vipRule: dayConfig.vipRule,
     conductorRule: dayConfig.conductorRule,
+    track: input.track,
   });
 
   await writeAuditLog({
@@ -992,11 +1026,13 @@ export async function ensureWeekScheduleBaseline(
   preferredTemplateId?: string | null,
   db?: AvailabilityTransaction,
   seasonKey?: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<(typeof import("@/lib/db/schema").trainWeekSchedules.$inferSelect)> {
   const resolvedSeasonKey =
     seasonKey ?? (await resolveTrainSeasonKey(allianceId, db ?? getDb()));
   let schedule = await getWeekSchedule(allianceId, weekStart, resolvedSeasonKey, {
     db,
+    track,
   });
   if (!schedule) {
     // No template is a valid state: painting one day should not silently
@@ -1006,6 +1042,7 @@ export async function ensureWeekScheduleBaseline(
       weekStart,
       templateId: preferredTemplateId ?? null,
       seasonKey: resolvedSeasonKey,
+      track,
       db,
     });
   }
@@ -1019,9 +1056,10 @@ export async function ensureWeekScheduleBaseline(
 export async function clearWeekSchedule(
   allianceId: string,
   weekStart: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<{ deletedSchedule: boolean; deletedDayConfigs: number }> {
   const weekEnd = addCalendarDays(weekStart, 6);
-  return deleteWeekScheduleAndDayConfigs(allianceId, weekStart, weekEnd);
+  return deleteWeekScheduleAndDayConfigs(allianceId, weekStart, weekEnd, undefined, track);
 }
 
 export async function recomputeWeekPivotFlag(
@@ -1029,11 +1067,13 @@ export async function recomputeWeekPivotFlag(
   weekStart: string,
   db?: AvailabilityTransaction,
   seasonKey?: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<void> {
   const resolvedSeasonKey =
     seasonKey ?? (await resolveTrainSeasonKey(allianceId, db ?? getDb()));
   const schedule = await getWeekSchedule(allianceId, weekStart, resolvedSeasonKey, {
     db,
+    track,
   });
   const vsPushWeek = await getRuleTemplateByPresetKey("vs_push_week", db ?? getDb());
   if (!schedule || !vsPushWeek || schedule.templateId !== vsPushWeek.id) {
@@ -1046,6 +1086,7 @@ export async function recomputeWeekPivotFlag(
     weekStart,
     weekEnd,
     db ?? getDb(),
+    track,
   );
   const hasEconomyOverride = configs.some((config) => {
     if (config.isOverride !== 1) return false;
@@ -1064,6 +1105,7 @@ export async function recomputeWeekPivotFlag(
     templateId: schedule.templateId,
     seasonKey: resolvedSeasonKey,
     isPivot: hasEconomyOverride,
+    track,
     db,
   });
 }
@@ -1130,9 +1172,11 @@ export async function prepareTrainPaints(
     platformAdminPastOverride?: boolean;
     preferredWeekTemplate?: string | null;
     today?: string;
+    track?: TrainTrack;
   },
 ): Promise<PreparedTrainPaint[]> {
   const db = options?.db;
+  const track = options?.track ?? DEFAULT_TRAIN_TRACK;
   const today = options?.today ?? getServerCalendarDate();
   const isPlatformAdmin = options?.platformAdminPastOverride ?? false;
   const seasonKey = inputs.seasonKey;
@@ -1163,6 +1207,7 @@ export async function prepareTrainPaints(
         options?.preferredWeekTemplate,
         writeTx,
         seasonKey,
+        track,
       );
     }
   }
@@ -1173,6 +1218,7 @@ export async function prepareTrainPaints(
     const weekStart = scheduleWeekStart(date);
     const schedule = await getWeekSchedule(allianceId, weekStart, seasonKey, {
       db,
+      track,
       updateSeason: options?.readOnly ? false : options?.updateSeason,
     });
     if (!schedule && !options?.readOnly) {
@@ -1185,7 +1231,11 @@ export async function prepareTrainPaints(
       allianceId,
       date,
       seasonKey,
-      { db, updateSeason: options?.readOnly ? false : options?.updateSeason },
+      {
+        db,
+        track,
+        updateSeason: options?.readOnly ? false : options?.updateSeason,
+      },
     );
     const mergedRules = mergeDayRulePatch(
       {
@@ -1206,7 +1256,7 @@ export async function prepareTrainPaints(
       previousDayConfig.conductorRule,
       mergedRules.conductorRule,
     );
-    const record = await getConductorRecord(allianceId, date, seasonKey, db);
+    const record = await getConductorRecord(allianceId, date, seasonKey, db, track);
     const snapshotMismatch = Boolean(
       record?.conductorMemberId &&
         conductorRuleChanged(
@@ -1259,9 +1309,10 @@ export async function commitTrainPaints(
   allianceId: string,
   prepared: readonly PreparedTrainPaint[],
   inputs: TrainPaintInputs,
-  options?: { updateWeekTemplate?: string | null },
+  options?: { updateWeekTemplate?: string | null; track?: TrainTrack },
 ): Promise<void> {
   const seasonKey = inputs.seasonKey;
+  const track = options?.track ?? DEFAULT_TRAIN_TRACK;
   for (const paint of prepared) {
     const {
       date,
@@ -1281,6 +1332,7 @@ export async function commitTrainPaints(
       paintedConfig,
       true,
       db,
+      track,
     );
 
     if (record?.conductorMemberId && (conductorChanged || snapshotMismatch)) {
@@ -1291,14 +1343,16 @@ export async function commitTrainPaints(
           seasonKey,
           conductorRule: mergedRules.conductorRule,
           vipRule: mergedRules.vipRule,
+          track,
           db,
         });
       } else {
         await clearConductorAssignment(allianceId, date, seasonKey, {
           db,
+          track,
         });
         if (record.vipMemberId) {
-          await clearVipAssignment(allianceId, date, seasonKey, db);
+          await clearVipAssignment(allianceId, date, seasonKey, db, track);
         }
       }
     } else if (
@@ -1307,7 +1361,7 @@ export async function commitTrainPaints(
       record.vipMemberId &&
       conductorChanged
     ) {
-      await clearVipAssignment(allianceId, date, seasonKey, db);
+      await clearVipAssignment(allianceId, date, seasonKey, db, track);
     } else if (
       record &&
       vipRuleIdentity(previousVipRule) !==
@@ -1319,6 +1373,7 @@ export async function commitTrainPaints(
         seasonKey,
         conductorRule: mergedRules.conductorRule,
         vipRule: mergedRules.vipRule,
+        track,
         db,
       });
     }
@@ -1331,7 +1386,7 @@ export async function commitTrainPaints(
         allianceId,
         weekStart,
         seasonKey,
-        { db },
+        { db, track },
       );
       if (schedule) {
         await upsertWeekSchedule({
@@ -1340,11 +1395,12 @@ export async function commitTrainPaints(
           templateId: nextWeekTemplate,
           seasonKey,
           isPivot: schedule.isPivot === 1,
+          track,
           db,
         });
       }
     }
-    await recomputeWeekPivotFlag(allianceId, weekStart, db, seasonKey);
+    await recomputeWeekPivotFlag(allianceId, weekStart, db, seasonKey, track);
   }
 }
 
@@ -1374,6 +1430,7 @@ export async function applyPaint(
     updateWeekTemplate?: string | null;
     /** Preset to persist when materializing a draft week on first paint. */
     preferredWeekTemplate?: string | null;
+    track?: TrainTrack;
   },
 ): Promise<void> {
   if (input.dates.length === 0) return;
@@ -1414,9 +1471,11 @@ export async function applyPaint(
       db: tx,
       platformAdminPastOverride: options?.platformAdminPastOverride,
       preferredWeekTemplate: options?.preferredWeekTemplate,
+      track: options?.track,
     });
     await commitTrainPaints(tx, allianceId, prepared, txInputs, {
       updateWeekTemplate: options?.updateWeekTemplate,
+      track: options?.track,
     });
   });
 }
@@ -1426,7 +1485,7 @@ export async function applyTemplateToWeek(
   allianceId: string,
   weekStart: string,
   templateId: string,
-  options?: { platformAdminPastOverride?: boolean; isPivot?: boolean },
+  options?: { platformAdminPastOverride?: boolean; isPivot?: boolean; track?: TrainTrack },
 ): Promise<void> {
   const template = await loadWeekFillTemplateById(templateId);
   const today = getServerCalendarDate();
@@ -1447,6 +1506,7 @@ export async function applyTemplateToWeek(
         platformAdminPastOverride: options?.platformAdminPastOverride,
         updateWeekTemplate: templateId,
         preferredWeekTemplate: templateId,
+        track: options?.track,
       },
     );
   }
@@ -1466,6 +1526,7 @@ export async function applyTemplateToWeek(
 export async function rollForConductor(input: {
   allianceId: string;
   date: string;
+  track?: TrainTrack;
 }): Promise<RollResult> {
   assertRollAllowed(input.date);
 
@@ -1474,6 +1535,8 @@ export async function rollForConductor(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    undefined,
+    input.track,
   );
   if (record?.lockedAt) {
     throw new Error("Conductor is already locked for this day.");
@@ -1483,6 +1546,7 @@ export async function rollForConductor(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    { track: input.track },
   );
 
   const leadDays = await loadAllianceTrainLeadTimeDays(input.allianceId);
@@ -1503,6 +1567,8 @@ export async function rollForConductor(input: {
         storedMemberIds: await listDaySpinExcludedMemberIds(
           input.allianceId,
           input.date,
+          undefined,
+          input.track,
         ),
         currentDraftMemberId: record?.conductorMemberId,
       })
@@ -1698,6 +1764,7 @@ export async function rollForConductor(input: {
         result,
         rule,
         leadDays,
+        track: input.track,
       })
     : { ...result, draftPersisted: true };
 
@@ -1712,6 +1779,7 @@ export async function rollForConductor(input: {
       vipRule: dayConfig.vipRule,
       conductorRule: rule,
       pairedVip: gated.pairedVip,
+      track: input.track,
     });
   } else {
     await recheckAutomaticDutyAvailability({ ...input, result: gated });
@@ -1725,6 +1793,7 @@ export async function rollForConductor(input: {
       date: input.date,
       memberId: gated.memberId,
       memberName: gated.memberName,
+      track: input.track,
     });
     if (gated.draftPersisted && gated.pairedVip) {
       await recordDaySpinExclusion({
@@ -1732,6 +1801,7 @@ export async function rollForConductor(input: {
         date: input.date,
         memberId: gated.pairedVip.memberId,
         memberName: gated.pairedVip.memberName,
+        track: input.track,
       });
     }
   }
@@ -1761,6 +1831,8 @@ export async function rollForConductor(input: {
       input.allianceId,
       input.date,
       record!.conductorMemberId!,
+      undefined,
+      input.track ?? DEFAULT_TRAIN_TRACK,
     );
   }
 
@@ -1770,6 +1842,7 @@ export async function rollForConductor(input: {
 export async function rollForVip(input: {
   allianceId: string;
   date: string;
+  track?: TrainTrack;
 }): Promise<RollResult> {
   assertRollAllowed(input.date);
 
@@ -1778,6 +1851,8 @@ export async function rollForVip(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    undefined,
+    input.track,
   );
   if (!record?.conductorMemberId) {
     throw new Error("Select a conductor before assigning VIP.");
@@ -1787,6 +1862,7 @@ export async function rollForVip(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    { track: input.track },
   );
 
   const vipRule = dayConfig.vipRule;
@@ -1859,6 +1935,7 @@ export async function rollForVip(input: {
         vipMechanism: mechanism,
         vipRule,
         dayConfigId: dayConfig.dayConfigId,
+        track: input.track,
       };
       if (record.lockedAt) {
         await assignVipOnLockedConductor(vipWrite);
@@ -2143,6 +2220,7 @@ export async function lockConductorsForDates(input: {
   allianceId: string;
   dates: string[];
   lockedByHqUserId?: string | null;
+  track?: TrainTrack;
 }): Promise<{
   records: Awaited<ReturnType<typeof lockConductorRecord>>[];
   poolsRefreshed: PoolRefreshedInfo[];
@@ -2153,7 +2231,7 @@ export async function lockConductorsForDates(input: {
   const poolsRefreshed: PoolRefreshedInfo[] = [];
 
   for (const date of uniqueDates) {
-    const record = await getConductorRecord(input.allianceId, date, seasonKey);
+    const record = await getConductorRecord(input.allianceId, date, seasonKey, undefined, input.track);
     if (!record) {
       throw new Error(`Roll a conductor for ${date} before locking.`);
     }

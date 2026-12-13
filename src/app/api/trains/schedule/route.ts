@@ -15,6 +15,7 @@ import {
 } from "@/lib/trains/service";
 import { getRuleTemplateForAlliance } from "@/lib/trains/rules/templates.server";
 import { resolveTrainRequestContext } from "@/lib/trains/api-context";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 import { requireApiSession } from "@/lib/session";
 import {
   requireSessionPermission,
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function GET() {
+export async function GET(request: Request) {
   const sessionOrError = await requireApiSession();
 
   if (sessionOrError instanceof NextResponse) return sessionOrError;
@@ -34,7 +35,8 @@ export async function GET() {
   const denied = await requireSessionPermission(session.id, "scores:read");
   if (denied) return denied;
 
-  const payload = await loadTrainsDashboard(session.id);
+  const track = parseTrainTrack(new URL(request.url).searchParams.get("track"));
+  const payload = await loadTrainsDashboard(session.id, track);
   return NextResponse.json(payload);
 }
 
@@ -54,6 +56,7 @@ export async function POST(request: Request) {
     templateId?: string;
     weekStart?: string;
     isPivot?: boolean;
+    track?: unknown;
   };
 
   const weekStart =
@@ -93,6 +96,7 @@ export async function POST(request: Request) {
     await applyTemplateToWeek(ctx.allianceId, weekStart, templateId, {
       platformAdminPastOverride: isPlatformAdmin,
       isPivot: body.isPivot === true,
+      track: parseTrainTrack(body.track),
     });
   } catch (error) {
     const { status, body: responseBody } = trainActionErrorResponse(error);
@@ -131,9 +135,11 @@ export async function DELETE(request: Request) {
   }
 
   let weekStart: string | undefined;
+  let track = parseTrainTrack(undefined);
   try {
-    const body = (await request.json()) as { weekStart?: string };
+    const body = (await request.json()) as { weekStart?: string; track?: unknown };
     weekStart = body.weekStart?.trim() || undefined;
+    track = parseTrainTrack(body.track);
   } catch {
     weekStart = undefined;
   }
@@ -160,7 +166,7 @@ export async function DELETE(request: Request) {
   const ctx = await resolveTrainRequestContext();
   if (ctx instanceof NextResponse) return ctx;
 
-  const result = await clearWeekSchedule(ctx.allianceId, resolvedWeekStart);
+  const result = await clearWeekSchedule(ctx.allianceId, resolvedWeekStart, track);
   await writeTrainsOfficerAudit({
     sessionId: session.id,
     allianceId: ctx.allianceId,

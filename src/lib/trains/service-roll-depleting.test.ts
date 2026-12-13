@@ -211,8 +211,20 @@ describe("rollForConductor depleting pool release ordering", () => {
     await expect(rollForConductor({ allianceId: "a1", date: "2099-06-20" })).rejects.toMatchObject({ details: { code: "POOL_UNAVAILABLE" } });
 
     expect(mocks.upsertConductorDraft).not.toHaveBeenCalled();
-    expect(mocks.releasePoolSelectionForDate).toHaveBeenCalledWith("a1", "2099-06-20", "m-bob");
-    expect(mocks.releasePoolSelectionForDate).not.toHaveBeenCalledWith("a1", "2099-06-20", "m-alice");
+    expect(mocks.releasePoolSelectionForDate).toHaveBeenCalledWith(
+      "a1",
+      "2099-06-20",
+      "m-bob",
+      undefined,
+      1,
+    );
+    expect(mocks.releasePoolSelectionForDate).not.toHaveBeenCalledWith(
+      "a1",
+      "2099-06-20",
+      "m-alice",
+      undefined,
+      1,
+    );
     expect(mocks.startNewPoolGeneration).not.toHaveBeenCalled();
   });
 
@@ -252,6 +264,8 @@ describe("rollForConductor depleting pool release ordering", () => {
       "a1",
       "2099-06-20",
       "m-alice",
+      undefined,
+      1,
     );
     expect(
       mocks.markPoolEntrySelected.mock.invocationCallOrder[0],
@@ -283,11 +297,15 @@ describe("rollForConductor depleting pool release ordering", () => {
       "a1",
       "2099-06-20",
       "m-bob",
+      undefined,
+      1,
     );
     expect(mocks.releasePoolSelectionForDate).not.toHaveBeenCalledWith(
       "a1",
       "2099-06-20",
       "m-alice",
+      undefined,
+      1,
     );
   });
 

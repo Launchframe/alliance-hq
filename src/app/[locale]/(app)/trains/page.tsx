@@ -13,6 +13,7 @@ import {
   loadWeekSchedulePage,
 } from "@/lib/trains/load-dashboard";
 import { getTrainWeekStart } from "@/lib/trains/train-week-calendar.shared";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 import { getAshedConnection, requirePageSession } from "@/lib/session";
 import { sessionCanProcessVideo } from "@/lib/video/processor-slots.server";
 
@@ -26,6 +27,7 @@ export async function generateMetadata() {
 type Props = {
   searchParams: Promise<{
     date?: string;
+    track?: string;
     scoresReady?: string;
     eventId?: string;
     autoSpin?: string;
@@ -34,9 +36,10 @@ type Props = {
 
 export default async function TrainsPage({ searchParams }: Props) {
   const session = await requirePageSession("/trains");
-  const [initial, sp, canProcessVideo, ashedConnection] = await Promise.all([
-    loadTrainsDashboard(session.id),
-    searchParams,
+  const sp = await searchParams;
+  const track = parseTrainTrack(sp.track);
+  const [initial, canProcessVideo, ashedConnection] = await Promise.all([
+    loadTrainsDashboard(session.id, track),
     sessionCanProcessVideo(session.id),
     getAshedConnection(session.id),
   ]);
@@ -60,11 +63,12 @@ export default async function TrainsPage({ searchParams }: Props) {
   const initialViewedWeek =
     hubWeekStart === initial.weekStart
       ? null
-      : await loadWeekSchedulePage(session.id, hubWeekStart);
+      : await loadWeekSchedulePage(session.id, hubWeekStart, track);
   return (
     <TrainsDashboard
       initial={initial}
       initialSelectedDate={hubDate}
+      initialTrack={track}
       initialViewedWeek={initialViewedWeek}
       initialEventId={sp.eventId?.trim() || null}
       initialScoresReady={parseTrainsScoresReadyParam(sp.scoresReady)}

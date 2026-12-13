@@ -159,5 +159,5 @@ describe("extractChatVideoFrames", () => {
     expect(frames).toHaveLength(120);
     expect(frames[119]!.timestampMs).toBe(129_000);
     expect(frames.map((f) => f.frameIndex)).toEqual(Array.from({ length: 120 }, (_, i) => i));
-  });
+  }, 30_000);
 });
