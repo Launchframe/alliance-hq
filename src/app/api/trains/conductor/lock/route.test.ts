@@ -23,6 +23,8 @@ vi.mock("@/lib/trains/alliance-train-lead-time.server", () => ({
   loadAllianceTrainLeadTimeSettings: vi.fn().mockResolvedValue({
     trainConductorLeadTimeDays: 0,
     trainConductorConfirmationEnabled: false,
+    trainSeasonPhase: "season",
+    trainTrack1SaveCompetitionAlternation: false,
     canManage: false,
   }),
 }));
@@ -144,6 +146,8 @@ describe("conductor lock POST", () => {
     vi.mocked(loadAllianceTrainLeadTimeSettings).mockResolvedValueOnce({
       trainConductorLeadTimeDays: 1,
       trainConductorConfirmationEnabled: true,
+      trainSeasonPhase: "season",
+      trainTrack1SaveCompetitionAlternation: false,
       canManage: true,
     });
     vi.mocked(getConductorRecord).mockResolvedValue({

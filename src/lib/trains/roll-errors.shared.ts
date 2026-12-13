@@ -15,7 +15,7 @@ export type TrainRollErrorCode =
   | "CONFIRM_POLL_FALLBACK"
   | "REQUEST_CONFLICT";
 
-export type WheelCandidateKind = "vs" | "vr" | "event" | "donation";
+export type WheelCandidateKind = "vs" | "vr" | "event" | "donation" | "thp";
 
 export type TrainRollSpinBlockReason = "day_spin_exhausted";
 

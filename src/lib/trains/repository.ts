@@ -16,6 +16,14 @@ import {
   encodeLegacyConductorMechanism,
   encodeLegacyVipMechanism,
 } from "@/lib/trains/rules/encode.shared";
+import {
+  TRAIN_RECOGNITION_COMMENDATION_TYPE,
+  trainRecognitionCommendationId,
+} from "@/lib/trains/recognition-commendation.shared";
+import {
+  weekRoleForPresetKey,
+  type TrainWeekRole,
+} from "@/lib/trains/rules/resolve.shared";
 import { scheduleWeekStart } from "@/lib/trains/train-week-calendar.shared";
 import {
   DEFAULT_TRAIN_TRACK,
@@ -27,6 +35,24 @@ const TRAIN_CAR_COUNT = 5;
 const SLOTS_PER_CAR = 6;
 
 export type TrainsDb = ReturnType<typeof getDb> | AvailabilityTransaction;
+
+/**
+ * Week role a template stamps on its week: `push` for competition / VS push
+ * presets, `economy` for save / economy presets, `null` for everything else
+ * (custom, alliance-authored copies, no template).
+ */
+async function weekRoleForTemplateId(
+  db: TrainsDb,
+  templateId: string | null,
+): Promise<TrainWeekRole | null> {
+  if (!templateId) return null;
+  const [row] = await db
+    .select({ presetKey: schema.trainRuleTemplates.presetKey })
+    .from(schema.trainRuleTemplates)
+    .where(eq(schema.trainRuleTemplates.id, templateId))
+    .limit(1);
+  return weekRoleForPresetKey(row?.presetKey);
+}
 
 export async function withTrainScheduleWriteLock<T>(
   allianceId: string,
@@ -144,6 +170,12 @@ export async function upsertWeekSchedule(input: {
   seasonKey?: string | null;
   notes?: string | null;
   isPivot?: boolean;
+  /**
+   * Week role for next week's `week_role_branch` rules. Omit to stamp it from
+   * the applied preset (`weekRoleForPresetKey`) when the template changes and
+   * keep the stored value otherwise; pass `null` to clear it.
+   */
+  weekRole?: TrainWeekRole | null;
   track?: TrainTrack;
   db?: AvailabilityTransaction;
 }): Promise<(typeof schema.trainWeekSchedules.$inferSelect)> {
@@ -156,6 +188,16 @@ export async function upsertWeekSchedule(input: {
     { db: tx, track },
   );
 
+  // A changed (or first) template re-stamps the role from its preset key; an
+  // unchanged template keeps whatever is stored, including a manual value.
+  const templateChanged = !existing || existing.templateId !== input.templateId;
+  const weekRole: TrainWeekRole | null | undefined =
+    input.weekRole !== undefined
+      ? input.weekRole
+      : templateChanged
+        ? await weekRoleForTemplateId(tx, input.templateId)
+        : undefined;
+
   if (existing) {
     await tx
       .update(schema.trainWeekSchedules)
@@ -163,11 +205,16 @@ export async function upsertWeekSchedule(input: {
         templateId: input.templateId,
         notes: input.notes ?? null,
         isPivot: input.isPivot ? 1 : 0,
+        ...(weekRole !== undefined ? { weekRole } : {}),
         ...(input.seasonKey ? { seasonKey: input.seasonKey } : {}),
         updatedAt: new Date(),
       })
       .where(eq(schema.trainWeekSchedules.id, existing.id));
-    return { ...existing, templateId: input.templateId };
+    return {
+      ...existing,
+      templateId: input.templateId,
+      ...(weekRole !== undefined ? { weekRole } : {}),
+    };
   }
 
   const id = nanoid();
@@ -180,6 +227,7 @@ export async function upsertWeekSchedule(input: {
     templateId: input.templateId,
     notes: input.notes ?? null,
     isPivot: input.isPivot ? 1 : 0,
+    weekRole: weekRole ?? null,
   });
 
   const [row] = await tx
@@ -749,6 +797,7 @@ export async function clearConductorAssignment(
   }
 
   await expungeTrainNoVipViolation(db, existing.id);
+  await removeTrainRecognitionCommendation(db, existing.id);
 
   if (memberIdToRelease) {
     await releasePoolSelectionForDate(allianceId, date, memberIdToRelease, db, track);
@@ -897,6 +946,64 @@ async function expungeTrainNoVipViolation(
     .update(schema.memberViolations)
     .set({ expungedAt: new Date(), updatedAt: new Date() })
     .where(eq(schema.memberViolations.id, trainNoVipViolationId(recordId)));
+}
+
+/**
+ * Record (or move) the commendation for a Recognition conductor. One row per
+ * conductor record, so re-picking the day updates it in place. `notes`:
+ * `undefined` keeps the stored note, `null` clears it.
+ */
+export async function upsertTrainRecognitionCommendation(input: {
+  allianceId: string;
+  recordId: string;
+  ashedMemberId: string;
+  memberName: string;
+  recordedDate: string;
+  notes?: string | null;
+  db?: TrainsDb;
+}): Promise<void> {
+  const db = input.db ?? getDb();
+  const memberName = input.memberName.trim() || input.ashedMemberId;
+  await db
+    .insert(schema.memberCommendations)
+    .values({
+      id: trainRecognitionCommendationId(input.recordId),
+      allianceId: input.allianceId,
+      ashedMemberId: input.ashedMemberId,
+      memberName,
+      commendationType: TRAIN_RECOGNITION_COMMENDATION_TYPE,
+      notes: input.notes ?? null,
+      recordedDate: input.recordedDate,
+    })
+    .onConflictDoUpdate({
+      target: schema.memberCommendations.id,
+      set: {
+        ashedMemberId: input.ashedMemberId,
+        memberName,
+        recordedDate: input.recordedDate,
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        updatedAt: new Date(),
+      },
+    });
+}
+
+/**
+ * Drop the Recognition commendation tied to a conductor record. Commendations
+ * have no expunge state, and this row only exists because of the assignment, so
+ * clearing the conductor removes it.
+ */
+export async function removeTrainRecognitionCommendation(
+  db: TrainsDb,
+  recordId: string,
+): Promise<void> {
+  await db
+    .delete(schema.memberCommendations)
+    .where(
+      eq(
+        schema.memberCommendations.id,
+        trainRecognitionCommendationId(recordId),
+      ),
+    );
 }
 
 /**

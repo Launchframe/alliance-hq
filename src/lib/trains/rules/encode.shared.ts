@@ -182,6 +182,16 @@ export function encodeLegacyConductorMechanism(
         : "r3_lottery";
     case "donations_top":
       return "donations_top";
+    case "donations_top_n":
+      return "donations_top";
+    case "thp_week_gain":
+      return "officer_pick";
+    case "recognition":
+    case "alliance_star_mvp":
+    case "storm_award":
+    case "week_role_branch":
+    case "season_phase_branch":
+      return "officer_pick";
     case "event_top_x":
       return "event_top_x_lottery";
     case "event_scores":
@@ -193,5 +203,13 @@ export function encodeLegacyVipMechanism(rule: VipRule | null): string {
   if (!rule) return "conductor_pick";
   if (rule.kind === "event_top_x") return "event_top_x_lottery";
   if (rule.kind === "event_scores") return "event_scores";
+  if (rule.kind === "donations_top_n") return "donations_second";
+  if (
+    rule.kind === "storm_award" ||
+    rule.kind === "recognition" ||
+    rule.kind === "season_phase_branch"
+  ) {
+    return "conductor_pick";
+  }
   return rule.kind;
 }

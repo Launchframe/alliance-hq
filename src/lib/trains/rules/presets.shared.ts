@@ -84,10 +84,69 @@ const PIF_HEAVY_HITTER: ConductorRule = {
   board: "heavy_hitter",
 };
 const DONATIONS_TOP: ConductorRule = { kind: "donations_top" };
+const DONATIONS_TOP_10_PREV_WEEK: VipRule = {
+  kind: "donations_top_n",
+  topN: 10,
+  window: "previous_week",
+};
+const RECOGNITION: ConductorRule = { kind: "recognition" };
+const ALLIANCE_STAR: ConductorRule = { kind: "alliance_star_mvp" };
+const THP_WEEK_GAIN: ConductorRule = { kind: "thp_week_gain" };
+const CONSTRUCTION_BRANCH: ConductorRule = {
+  kind: "week_role_branch",
+  push: THP_WEEK_GAIN,
+  economy: RECOGNITION,
+};
+const VS_TOP_10_VIP: VipRule = { kind: "vs_top_n", topN: 10 };
+const CANYON_STORM_A: ConductorRule = {
+  kind: "event_scores",
+  source: {
+    target: "canyon-storm",
+    seriesId: null,
+    occurrenceId: null,
+    boardKey: null,
+    teamScope: "A",
+  },
+  eligibility: "scored",
+  topN: 1,
+  fallback: "none",
+};
+const CANYON_STORM_B: ConductorRule = {
+  kind: "event_scores",
+  source: {
+    target: "canyon-storm",
+    seriesId: null,
+    occurrenceId: null,
+    boardKey: null,
+    teamScope: "B",
+  },
+  eligibility: "scored",
+  topN: 1,
+  fallback: "none",
+};
+const STORM_MVP_A: VipRule = {
+  kind: "storm_award",
+  event: "canyon_storm",
+  team: "A",
+  role: "mvp",
+};
+const STORM_MVP_B: VipRule = {
+  kind: "storm_award",
+  event: "canyon_storm",
+  team: "B",
+  role: "mvp",
+};
 
 /** Conductor rule with the conductor free-picking the VIP. */
 function conductorPicksVip(conductorRule: ConductorRule | null): DayRules {
   return { conductorRule, vipRule: null };
+}
+
+function withVip(
+  conductorRule: ConductorRule | null,
+  vipRule: VipRule | null,
+): DayRules {
+  return { conductorRule, vipRule };
 }
 
 const R4_EVENT_VIP_DAY: DayRules = {
@@ -153,6 +212,71 @@ export const PRESET_WEEK_RULES = {
     conductorRule: DONATIONS_TOP,
     vipRule: { kind: "donations_second" },
   }),
+  /**
+   * OMFG Train 1 Save week (lead time 1). Tech/Hero/Mobilization/Buster use
+   * weekday Price Is Freight; Construction branches on the prior week role.
+   */
+  save_week: {
+    mon: conductorPicksVip(ALLIANCE_STAR),
+    tue: withVip(CONSTRUCTION_BRANCH, DONATIONS_TOP_10_PREV_WEEK),
+    wed: conductorPicksVip(PIF_WEEKDAY),
+    thu: conductorPicksVip(PIF_WEEKDAY),
+    fri: conductorPicksVip(PIF_WEEKDAY),
+    sat: {
+      conductorRule: {
+        kind: "season_phase_branch",
+        season: PIF_WEEKDAY,
+        offSeason: CANYON_STORM_A,
+      },
+      vipRule: {
+        kind: "season_phase_branch",
+        season: null,
+        offSeason: STORM_MVP_A,
+      },
+    },
+    sun: NO_RULES,
+  },
+  /**
+   * OMFG Train 1 Competition week (lead time 1). VS Top 1 / Top 10 for
+   * Tech–Mobilization; Buster VIP falls back to Choice off season.
+   */
+  competition_week: {
+    mon: conductorPicksVip(ALLIANCE_STAR),
+    tue: withVip(CONSTRUCTION_BRANCH, DONATIONS_TOP_10_PREV_WEEK),
+    wed: withVip(VS_TOP_1, VS_TOP_10_VIP),
+    thu: withVip(VS_TOP_1, VS_TOP_10_VIP),
+    fri: withVip(VS_TOP_1, VS_TOP_10_VIP),
+    sat: {
+      conductorRule: VS_TOP_1,
+      vipRule: {
+        kind: "season_phase_branch",
+        season: VS_TOP_10_VIP,
+        offSeason: null,
+      },
+    },
+    sun: NO_RULES,
+  },
+  /** OMFG Train 2 — R4 rotation weekdays, Recognition Friday, storm Saturday. */
+  second_train_week: {
+    mon: conductorPicksVip(R4_ROTATION),
+    tue: conductorPicksVip(R4_ROTATION),
+    wed: conductorPicksVip(R4_ROTATION),
+    thu: conductorPicksVip(R4_ROTATION),
+    fri: conductorPicksVip(RECOGNITION),
+    sat: {
+      conductorRule: {
+        kind: "season_phase_branch",
+        season: RECOGNITION,
+        offSeason: CANYON_STORM_B,
+      },
+      vipRule: {
+        kind: "season_phase_branch",
+        season: null,
+        offSeason: STORM_MVP_B,
+      },
+    },
+    sun: NO_RULES,
+  },
   /** No preset rules — officers paint each day or pick manually. */
   custom: everyDay(NO_RULES),
 } as const satisfies Record<string, TemplateWeekRules>;

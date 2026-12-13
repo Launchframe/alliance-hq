@@ -4261,7 +4261,8 @@
       "violationExpunged": "Expunged",
       "violations": "Violations",
       "vrHistory": "Viral resistance",
-      "vrSeasonLine": "Season {season}: {vr}"
+      "vrSeasonLine": "Season {season}: {vr}",
+      "commendationTrainRecognition": "Recognition"
     },
     "refresh": "Refresh from Ashed",
     "refreshNative": "Refresh roster",
@@ -6243,7 +6244,11 @@
         "save": "Save lead time",
         "saveFailed": "Could not save lead time settings.",
         "saving": "Menyimpan…",
-        "title": "Lead time"
+        "title": "Lead time",
+        "seasonPhase": "Season phase",
+        "seasonPhaseSeason": "In season",
+        "seasonPhaseOff": "Off season",
+        "track1Alternation": "Alternate track 1 between Save week and Competition week"
       },
       "trackTimes": {
         "adminsOnly": "Hanya admin aliansi yang dapat mengubah waktu jalur.",
@@ -6493,24 +6498,7 @@
     "title": "Support teams",
     "unknown": "Unknown",
     "unlinked": "Not linked to HQ",
-    "unsorted": "Unsorted",
-    "createTeam": "Create team",
-    "createTeamTitle": "Create a team",
-    "teamLead": "Team lead",
-    "chooseLead": "Choose an R4 or R5 lead",
-    "assignmentProgress": "{assigned} of {total} members assigned",
-    "publishIncomplete": "Assign every active member and fill each team to its target before publishing.",
-    "publishTeams": "Publish teams",
-    "publishTitle": "Publish these teams?",
-    "publishHint": "Publishing makes team assignments visible to alliance members and starts routing officer work to team leads.",
-    "deleteTeam": "Delete team",
-    "deleteTitle": "Delete {team}?",
-    "deleteHint": "The team must be empty. Its lead will return to Unassigned.",
-    "addNote": "Add note",
-    "viewNotes": "View notes",
-    "noteAudienceTitle": "Who can see this note about {member}?",
-    "noteAudiencePrivate": "Only me",
-    "noteAudienceOfficers": "Current alliance officers can read"
+    "unsorted": "Unsorted"
   },
   "team": {
     "ashedNote": "Alliance admins: to add or remove maintainers from Ashed sync, update collaborators in Ashed → Alliances, then refresh here.",
@@ -7568,7 +7556,16 @@
       "r3_lottery": "Spins the R3 eligibility wheel. Winners leave the rotation until it is exhausted and reseeded.",
       "r4_rotation": "Walks R4+ officers in order, one conductor per day.",
       "vr_top_n": "Draws from the season VR standings. Each scope unlocks once the alliance has twice that many VR reports.",
-      "vs_top_n": "Draws from the scoring day's top VS scores. Scope 1 assigns the top scorer automatically; larger scopes spin the wheel."
+      "vs_top_n": "Draws from the scoring day's top VS scores. Scope 1 assigns the top scorer automatically; larger scopes spin the wheel.",
+      "donations_top_n": "Raffle among the top tech donors for the chosen window.",
+      "donationsTopNPreviousWeek": "Raffle among the top {count} tech donors from last week.",
+      "thp_week_gain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
+      "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "storm_award": "Officer pick from the {event} {team} {role} result.",
+      "stormAward": "Officer pick from the {event} {team} {role} result."
     },
     "rules": {
       "donationsTop": "Top donor",
@@ -7590,7 +7587,15 @@
       "vipVsMinScoreValue": "VS di atas {score} jt",
       "vrTopN": "Top VR",
       "vsTop1": "Top VS #1",
-      "vsTopN": "Top VS"
+      "vsTopN": "Top VS",
+      "donationsTopN": "Top donations",
+      "thpWeekGain": "Highest THP gain",
+      "recognition": "Recognition",
+      "allianceStarMvp": "Alliance Star MVP",
+      "stormAwardCapture": "Desert Storm capture points",
+      "stormAwardMvp": "Storm MVP",
+      "weekRoleBranch": "Push or Economy branch",
+      "seasonPhaseBranch": "Season phase branch"
     },
     "scheduleFailed": "Could not update schedule.",
     "scheduleSection": "Schedule",
@@ -7793,7 +7798,10 @@
       "top_vs": "Top VS",
       "vs_push_week": "VS Push week",
       "vs_push_week_lead_time": "VS push (lead time)",
-      "vs_push_weekdays": "VS Push weekdays"
+      "vs_push_weekdays": "VS Push weekdays",
+      "save_week": "Save week",
+      "competition_week": "Competition week",
+      "second_train_week": "Second train"
     },
     "templatesShort": {
       "price_is_right": "Closest to 7.2M",
@@ -7972,6 +7980,13 @@
       "syncRoster": "Sync roster from Ashed",
       "title": "Can't spin the wheel",
       "uploadScoreVideo": "Upload score video"
+    },
+    "recognition": {
+      "noteLabel": "Commendation note",
+      "noteHint": "Optional. Saved on this member."
+    },
+    "weekRole": {
+      "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
     }
   },
   "uploadReminders": {

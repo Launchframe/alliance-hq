@@ -476,7 +476,7 @@
     "alliances": "Alliances",
     "members": "Members",
     "membersDescription": "Live roster from Ashed for score matching",
-    "commanders": "Commanders Index",
+    "commanders": "Commanders",
     "commandersDescription": "Hero power, main squad, and takedown team builder",
     "waitingList": "Waiting List",
     "allianceTasks": "Alliance Tasks",
@@ -585,7 +585,6 @@
     "hqEvents": "HQ events",
     "audit": "Audit",
     "users": "HQ users",
-    "commanders": "Commanders",
     "rosterDuplicates": "Roster duplicates",
     "commendations": "Commendations",
     "allianceSetupRequests": "Alliance setup requests",
@@ -2764,7 +2763,11 @@
         "save": "Save lead time",
         "saving": "Saving…",
         "saveFailed": "Could not save lead time settings.",
-        "adminsOnly": "Only alliance admins can change lead time."
+        "adminsOnly": "Only alliance admins can change lead time.",
+        "seasonPhase": "Season phase",
+        "seasonPhaseSeason": "In season",
+        "seasonPhaseOff": "Off season",
+        "track1Alternation": "Alternate track 1 between Save week and Competition week"
       },
       "trackTimes": {
         "title": "Track times",
@@ -2909,7 +2912,7 @@
     },
     "trainTopScoreEligibility": {
       "sectionTitle": "Top score train eligibility",
-      "sectionBody": "Choose the minimum eligible rank for Top VS and Top Donations draws, and whether to include R4 and R5 members.",
+      "sectionBody": "Choose the minimum eligible rank for Top VS, Top Donations, and The Price Is Freight, and whether Top VS and Top Donations include R4 and R5. The Price Is Freight raffle stays within R1–R3.",
       "minimumRankLabel": "Minimum eligible rank",
       "rankR1": "R1",
       "rankR2": "R2",
@@ -2927,8 +2930,8 @@
     },
     "trainEconomyThreshold": {
       "sectionTitle": "The Price Is Freight",
-      "sectionBody": "On The Price Is Freight train days, the conductor wheel draws from R3 members whose prior-day VS score is between 7,200,000 and the economy threshold plus fudge (threshold + threshold × fudge %). VIP is a free pick — today's conductor chooses VIP directly.",
-      "sectionBodyWeighting": "When raffle-style ticket weighting is enabled, R3 members receive tickets based on prior-day VS. Scores closest to 7.2M get the most tickets; higher scores receive fewer. VIP is still a free pick.",
+      "sectionBody": "On The Price Is Freight train days, the wheel draws from members in the Top score rank range whose prior-day VS is between 7,200,000 and the economy threshold plus fudge. The same draw picks the VIP from whoever is left in that range.",
+      "sectionBodyWeighting": "When raffle-style ticket weighting is enabled, members in that same rank range receive tickets based on prior-day VS. Scores closest to 7.2M get the most tickets; higher scores receive fewer. The same draw picks the VIP from whoever is left.",
       "loading": "Loading economy threshold…",
       "loadFailed": "Could not load economy threshold settings.",
       "weightingLabel": "Use raffle style draws for The Price Is Freight",
@@ -3642,7 +3645,8 @@
       "tipJarRegenerate": "New link",
       "tipJarRevoke": "Revoke link",
       "tipJarNeedUid": "Link your Commander before creating a tip link.",
-      "tipJarActionFailed": "Couldn’t update tip link. Try again."
+      "tipJarActionFailed": "Couldn’t update tip link. Try again.",
+      "commendationTrainRecognition": "Recognition"
     },
     "mergeCommander": {
       "open": "Merge duplicate",
@@ -5143,7 +5147,15 @@
       "vipNone": "No VIP",
       "vipVsMinScore": "VS threshold",
       "vipVsMinScoreValue": "VS above {score}M",
-      "eventScores": "Event results"
+      "eventScores": "Event results",
+      "donationsTopN": "Top donations",
+      "thpWeekGain": "Highest THP gain",
+      "recognition": "Recognition",
+      "allianceStarMvp": "Alliance Star MVP",
+      "stormAwardCapture": "Desert Storm capture points",
+      "stormAwardMvp": "Storm MVP",
+      "weekRoleBranch": "Push or Economy branch",
+      "seasonPhaseBranch": "Season phase branch"
     },
     "ruleDetails": {
       "free_choice": "No rule. An officer assigns whoever they want, and the conductor picks the VIP.",
@@ -5157,7 +5169,16 @@
       "heavy_hitter_pool": "Spins the heavy-hitter rotation. Winners leave it until it is exhausted and reseeded.",
       "donations_top": "The prior day's top donor becomes conductor automatically.",
       "event_top_x": "Spins a lottery among the event's top scorers.",
-      "eventScores": "Choose an event and draw from its reviewed results."
+      "eventScores": "Choose an event and draw from its reviewed results.",
+      "donations_top_n": "Raffle among the top tech donors for the chosen window.",
+      "donationsTopNPreviousWeek": "Raffle among the top {count} tech donors from last week.",
+      "thp_week_gain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
+      "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "storm_award": "Officer pick from the {event} {team} {role} result.",
+      "stormAward": "Officer pick from the {event} {team} {role} result."
     },
     "mechanismsShort": {
       "vsHighScore": "VS D1",
@@ -5191,7 +5212,10 @@
       "r3_recognition": "R3 recognition",
       "r4_train_week": "R4 Week",
       "donations_week": "Donations week",
-      "custom": "Custom"
+      "custom": "Custom",
+      "save_week": "Save week",
+      "competition_week": "Competition week",
+      "second_train_week": "Second train"
     },
     "templatesShort": {
       "vs_push_weekdays": "VS Push",
@@ -5292,6 +5316,13 @@
         "age-fallback": "Estimated from server age",
         "default": "Default"
       }
+    },
+    "recognition": {
+      "noteLabel": "Commendation note",
+      "noteHint": "Optional. Saved on this member."
+    },
+    "weekRole": {
+      "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
     }
   },
   "videoHygieneCoach": {

@@ -95,6 +95,14 @@ import {
 } from "@/lib/trains/conductor-top-n.shared";
 import { fetchNativeVrTopScorers } from "@/lib/trains/native-scores.server";
 import { fetchAllianceVsTopScorersForTrainDate } from "@/lib/trains/vs-scores.server";
+import { loadDonationBoardForTrainDate } from "@/lib/trains/donation-board.server";
+import {
+  donationCandidateAtRank,
+  selectDonationTopN,
+} from "@/lib/trains/donation-board.shared";
+import { loadThpWeekGainBoardForTrainDate } from "@/lib/trains/thp-week-gain.server";
+import { topThpGainCandidates } from "@/lib/trains/thp-week-gain.shared";
+import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import {
   loadAllianceTrainLeadTimeDays,
   loadAllianceTrainLeadTimeSettings,
@@ -1523,6 +1531,110 @@ export async function applyTemplateToWeek(
   }
 }
 
+/**
+ * Top donor (`donations_top`, #1 automatic) or Top N donors
+ * (`donations_top_n`; Top 1 automatic, otherwise a raffle). `donations_top`
+ * reads the score day; `donations_top_n` reads its own window.
+ */
+async function rollConductorFromDonations(input: {
+  allianceId: string;
+  date: string;
+  rule: Extract<ConductorRule, { kind: "donations_top" | "donations_top_n" }>;
+  leadDays: number;
+  mechanism: ConductorMechanismType;
+  dayExcluded: ReadonlySet<string>;
+}): Promise<RollResult> {
+  const window =
+    input.rule.kind === "donations_top_n" ? input.rule.window : "score_day";
+  const topN = input.rule.kind === "donations_top_n" ? input.rule.topN : 1;
+  const { board } = await loadDonationBoardForTrainDate({
+    allianceId: input.allianceId,
+    trainDate: input.date,
+    window,
+    leadDays: input.leadDays,
+  });
+  const { awayMemberIds } = await loadTimeOffAvailability(
+    input.allianceId,
+    input.date,
+  );
+  const { available } = selectDonationTopN({ board, topN, awayMemberIds });
+  if (available.length === 0) throwPoolUnavailable();
+  if (topN === 1) {
+    return { ...available[0]!, mechanism: input.mechanism, isAutomatic: true };
+  }
+  const eligible = filterDaySpinCandidates(available, input.dayExcluded);
+  if (eligible.length === 0) {
+    throwNoWheelCandidates(
+      "donation",
+      "Everyone in the Top donations board was already drawn. Try again tomorrow or pick manually.",
+    );
+  }
+  const winner = eligible[Math.floor(Math.random() * eligible.length)]!;
+  return {
+    ...winner,
+    mechanism: input.mechanism,
+    isAutomatic: false,
+    wheelCandidates: eligible,
+  };
+}
+
+/**
+ * Highest previous-week THP gain wins automatically; members tied at the top
+ * go to the wheel. Needs LastRank snapshots on both sides of last week.
+ */
+async function rollConductorFromThpWeekGain(input: {
+  allianceId: string;
+  date: string;
+  mechanism: ConductorMechanismType;
+}): Promise<RollResult> {
+  const { board } = await loadThpWeekGainBoardForTrainDate({
+    allianceId: input.allianceId,
+    trainDate: input.date,
+  });
+  const top = topThpGainCandidates(board);
+  if (top.length === 0) {
+    throwNoWheelCandidates(
+      "thp",
+      "No THP week gain found — no active member has LastRank THP snapshots both before and during last week. Pick manually.",
+    );
+  }
+  const { awayMemberIds } = await loadTimeOffAvailability(
+    input.allianceId,
+    input.date,
+  );
+  const available = top.filter(
+    (candidate) => !awayMemberIds.has(candidate.memberId),
+  );
+  if (available.length === 0) throwPoolUnavailable();
+  if (available.length === 1) {
+    return { ...available[0]!, mechanism: input.mechanism, isAutomatic: true };
+  }
+  const winner = available[Math.floor(Math.random() * available.length)]!;
+  return {
+    ...winner,
+    mechanism: input.mechanism,
+    isAutomatic: false,
+    wheelCandidates: available,
+  };
+}
+
+/** Officer-awarded conductor rules — never a wheel. */
+function manualAwardConductorMessage(
+  rule: Extract<
+    ConductorRule,
+    { kind: "recognition" | "alliance_star_mvp" | "storm_award" }
+  >,
+): string {
+  switch (rule.kind) {
+    case "recognition":
+      return "Recognition conductors are awarded by manual pick, not the wheel.";
+    case "alliance_star_mvp":
+      return "Alliance Star conductors are awarded by manual pick, not the wheel.";
+    case "storm_award":
+      return "Storm award conductors are awarded by manual pick, not the wheel.";
+  }
+}
+
 export async function rollForConductor(input: {
   allianceId: string;
   date: string;
@@ -1550,12 +1662,27 @@ export async function rollForConductor(input: {
   );
 
   const leadDays = await loadAllianceTrainLeadTimeDays(input.allianceId);
+  // Week-role / season-phase branches resolve to a leaf before anything is
+  // drawn. The record keeps the painted rule (so repaint comparisons stay
+  // stable); the draw, labels, and result use the leaf.
+  const branches = await resolveRuleBranchesForDate({
+    allianceId: input.allianceId,
+    date: input.date,
+    track: input.track,
+    conductorRule: dayConfig.conductorRule,
+    vipRule: dayConfig.vipRule,
+  });
+  if (branches.conductorBranchUnresolved) {
+    throw new Error(
+      "Last week's train role isn't marked, so this day's rule can't be resolved — pick the conductor manually.",
+    );
+  }
   const rule = effectiveConductorRuleForTrainDate({
-    trainRule: dayConfig.conductorRule,
+    trainRule: branches.conductorRule,
   });
   const mechanism = encodeLegacyConductorMechanism(rule) as ConductorMechanismType;
   const topBoard = resolveVsBoardForTrainDate({
-    trainRule: dayConfig.conductorRule,
+    trainRule: branches.conductorRule,
   });
 
   let result: RollResult;
@@ -1651,12 +1778,27 @@ export async function rollForConductor(input: {
       isAutomatic: false,
       wheelCandidates: eligible,
     };
-  } else if (rule?.kind === "donations_top") {
-    throwNoWheelCandidates(
-      "donation",
-      "Donation wheels require a manual conductor pick — HQ does not store donation scores yet.",
-    );
-    throw new Error("unreachable");
+  } else if (rule?.kind === "donations_top" || rule?.kind === "donations_top_n") {
+    result = await rollConductorFromDonations({
+      allianceId: input.allianceId,
+      date: input.date,
+      rule,
+      leadDays,
+      mechanism,
+      dayExcluded,
+    });
+  } else if (rule?.kind === "thp_week_gain") {
+    result = await rollConductorFromThpWeekGain({
+      allianceId: input.allianceId,
+      date: input.date,
+      mechanism,
+    });
+  } else if (
+    rule?.kind === "recognition" ||
+    rule?.kind === "alliance_star_mvp" ||
+    rule?.kind === "storm_award"
+  ) {
+    throw new Error(manualAwardConductorMessage(rule));
   } else if (rule?.kind === "price_is_freight") {
     result = await rollPriceIsFreightConductor({
       allianceId: input.allianceId,
@@ -1665,7 +1807,7 @@ export async function rollForConductor(input: {
       excludedMemberIds: dayExcluded,
       drawPairedVip: conductorRuleDrawsPairedVip({
         conductorRule: rule,
-        vipRule: dayConfig.vipRule,
+        vipRule: branches.vipRule,
       }),
     });
   } else if (rule?.kind === "rank_pool" || rule?.kind === "event_top_x") {
@@ -1777,7 +1919,7 @@ export async function rollForConductor(input: {
       mechanism,
       dayConfigId: dayConfig.dayConfigId,
       vipRule: dayConfig.vipRule,
-      conductorRule: rule,
+      conductorRule: dayConfig.conductorRule,
       pairedVip: gated.pairedVip,
       track: input.track,
     });
@@ -1839,6 +1981,120 @@ export async function rollForConductor(input: {
   return { ...persisted, rule };
 }
 
+type VipDonationPick = {
+  winner: RollCandidate;
+  automatic: boolean;
+  wheelCandidates?: RollCandidate[];
+};
+
+/**
+ * VIP from the donation board.
+ *
+ * - `donations_second`: the board's #2 donor (score day), automatic. If the
+ *   conductor holds that spot there is no honest #2 — officers pick manually.
+ * - `donations_top_n`: Top N over the rule's window with the conductor left
+ *   out (so Top 1 is the best non-conductor); Top 1 is automatic, otherwise a
+ *   raffle among those not on time off.
+ */
+async function pickVipFromDonations(input: {
+  allianceId: string;
+  date: string;
+  rule: Extract<VipRule, { kind: "donations_second" | "donations_top_n" }>;
+  leadDays: number;
+  conductorMemberId: string;
+}): Promise<VipDonationPick> {
+  const window =
+    input.rule.kind === "donations_top_n" ? input.rule.window : "score_day";
+  const { board } = await loadDonationBoardForTrainDate({
+    allianceId: input.allianceId,
+    trainDate: input.date,
+    window,
+    leadDays: input.leadDays,
+  });
+  const { awayMemberIds } = await loadTimeOffAvailability(
+    input.allianceId,
+    input.date,
+  );
+
+  if (input.rule.kind === "donations_second") {
+    const second = donationCandidateAtRank(board, 2);
+    if (!second || second.memberId === input.conductorMemberId) {
+      throwNoWheelCandidates(
+        "donation",
+        second
+          ? "The second-ranked donor is already today's conductor — pick the VIP manually."
+          : "Fewer than two donors on the donation board — pick the VIP manually.",
+      );
+    }
+    if (awayMemberIds.has(second.memberId)) throwPoolUnavailable();
+    return { winner: second, automatic: true };
+  }
+
+  const { available } = selectDonationTopN({
+    board,
+    topN: input.rule.topN,
+    excludeMemberId: input.conductorMemberId,
+    awayMemberIds,
+  });
+  if (available.length === 0) throwPoolUnavailable();
+  if (input.rule.topN === 1) {
+    return { winner: available[0]!, automatic: true };
+  }
+  return {
+    winner: available[Math.floor(Math.random() * available.length)]!,
+    automatic: false,
+    wheelCandidates: available,
+  };
+}
+
+/** Write a rolled VIP onto the draft (or the locked train) and shape the result. */
+async function persistRolledVip(input: {
+  allianceId: string;
+  date: string;
+  seasonKey: string;
+  track?: TrainTrack;
+  locked: boolean;
+  pick: VipDonationPick;
+  mechanism: VipMechanismType;
+  /** Painted rule snapshotted onto the record (may be a branch). */
+  storedVipRule: VipRule | null;
+  /** Leaf rule the draw ran under. */
+  effectiveVipRule: VipRule;
+  dayConfigId: string | null;
+}): Promise<RollResult> {
+  const { winner, automatic, wheelCandidates } = input.pick;
+  const rankEvent = await getMemberRankAsOf(
+    input.allianceId,
+    winner.memberId,
+    input.date,
+  );
+  const vipWrite = {
+    allianceId: input.allianceId,
+    date: input.date,
+    seasonKey: input.seasonKey,
+    vipMemberId: winner.memberId,
+    vipMemberName: winner.memberName,
+    vipRankEventId: rankEvent?.id ?? null,
+    vipMechanism: input.mechanism,
+    vipRule: input.storedVipRule,
+    dayConfigId: input.dayConfigId,
+    track: input.track,
+  };
+  if (input.locked) {
+    await assignVipOnLockedConductor(vipWrite);
+  } else {
+    await upsertConductorDraft(vipWrite);
+  }
+  return {
+    ...winner,
+    mechanism: input.mechanism,
+    isAutomatic: automatic,
+    ...(automatic || !wheelCandidates ? {} : { wheelCandidates }),
+    draftPersisted: true,
+    rule: input.effectiveVipRule,
+  };
+}
+
 export async function rollForVip(input: {
   allianceId: string;
   date: string;
@@ -1865,7 +2121,15 @@ export async function rollForVip(input: {
     { track: input.track },
   );
 
-  const vipRule = dayConfig.vipRule;
+  // Season-phase branches resolve to a leaf (or `null` = the conductor's
+  // pick) before anything is drawn; the record keeps the painted rule.
+  const { vipRule } = await resolveRuleBranchesForDate({
+    allianceId: input.allianceId,
+    date: input.date,
+    track: input.track,
+    conductorRule: null,
+    vipRule: dayConfig.vipRule,
+  });
   if (!vipRule || vipRule.kind === "none") {
     throw new Error("VIP is chosen by the conductor today, not by wheel.");
   }
@@ -1874,10 +2138,35 @@ export async function rollForVip(input: {
   let result: RollResult;
 
   switch (vipRule.kind) {
-    case "donations_second": {
-      throwNoWheelCandidates(
-        "donation",
-        "Donation wheels require a manual VIP pick — HQ does not store donation scores yet.",
+    case "donations_second":
+    case "donations_top_n": {
+      const leadDays = await loadAllianceTrainLeadTimeDays(input.allianceId);
+      const winner = await pickVipFromDonations({
+        allianceId: input.allianceId,
+        date: input.date,
+        rule: vipRule,
+        leadDays,
+        conductorMemberId: record.conductorMemberId,
+      });
+      return persistRolledVip({
+        allianceId: input.allianceId,
+        date: input.date,
+        seasonKey,
+        track: input.track,
+        locked: Boolean(record.lockedAt),
+        pick: winner,
+        mechanism,
+        storedVipRule: dayConfig.vipRule,
+        effectiveVipRule: vipRule,
+        dayConfigId: dayConfig.dayConfigId,
+      });
+    }
+    case "recognition":
+    case "storm_award": {
+      throw new Error(
+        vipRule.kind === "recognition"
+          ? "Recognition VIPs are awarded by manual pick, not the wheel."
+          : "Storm award VIPs are awarded by manual pick, not the wheel.",
       );
     }
     case "vs_top_n":
@@ -1933,7 +2222,7 @@ export async function rollForVip(input: {
         vipMemberName: winner.memberName,
         vipRankEventId: rankEvent?.id ?? null,
         vipMechanism: mechanism,
-        vipRule,
+        vipRule: dayConfig.vipRule,
         dayConfigId: dayConfig.dayConfigId,
         track: input.track,
       };

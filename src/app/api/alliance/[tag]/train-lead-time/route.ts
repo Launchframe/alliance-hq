@@ -19,6 +19,8 @@ export const dynamic = "force-dynamic";
 const patchSchema = z.object({
   trainConductorLeadTimeDays: z.number().int().min(0).max(7),
   trainConductorConfirmationEnabled: z.boolean(),
+  trainSeasonPhase: z.enum(["season", "off_season"]),
+  trainTrack1SaveCompetitionAlternation: z.boolean(),
 });
 
 type RouteContext = { params: Promise<{ tag: string }> };
@@ -95,7 +97,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (
       before.trainConductorLeadTimeDays !== saved.trainConductorLeadTimeDays ||
       before.trainConductorConfirmationEnabled !==
-        saved.trainConductorConfirmationEnabled
+        saved.trainConductorConfirmationEnabled ||
+      before.trainSeasonPhase !== saved.trainSeasonPhase ||
+      before.trainTrack1SaveCompetitionAlternation !==
+        saved.trainTrack1SaveCompetitionAlternation
     ) {
       await writeAuditLog({
         sessionId: session.id,
@@ -111,11 +116,17 @@ export async function PATCH(request: Request, context: RouteContext) {
             trainConductorLeadTimeDays: before.trainConductorLeadTimeDays,
             trainConductorConfirmationEnabled:
               before.trainConductorConfirmationEnabled,
+            trainSeasonPhase: before.trainSeasonPhase,
+            trainTrack1SaveCompetitionAlternation:
+              before.trainTrack1SaveCompetitionAlternation,
           },
           after: {
             trainConductorLeadTimeDays: saved.trainConductorLeadTimeDays,
             trainConductorConfirmationEnabled:
               saved.trainConductorConfirmationEnabled,
+            trainSeasonPhase: saved.trainSeasonPhase,
+            trainTrack1SaveCompetitionAlternation:
+              saved.trainTrack1SaveCompetitionAlternation,
           },
         },
       });

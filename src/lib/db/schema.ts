@@ -616,6 +616,20 @@ export const alliances = pgTable("alliances", {
   trainConductorLeadTimeDays: integer("train_conductor_lead_time_days")
     .notNull()
     .default(0),
+  /**
+   * Alliance season phase for `season_phase_branch` rules (Buster day etc.):
+   * `season` | `off_season`. Officer-managed; not derived from game season.
+   */
+  trainSeasonPhase: text("train_season_phase").notNull().default("season"),
+  /**
+   * When 1, track 1 prefers alternating Save week ↔ Competition week
+   * templates. Officers still apply the week; 0 leaves week choice manual.
+   */
+  trainTrack1SaveCompetitionAlternation: integer(
+    "train_track_1_save_competition_alternation",
+  )
+    .notNull()
+    .default(0),
   trainTopScoreMinRank: integer("train_top_score_min_rank").notNull().default(3),
   trainTopScoreIncludesR4Plus: integer("train_top_score_includes_r4_plus")
     .notNull()
@@ -4209,6 +4223,12 @@ export const trainWeekSchedules = pgTable(
     }),
     notes: text("notes"),
     isPivot: integer("is_pivot").notNull().default(0),
+    /**
+     * Week role stamped when a preset is applied: `push` (VS push /
+     * competition) or `economy` (save / economy). Null when unmarked.
+     * Read by `week_role_branch` rules on the following week.
+     */
+    weekRole: text("week_role").$type<"push" | "economy" | null>(),
     /** 1 or 2. Each track keeps its own week template. */
     track: integer("track").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -4227,6 +4247,10 @@ export const trainWeekSchedules = pgTable(
     check(
       "train_week_schedules_track_check",
       sql`${table.track} in (1, 2)`,
+    ),
+    check(
+      "train_week_schedules_week_role_check",
+      sql`${table.weekRole} is null or ${table.weekRole} in ('push', 'economy')`,
     ),
   ],
 );

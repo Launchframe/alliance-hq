@@ -93,6 +93,9 @@ Shipped preset shapes:
 | `r3_recognition` | Manual R3 award every day |
 | `r4_train_week` | R4 rotation every day |
 | `donations_week` | Top donor + second donor |
+| `save_week` | OMFG Train 1 Save (Alliance Star Monday, Construction branch, PIF Tech–Buster) |
+| `competition_week` | OMFG Train 1 Competition (VS Top 1 / Top 10 midweek) |
+| `second_train_week` | OMFG Train 2 (R4 weekdays, Recognition Friday, storm Saturday) |
 | `custom` | Free choice every day |
 
 **Slots are calendar weekdays.** `trainWeekStartDow` is render logic only — "what day does your calendar show the week starting on?" It never changes which rule applies to a date. There is no composite-segment registry and no Tue=0 indexing; a week is simply seven day rules, and applying a template is seven independent paints grouped by rule.

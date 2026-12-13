@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 
+import { TRAIN_RECOGNITION_COMMENDATION_TYPE } from "@/lib/trains/recognition-commendation.shared";
+
 type CommendationRow = {
   id: string;
   commendationType: string | null;
@@ -33,14 +35,16 @@ export function MemberCommendationCards({ rows }: { rows: CommendationRow[] }) {
         >
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex rounded-full border border-hq-success/60 bg-hq-success/10 px-2.5 py-0.5 text-xs font-medium text-hq-green">
-              {row.commendationType?.trim() || t("disciplineNoType")}
+              {row.commendationType === TRAIN_RECOGNITION_COMMENDATION_TYPE
+                ? t("commendationTrainRecognition")
+                : row.commendationType?.trim() || t("disciplineNoType")}
             </span>
             {row.recordedDate ? (
               <span className="text-xs text-hq-fg-subtle">{row.recordedDate}</span>
             ) : null}
           </div>
           {row.notes ? (
-            <p className="mt-2 break-words text-sm text-[#c9d1d9]">{row.notes}</p>
+            <p className="mt-2 break-words text-sm text-hq-fg-muted">{row.notes}</p>
           ) : null}
         </li>
       ))}

@@ -53,6 +53,9 @@ export const WEEK_TEMPLATES = [
   "r3_recognition",
   "r4_train_week",
   "donations_week",
+  "save_week",
+  "competition_week",
+  "second_train_week",
   "custom",
 ] as const;
 
@@ -94,6 +97,10 @@ export type RollCandidate = {
   allianceRank?: number | null;
   ticketCount?: number;
   priorDayVsScore?: number;
+  /** Donation total over the rule's window (`donations_*` rules). */
+  donationScore?: number;
+  /** Previous-week THP gain (`thp_week_gain` rule). */
+  thpWeekGain?: number;
   /** Event-evidence scoreboard fields (event_scores rules). Decimal string. */
   eventScore?: string | null;
   eventStage?: number | null;
