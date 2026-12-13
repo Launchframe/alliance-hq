@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+
+import { getServerCalendarDate, getWeekStartMonday } from "@/lib/trains/game-time";
+import {
+  classifyDailyRankHeader,
+  parseRankDayLabel,
+  rankDayLabelsInText,
+  rankTabSlots,
+} from "@/lib/video/vs-daily-rank-day.shared";
+import {
+  dayNumberFromRecordedDate,
+  estimatedTotalFrames,
+  listRecentVsWeekStarts,
+  medianFrameIndex,
+  medianFrameTimestampSeconds,
+  recordedDateForWeekDay,
+  validateUniqueDayNumbers,
+} from "@/lib/video/vs-week-batch.shared";
+
+describe("vs week batch dates", () => {
+  it("uses the middle frame index", () => {
+    expect(medianFrameIndex(100)).toBe(50);
+    expect(medianFrameIndex(1)).toBe(0);
+    expect(estimatedTotalFrames(10, 30)).toBe(300);
+    expect(medianFrameTimestampSeconds(10, 30)).toEqual({
+      frameIndex: 150,
+      timestampSeconds: 5,
+      totalFrames: 300,
+    });
+  });
+
+  it("maps a weekday onto the selected Monday, including the Sunday default week", () => {
+    const sunday = new Date("2026-10-04T12:00:00.000-02:00");
+    expect(getServerCalendarDate(sunday)).toBe("2026-10-04");
+    expect(listRecentVsWeekStarts(sunday)[0]).toBe(getWeekStartMonday("2026-10-04"));
+    expect(recordedDateForWeekDay("2026-09-28", 3)).toBe("2026-09-30");
+    expect(dayNumberFromRecordedDate("2026-09-30")).toBe(3);
+    expect(dayNumberFromRecordedDate("2026-10-04")).toBeNull();
+    expect(validateUniqueDayNumbers([1, 2, null])).toBe("missing");
+    expect(validateUniqueDayNumbers([1, 1])).toBe("duplicate");
+    expect(validateUniqueDayNumbers([1, 3, 5])).toBe("ok");
+  });
+});
+
+describe("daily rank header", () => {
+  const menu = "Daily Rank\nRanking Commander Points";
+
+  it("reads English and localized day abbreviations", () => {
+    expect(parseRankDayLabel("Wed.")).toBe(3);
+    expect(parseRankDayLabel("Thur")).toBe(4);
+    expect(parseRankDayLabel("Tues.")).toBe(2);
+    expect(parseRankDayLabel("Qua")).toBe(3);
+    expect(parseRankDayLabel("Sab")).toBe(6);
+    expect(parseRankDayLabel("Mon. Tues. Wed. Thur. Fri. Sat.")).toBeNull();
+    expect(rankDayLabelsInText("Mon. Tues. Wed. Thur. Fri. Sat.").map((hit) => hit.day)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("accepts the bright slot only when its label agrees", () => {
+    const hits = [1, 2, 3, 4, 5, 6].map((day) => ({
+      day: day as 1,
+      x0: (day - 1) * 100,
+      x1: day * 100 - 10,
+      y0: 40,
+      y1: 60,
+    }));
+    const slots = rankTabSlots(hits);
+    expect(slots?.map((slot) => slot.day)).toEqual([1, 2, 3, 4, 5, 6]);
+    const luminance = [10, 10, 80, 10, 10, 10];
+    const labels = [1, 2, 3, 4, 5, 6] as const;
+    expect(classifyDailyRankHeader({
+      menuText: menu,
+      dailyToggleLuminance: 90,
+      weeklyToggleLuminance: 20,
+      slotLuminance: luminance,
+      slotLabel: labels,
+    })).toEqual({ status: "detected", dayNumber: 3 });
+    expect(classifyDailyRankHeader({
+      menuText: menu,
+      dailyToggleLuminance: 20,
+      weeklyToggleLuminance: 90,
+      slotLuminance: luminance,
+      slotLabel: labels,
+    })).toEqual({ status: "not_daily" });
+    expect(classifyDailyRankHeader({
+      menuText: "hello",
+      dailyToggleLuminance: null,
+      weeklyToggleLuminance: null,
+      slotLuminance: luminance,
+      slotLabel: labels,
+    })).toEqual({ status: "undetected" });
+    expect(classifyDailyRankHeader({
+      menuText: menu,
+      dailyToggleLuminance: 90,
+      weeklyToggleLuminance: 20,
+      slotLuminance: luminance,
+      slotLabel: [1, 2, 4, 4, 5, 6],
+    })).toEqual({ status: "undetected" });
+  });
+});

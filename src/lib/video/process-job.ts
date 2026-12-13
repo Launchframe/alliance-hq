@@ -103,6 +103,7 @@ import { getObject } from "@/lib/storage";
 import type { ExtractionConfig } from "@/lib/video/pass-definitions";
 import { VIDEO_JOB_FAIL_PROTECTED_STATUSES } from "@/lib/video/video-lifecycle.shared";
 import { claimVideoJobForProcessing } from "@/lib/video/claim-video-job-for-processing.server";
+import { beginFrameParsing } from "@/lib/video/score-target-change.server";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -629,6 +630,18 @@ export async function processVideoJob(
         }
       }
 
+      const parsing = await beginFrameParsing({
+        jobId,
+        startedScoreTarget: scoreTargetId,
+        frameCount: frames.length,
+        uploadedFrameCount: 0,
+      });
+      if (parsing === "released") {
+        if (frames.length > 0) {
+          await cleanupFrameTempDir(frames);
+        }
+        return emptyExtractionTimings();
+      }
       await setStatus(
         "parsing",
         {
@@ -646,6 +659,15 @@ export async function processVideoJob(
         .where(eq(schema.videoJobs.id, jobId))
         .limit(1);
       frameCount = frameCountRow?.frameCount ?? job.frameCount ?? 0;
+      const parsing = await beginFrameParsing({
+        jobId,
+        startedScoreTarget: scoreTargetId,
+        frameCount,
+        uploadedFrameCount: job.uploadedFrameCount ?? 0,
+      });
+      if (parsing === "released") {
+        return emptyExtractionTimings();
+      }
       await setStatus(
         "parsing",
         {

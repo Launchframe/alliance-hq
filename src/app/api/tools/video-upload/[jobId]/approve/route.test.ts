@@ -22,7 +22,7 @@ vi.mock("@/lib/db", () => ({
   schema: { videoJobs: { id: "id" } },
 }));
 
-const job = { id: "job-vs", scoreTarget: "vs-performance", allianceId: "native-alliance", status: "pending_approval" };
+const job = { id: "job-vs", scoreTarget: "vs-performance", allianceId: "native-alliance", status: "pending_approval", recordedDate: "2026-09-30" };
 const request = () => POST(new Request("http://localhost/approve"), { params: Promise.resolve({ jobId: job.id }) });
 
 beforeEach(() => {
@@ -48,6 +48,14 @@ describe("approve native VS", () => {
     expect(mocks.loadAllianceVideoOcrContext).toHaveBeenCalledWith(job.allianceId);
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ status: "queued", processingSessionId: "processor" }));
     expect(mocks.dispatchVideoProcessing).toHaveBeenCalledWith(job.id, { source: "approve" });
+  });
+
+  it("refuses a VS video that does not have a day yet", async () => {
+    mocks.selectLimit.mockResolvedValue([{ ...job, recordedDate: null }]);
+    const res = await request();
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("vs_day_required");
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it("returns 409 when pending_approval CAS loses to concurrent reject", async () => {

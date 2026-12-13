@@ -19,6 +19,10 @@ import { ScoresReadySpinDialog } from "@/components/trains/ScoresReadySpinDialog
 import { useAccountTimezone } from "@/components/timezone/TimezoneProvider";
 import { useVideoJob } from "@/components/video/VideoJobEventsProvider";
 import {
+  DayCoverageNotice,
+  useDayCoverage,
+} from "@/components/video/DayCoverageNotice";
+import {
   canReprocessVideoJob,
   resolveReprocessGateStatus,
 } from "@/lib/video/admin-job-actions";
@@ -469,7 +473,18 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [recordedDate, setRecordedDate] = useState(
     () => presetRecordedDate ?? getServerCalendarDate(),
   );
-  const [stormOverlapWarning, setStormOverlapWarning] = useState(false);
+  const dayCoverageSearch =
+    viewMode === "review" && recordedDate && scoreTargetMeta
+      ? new URLSearchParams({
+          scoreTarget: scoreTargetMeta.id,
+          recordedDate,
+          excludeJobId: jobId,
+          ...(scoreTargetMeta.showTeamSelector ? { team } : {}),
+          ...(eventId ? { eventId } : {}),
+        }).toString()
+      : null;
+  const dayCoverageByDate = useDayCoverage(dayCoverageSearch);
+  const dayCoverage = recordedDate ? dayCoverageByDate[recordedDate] ?? null : null;
   const [vsDay6CoverageTotals, setVsDay6CoverageTotals] = useState<
     Record<string, VsDay6Coverage> | null
   >(null);
@@ -1501,58 +1516,6 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     recordedDate,
     t,
     eventListRetryNonce,
-  ]);
-
-  useEffect(() => {
-    if (
-      viewMode !== "review" ||
-      !scoreTargetMeta?.showTeamSelector ||
-      !recordedDate
-    ) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      team,
-      recordedDate,
-    });
-    if (eventId) {
-      params.set("eventId", eventId);
-    }
-
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/tools/video-upload/${jobId}/score-overlap?${params.toString()}`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) {
-          if (!controller.signal.aborted) {
-            setStormOverlapWarning(false);
-          }
-          return;
-        }
-        const data = (await res.json()) as { overlaps?: boolean };
-        if (!controller.signal.aborted) {
-          setStormOverlapWarning(Boolean(data.overlaps));
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (!controller.signal.aborted) {
-          setStormOverlapWarning(false);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [
-    viewMode,
-    scoreTargetMeta?.showTeamSelector,
-    jobId,
-    eventId,
-    team,
-    recordedDate,
   ]);
 
   useEffect(() => {
@@ -4122,30 +4085,12 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         </div>
       ) : null}
 
-      {stormOverlapWarning &&
-      viewMode === "review" &&
-      scoreTargetMeta?.showTeamSelector ? (
+      {viewMode === "review" && dayCoverage ? (
         <div
           role="status"
-          className="rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3 text-sm text-hq-warning"
+          className="rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3"
         >
-          <p>
-            {t("existingStormScoresWarning", {
-              eventName:
-                events.find((ev) => ev.id === eventId)?.label ??
-                eventTypeLabel ??
-                t("eventLabel"),
-              team: team === "B" ? "B" : "A",
-            })}
-          </p>
-          <p className="mt-2">
-            <Link
-              href={`/data-management?scoreTarget=${encodeURIComponent(scoreTargetMeta.id)}&recordedDate=${encodeURIComponent(recordedDate)}`}
-              className="font-medium underline underline-offset-2"
-            >
-              {t("openDataManagement")}
-            </Link>
-          </p>
+          <DayCoverageNotice coverage={dayCoverage} />
         </div>
       ) : null}
 
