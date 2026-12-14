@@ -398,6 +398,10 @@ export function isMemberEligibleForConductorRule(input: {
   if (rule.kind === "rank_pool") {
     return rankEligibleForPool(rule.pool, input.allianceRank ?? null);
   }
+  // Recognition is an R3 manual award — same band as the R3 lottery pool.
+  if (rule.kind === "recognition") {
+    return rankEligibleForPool("r3", input.allianceRank ?? null);
+  }
   // Weekday Price Is Freight stays within R1–R3; the alliance min-rank
   // slider narrows further at spin time.
   if (rule.kind === "price_is_freight" && rule.board === "weekday") {

@@ -119,6 +119,7 @@ import { conductorRuleUsesPriceIsFreightRoll } from "@/lib/trains/heavy-hitter-p
 import {
   conductorRuleDrawsPairedVip,
   conductorRulePoolType,
+  isMemberEligibleForConductorRule,
 } from "@/lib/trains/rules/derive.shared";
 import {
   conductorRuleIdentity,
@@ -3001,16 +3002,27 @@ export function TrainsDashboard({
         }}
       />
     ) : null;
-  const pickRosterMembers = useMemo(
-    () => {
-      return [...data.roster].sort((a, b) =>
-        a.memberName.localeCompare(b.memberName, undefined, {
-          sensitivity: "base",
+  const pickRosterMembers = useMemo(() => {
+    let list = data.roster;
+    // Rank-band days: only list members who match the day's rule (Officer
+    // Rotation → R4+; R3 lottery / Recognition → R3). Wrong-rank picks never
+    // belong in this menu — pool overrides stay for already-awarded / not-in-pool.
+    if (pickRole === "conductor" && selectedConductorRule) {
+      list = list.filter((member) =>
+        isMemberEligibleForConductorRule({
+          memberId: member.memberId,
+          onRoster: true,
+          allianceRank: member.allianceRank,
+          rule: selectedConductorRule,
         }),
       );
-    },
-    [data.roster],
-  );
+    }
+    return [...list].sort((a, b) =>
+      a.memberName.localeCompare(b.memberName, undefined, {
+        sensitivity: "base",
+      }),
+    );
+  }, [data.roster, pickRole, selectedConductorRule]);
   useEffect(() => {
     if (!pickOpen || pickRole !== "conductor" || !conductorReseedPoolType) {
       return;
@@ -3112,16 +3124,11 @@ export function TrainsDashboard({
   const pickEligibilityOverrideMemberIds = useMemo(() => {
     const ids = new Set<string>();
     if (pickRole !== "conductor") return ids;
-    const rankGatedR3 = conductorReseedPoolType === "r3";
-    const rankGatedR4 = conductorReseedPoolType === "r4_plus";
+    // Rank band is already applied in `pickRosterMembers`. Overrides here are
+    // for members missing from the current unselected set (not_in_pool).
+    // Already-awarded reuse uses `sameGenerationMemberIds` instead.
     for (const member of pickRosterMembers) {
       if (pickPoolPickedMemberIds.has(member.memberId)) continue;
-      if (rankGatedR3 && member.allianceRank !== 3) {
-        ids.add(member.memberId);
-      }
-      if (rankGatedR4 && (member.allianceRank ?? 0) < 4) {
-        ids.add(member.memberId);
-      }
       if (
         pickPoolUnselectedMemberIds &&
         !pickPoolUnselectedMemberIds.has(member.memberId)
@@ -3132,7 +3139,6 @@ export function TrainsDashboard({
     return ids;
   }, [
     pickRole,
-    conductorReseedPoolType,
     pickRosterMembers,
     pickPoolPickedMemberIds,
     pickPoolUnselectedMemberIds,

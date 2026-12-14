@@ -107,17 +107,24 @@ export async function applyManualConductorDraft(input: {
     : null;
   const overrideConfirmed = officerConfirmedManualPickOverride(input);
 
-  if (poolType === "r3" || poolType === "r4_plus") {
+  // Depleting R3/R4+ pools and Recognition (R3 award) share the same rank band.
+  const rankGatePool: "r3" | "r4_plus" | null =
+    poolType === "r3" || poolType === "r4_plus"
+      ? poolType
+      : rule?.kind === "recognition"
+        ? "r3"
+        : null;
+  if (rankGatePool) {
     const eligible = await memberIdsEligibleForPoolType(
       input.allianceId,
-      poolType,
+      rankGatePool,
       input.date,
       [input.memberId],
     );
     if (!eligible.has(input.memberId) && !overrideConfirmed) {
       throw new ManualPickEligibilityError(
         "rank_ineligible",
-        rankIneligibleManualPickMessage(poolType),
+        rankIneligibleManualPickMessage(rankGatePool),
       );
     }
   }

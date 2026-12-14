@@ -205,6 +205,38 @@ describe("applyManualConductorDraft", () => {
     expect(mocks.upsertConductorDraft).not.toHaveBeenCalled();
   });
 
+  it("rejects Recognition picks when the member is not R3", async () => {
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "recognition" },
+      vipRule: null,
+      dayConfigId: "dc-1",
+    });
+    mocks.memberIdsEligibleForPoolType.mockResolvedValue(new Set());
+
+    await expect(
+      applyManualConductorDraft({
+        allianceId: "ally-1",
+        date: "2026-07-27",
+        memberId: "m-alice",
+        memberName: "Alice",
+      }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(ManualPickEligibilityError);
+      expect((error as ManualPickEligibilityError).reason).toBe(
+        "rank_ineligible",
+      );
+      return true;
+    });
+
+    expect(mocks.memberIdsEligibleForPoolType).toHaveBeenCalledWith(
+      "ally-1",
+      "r3",
+      "2026-07-27",
+      ["m-alice"],
+    );
+    expect(mocks.upsertConductorDraft).not.toHaveBeenCalled();
+  });
+
   it("allows same-generation reuse when the officer confirms the override", async () => {
     mocks.resolveRollDayConfig.mockResolvedValue({
       conductorRule: { kind: "rank_pool", pool: "r3", draw: "wheel" },
