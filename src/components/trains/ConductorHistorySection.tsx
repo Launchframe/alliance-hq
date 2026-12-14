@@ -85,11 +85,11 @@ export function ConductorHistorySection({
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [memberRows, setMemberRows] = useState<WeekConductorRecordSummary[] | null>(
-    null,
-  );
-  const [memberStats, setMemberStats] =
-    useState<MemberTrainDutyStatsPayload | null>(null);
+  const [memberResult, setMemberResult] = useState<{
+    memberId: string;
+    rows: WeekConductorRecordSummary[];
+    stats: MemberTrainDutyStatsPayload | null;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -128,26 +128,18 @@ export function ConductorHistorySection({
     : null;
 
   useEffect(() => {
-    if (!searching) {
-      return;
-    }
-    if (!activeMemberId) {
-      setMemberRows(null);
-      setMemberStats(null);
-      setLoadError(null);
-      setLoading(false);
+    if (!searching || !activeMemberId) {
       return;
     }
 
     let cancelled = false;
-    setMemberRows(null);
-    setMemberStats(null);
+    const requestedMemberId = activeMemberId;
     void (async () => {
       setLoading(true);
       setLoadError(null);
       try {
         const params = new URLSearchParams({
-          memberId: activeMemberId,
+          memberId: requestedMemberId,
           limit: String(MEMBER_HISTORY_LIMIT),
           offset: "0",
         });
@@ -162,17 +154,26 @@ export function ConductorHistorySection({
         if (cancelled) return;
         if (!res.ok) {
           setLoadError(body.error ?? t("loadFailed"));
-          setMemberRows([]);
-          setMemberStats(null);
+          setMemberResult({
+            memberId: requestedMemberId,
+            rows: [],
+            stats: null,
+          });
           return;
         }
-        setMemberRows((body.records ?? []).map(mapApiRecord));
-        setMemberStats(body.memberStats ?? null);
+        setMemberResult({
+          memberId: requestedMemberId,
+          rows: (body.records ?? []).map(mapApiRecord),
+          stats: body.memberStats ?? null,
+        });
       } catch {
         if (!cancelled) {
           setLoadError(t("loadFailed"));
-          setMemberRows([]);
-          setMemberStats(null);
+          setMemberResult({
+            memberId: requestedMemberId,
+            rows: [],
+            stats: null,
+          });
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -207,7 +208,19 @@ export function ConductorHistorySection({
 
   const showNoMatch = searching && matches.length === 0;
 
-  const rows = searching && memberRows != null ? memberRows : initialRows;
+  const memberResultForActive =
+    activeMemberId && memberResult?.memberId === activeMemberId
+      ? memberResult
+      : null;
+  const memberStats = memberResultForActive?.stats ?? null;
+  // While searching without a resolved member (picker / no match), do not
+  // show the previous member's rows. While loading a new member, omit stale
+  // results until memberResult matches activeMemberId.
+  const rows = !searching
+    ? initialRows
+    : memberResultForActive
+      ? memberResultForActive.rows
+      : [];
 
   return (
     <section className="space-y-3" data-testid="trains-conductor-history-section">
@@ -242,8 +255,7 @@ export function ConductorHistorySection({
               setQuery(next);
               setSelectedMemberId(null);
               if (!next.trim()) {
-                setMemberRows(null);
-                setMemberStats(null);
+                setMemberResult(null);
                 setLoadError(null);
                 setLoading(false);
               }
@@ -328,7 +340,7 @@ export function ConductorHistorySection({
           <p className="text-sm text-hq-warning">{loadError}</p>
         ) : null}
 
-        {loading && memberRows == null ? (
+        {loading && searching && activeMemberId && !memberResultForActive ? (
           <p className="text-sm text-hq-fg-muted">{t("loading")}</p>
         ) : (
           <ConductorHistoryTable
