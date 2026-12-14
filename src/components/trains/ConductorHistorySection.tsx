@@ -128,11 +128,20 @@ export function ConductorHistorySection({
     : null;
 
   useEffect(() => {
-    if (!searching || !activeMemberId) {
+    if (!searching) {
+      return;
+    }
+    if (!activeMemberId) {
+      setMemberRows(null);
+      setMemberStats(null);
+      setLoadError(null);
+      setLoading(false);
       return;
     }
 
     let cancelled = false;
+    setMemberRows(null);
+    setMemberStats(null);
     void (async () => {
       setLoading(true);
       setLoadError(null);
