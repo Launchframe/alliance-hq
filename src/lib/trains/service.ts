@@ -76,6 +76,7 @@ import {
   pickWeightedPoolEntryFromRows,
   releasePoolSelectionForDate,
   seedPool,
+  skipPoolMembers,
   startNewPoolGeneration,
 } from "@/lib/trains/pool";
 import {
@@ -1639,6 +1640,12 @@ export async function rollForConductor(input: {
   allianceId: string;
   date: string;
   track?: TrainTrack;
+  /**
+   * Spin Again found nobody else in this generation after excluding the
+   * current draft. Officer confirmed: skip that last member, reseed, and
+   * draw fully at random from the new generation.
+   */
+  confirmSkipLastAndReseed?: boolean;
 }): Promise<RollResult> {
   assertRollAllowed(input.date);
 
@@ -1824,7 +1831,15 @@ export async function rollForConductor(input: {
       }
 
       const poolType = conductorRulePoolType(rule)!;
-      const useSequence = rule.kind === "rank_pool" && rule.pool === "r4_plus";
+      const isSpinAgain = Boolean(
+        record?.conductorMemberId && !record.lockedAt,
+      );
+      // First R4 spin walks sequence. Spin Again (and confirmed last-person
+      // reset) draws uniformly among remaining eligible members.
+      const useSequence =
+        rule.kind === "rank_pool" &&
+        rule.pool === "r4_plus" &&
+        !isSpinAgain;
       const respectConductorMinimums =
         await resolvePoolRespectsConductorMinimums({
           allianceId: input.allianceId,
@@ -1871,6 +1886,75 @@ export async function rollForConductor(input: {
           memberIds: refreshedUnselected.map((row) => row.memberId),
         });
       }
+
+      let spinAgainDayExcluded: ReadonlySet<string> | undefined =
+        applyDaySpinExclusion ? dayExcluded : undefined;
+
+      if (isSpinAgain && applyDaySpinExclusion) {
+        const { awayMemberIds } = await loadTimeOffAvailability(
+          input.allianceId,
+          input.date,
+        );
+        const eligibleUnselected = applyDepletingPoolClaimEligibility(
+          await listUnselectedPoolEntries(input.allianceId, poolType),
+          claimEligibility,
+        );
+        const availableUnselected = eligibleUnselected.filter(
+          (row) => !awayMemberIds.has(row.memberId),
+        );
+        const remaining = filterDaySpinCandidates(
+          availableUnselected,
+          dayExcluded,
+        );
+        // Last-remaining is "nobody left except people already drawn today"
+        // (or a fully selected generation). All-away leftovers stay
+        // POOL_UNAVAILABLE — do not offer skip+reseed for that.
+        const lastRemaining =
+          remaining.length === 0 &&
+          (availableUnselected.length > 0 || eligibleUnselected.length === 0);
+        if (lastRemaining) {
+          if (!input.confirmSkipLastAndReseed) {
+            throw new TrainRollError(
+              "Only the current draft remains in this rotation. Confirm to skip them and start a new rotation.",
+              {
+                code: "POOL_EXHAUSTED",
+                poolType,
+                spinBlockReason: "spin_again_last_remaining",
+              },
+            );
+          }
+          const lastMemberId = record!.conductorMemberId!;
+          await skipPoolMembers({
+            allianceId: input.allianceId,
+            poolType,
+            memberIds: [lastMemberId],
+            selectedForDate: input.date,
+            track: input.track ?? DEFAULT_TRAIN_TRACK,
+          });
+          await reseedPool({
+            allianceId: input.allianceId,
+            poolType,
+            date: input.date,
+            useSequence: false,
+            rule,
+            respectConductorMinimums,
+          });
+          const refreshedUnselected = await listUnselectedPoolEntries(
+            input.allianceId,
+            poolType,
+          );
+          claimEligibility = await resolveDepletingPoolClaimEligibility({
+            allianceId: input.allianceId,
+            poolType,
+            date: input.date,
+            respectConductorMinimums,
+            memberIds: refreshedUnselected.map((row) => row.memberId),
+          });
+          // Confirmed reset: fully random from the new generation.
+          spinAgainDayExcluded = undefined;
+        }
+      }
+
       const useWeightedPick = false;
       // Do not release the prior depleting selection before claiming the next
       // winner. A failed re-roll (empty pool / qualification miss) must leave
@@ -1883,7 +1967,7 @@ export async function rollForConductor(input: {
         mechanism,
         useWeightedPick,
         respectConductorMinimums,
-        applyDaySpinExclusion ? dayExcluded : undefined,
+        spinAgainDayExcluded,
         claimEligibility,
       );
       poolRollEnforcedMinimums = respectConductorMinimums;
