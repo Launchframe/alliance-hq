@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   getMemberRankAsOf: vi.fn(),
   refreshExhaustedPoolIfNeeded: vi.fn(),
   loadAllianceTrainLeadTimeDays: vi.fn(),
+  listDaySpinExcludedMemberIds: vi.fn(async () => [] as string[]),
+  recordDaySpinExclusion: vi.fn(async () => undefined),
   withConductorPoolClaimLock: vi.fn(
     async (_key: unknown, run: () => Promise<unknown>) => run(),
   ),
@@ -104,8 +106,8 @@ vi.mock("@/lib/trains/price-is-freight-roll.server", () => ({
 }));
 
 vi.mock("@/lib/trains/day-spin-exclusions.server", () => ({
-  listDaySpinExcludedMemberIds: vi.fn(async () => []),
-  recordDaySpinExclusion: vi.fn(async () => undefined),
+  listDaySpinExcludedMemberIds: mocks.listDaySpinExcludedMemberIds,
+  recordDaySpinExclusion: mocks.recordDaySpinExclusion,
 }));
 
 vi.mock("@/lib/trains/vs-scores.server", () => ({
@@ -180,6 +182,8 @@ describe("rollForConductor depleting pool release ordering", () => {
       lockedAt: null,
     });
     mocks.refreshExhaustedPoolIfNeeded.mockResolvedValue(false);
+    mocks.listDaySpinExcludedMemberIds.mockResolvedValue([]);
+    mocks.recordDaySpinExclusion.mockResolvedValue(undefined);
   });
 
   it.each([
@@ -327,6 +331,106 @@ describe("rollForConductor depleting pool release ordering", () => {
     expect(mocks.evaluateConductorQualification).not.toHaveBeenCalled();
     expect(mocks.markPoolEntrySelected).toHaveBeenCalledTimes(2);
     expect(mocks.upsertConductorDraft).toHaveBeenCalled();
+  });
+
+  it("advances R4 sequence past day-excluded winners on Spin Again", async () => {
+    // Regression: release-on-replace put CAIPIRA/BOGGLE back ahead of later
+    // sequence slots, so Spin Again flip-flopped instead of meaning "somebody else".
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
+      vipRule: { kind: "none" },
+      dayConfigId: "dc1",
+    });
+    mocks.getConductorRecord.mockResolvedValue({
+      conductorMemberId: "m-boggle",
+      lockedAt: null,
+    });
+    mocks.listDaySpinExcludedMemberIds.mockResolvedValue([
+      "m-caipira",
+      "m-boggle",
+    ]);
+    mocks.listUnselectedPoolEntries.mockResolvedValue([
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+      {
+        id: "e-boggle",
+        memberId: "m-boggle",
+        memberName: "BOGGLE",
+        allianceRank: 4,
+        sequencePosition: 7,
+      },
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 8,
+      },
+    ]);
+    mocks.listPoolEntries.mockResolvedValue([
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+      {
+        id: "e-boggle",
+        memberId: "m-boggle",
+        memberName: "BOGGLE",
+        allianceRank: 4,
+        sequencePosition: 7,
+      },
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 8,
+      },
+    ]);
+    mocks.getPoolSummary.mockResolvedValue({
+      total: 3,
+      selected: 0,
+      remaining: 3,
+      exhausted: false,
+    });
+    mocks.upsertConductorDraft.mockResolvedValue({
+      conductorMemberId: "m-redd",
+      lockedAt: null,
+    });
+
+    const result = await rollForConductor({
+      allianceId: "a1",
+      date: "2099-06-20",
+    });
+
+    expect(result.memberId).toBe("m-redd");
+    expect(mocks.markPoolEntrySelected).toHaveBeenCalledWith(
+      "e-redd",
+      "2099-06-20",
+    );
+    expect(mocks.pickUniformPoolEntry).not.toHaveBeenCalled();
+    expect(mocks.recordDaySpinExclusion).toHaveBeenCalledWith({
+      allianceId: "a1",
+      date: "2099-06-20",
+      memberId: "m-redd",
+      memberName: "Redd",
+      track: undefined,
+    });
+    expect(mocks.releasePoolSelectionForDate).toHaveBeenCalledWith(
+      "a1",
+      "2099-06-20",
+      "m-boggle",
+      undefined,
+      1,
+    );
   });
 });
 

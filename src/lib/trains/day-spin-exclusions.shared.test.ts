@@ -45,15 +45,9 @@ describe("buildDaySpinExclusionSet", () => {
 });
 
 describe("usesDaySpinExclusions", () => {
-  it("skips deterministic draws", () => {
-    // Top 1 resolves to a single member, R4 rotation walks the pool in order.
+  it("skips automatic single-winner boards", () => {
     expect(
       usesDaySpinExclusions({ rule: { kind: "vs_top_n", topN: 1 } }),
-    ).toBe(false);
-    expect(
-      usesDaySpinExclusions({
-        rule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
-      }),
     ).toBe(false);
     expect(usesDaySpinExclusions({ rule: { kind: "donations_top" } })).toBe(
       false,
@@ -61,7 +55,7 @@ describe("usesDaySpinExclusions", () => {
     expect(usesDaySpinExclusions({ rule: null })).toBe(false);
   });
 
-  it("applies to every non-deterministic board", () => {
+  it("applies to multi-winner boards including R4 rotation re-spins", () => {
     expect(
       usesDaySpinExclusions({ rule: { kind: "vs_top_n", topN: 10 } }),
     ).toBe(true);
@@ -71,6 +65,11 @@ describe("usesDaySpinExclusions", () => {
     expect(
       usesDaySpinExclusions({
         rule: { kind: "rank_pool", pool: "r3", draw: "wheel" },
+      }),
+    ).toBe(true);
+    expect(
+      usesDaySpinExclusions({
+        rule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
       }),
     ).toBe(true);
     expect(

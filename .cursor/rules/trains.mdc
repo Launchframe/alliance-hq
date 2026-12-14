@@ -144,6 +144,7 @@ Do **not** use whole-week `setWeekTemplate` for pivot — it clears overrides.
 
 - `r3_lottery` → `r3` pool; `heavy_hitter_lottery` → `heavy_hitter` pool; `r4_sequence` → `r4_plus`.
 - Selected members are removed from the current generation (`selectedAt` / `selectedForDate`).
+- **R4 Spin Again** — generation order stays predetermined (lowest unselected `sequence_position`). Day-spin exclusions skip anyone already drawn for that calendar date so release-on-replace cannot flip-flop between two earlier slots; Spin Again means “somebody else,” not re-roll the same two.
 - **`train_conductor_records`** — permanent alliance audit of conductor + VIP per date. Names are **denormalized** at assign/import time.
 - **History display vs churn** — History UI/API must render those denormalized conductor/VIP/guardian snapshots — **never** blank a past Conductor/VIP solely because the member later left (`former`). Do not join history reads to the active-only roster for display names. Import of former members must still write the denormalized name. **Do not filter locked conductor history by current game season** — `season_key` on the record is metadata; history is a permanent alliance audit across seasons. Current-season VR applies only to Top VR / VR-board **selection** rules, not to history reads.
 

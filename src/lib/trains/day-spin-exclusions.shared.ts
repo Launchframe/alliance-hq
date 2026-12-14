@@ -1,8 +1,10 @@
 /**
- * Day-scoped spin exclusions for non-deterministic conductor draws
- * (Top VS/VR with scope > 1, R3 lottery, heavy-hitter lottery, Price Is Freight).
- * Drawn members stay out of further spins for that calendar date only —
- * independent of long-running R3 / R4+ depleting generation slots.
+ * Day-scoped spin exclusions for conductor draws that can land on more than
+ * one person for the same calendar date (Top VS/VR with scope > 1, R3 /
+ * heavy-hitter lottery, Price Is Freight, and R4+ rotation re-spins).
+ * Drawn members stay out of further spins for that date only — independent
+ * of long-running depleting generation slots (release-on-replace still
+ * returns them to the generation for other days).
  */
 
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
@@ -28,8 +30,10 @@ export function buildDaySpinExclusionSet(input: {
 }
 
 /**
- * True when a conductor draw has P(winner) < 1 among eligible candidates.
- * Top VS scope 1 and R4 sequence are deterministic and do not use day exclusions.
+ * True when Spin Again must mean "somebody else" for this calendar date.
+ * Automatic single-winner boards (Top VS 1, donations top, …) stay off.
+ * R4+ still walks the pool in sequence order; exclusions only skip people
+ * already drawn today so re-spin cannot flip-flop between two released slots.
  */
 export function usesDaySpinExclusions(input: {
   rule: ConductorRule | null;
@@ -37,7 +41,5 @@ export function usesDaySpinExclusions(input: {
   const rule = input.rule;
   if (!rule) return false;
   if (conductorRuleIsAutomatic(rule)) return false;
-  // R4 rotation walks the pool in order — the draw is deterministic.
-  if (rule.kind === "rank_pool" && rule.pool === "r4_plus") return false;
   return true;
 }
