@@ -621,15 +621,18 @@ test.describe("Week strip day template menu", () => {
     await page.goto("/trains");
     await waitForWeekScheduleInteractive(page, fixture.today);
 
-    let corner = { x: 12, y: 12 };
+    let corner = { x: 16, y: 16 };
     await expect(async () => {
       const day = weekDayLocator(page, fixture.today);
       await expect(day).toBeVisible();
       const box = await day.boundingBox();
       expect(box).not.toBeNull();
+      // Stay inside the hit target: a 4px corner miss is easy on a short
+      // viewport once the day-rule palette grows. Bottom-right of the cell
+      // is still enough to require clamp.
       corner = {
-        x: Math.max(4, box!.width - 4),
-        y: Math.max(4, box!.height - 4),
+        x: Math.max(16, box!.width - 16),
+        y: Math.max(16, box!.height - 16),
       };
     }).toPass({ timeout: 15_000 });
     await openDayTemplateMenu(page, fixture.today, corner);
