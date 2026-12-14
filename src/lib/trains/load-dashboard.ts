@@ -520,7 +520,6 @@ export async function loadTrainsDashboard(
   const inventory = await listInventoryItems();
   const historyResult = await listLockedConductorHistory({
     allianceId,
-    seasonKey: effectiveSeason.seasonKey,
     maxDate: today,
     limit: 10,
   });
