@@ -35,30 +35,18 @@ const CONSTRUCTION_BRANCH = {
 };
 const VS_TOP_10_VIP = { kind: "vs_top_n", topN: 10 };
 const CANYON_STORM_A = {
-  kind: "event_scores",
-  source: {
-    target: "canyon-storm",
-    seriesId: null,
-    occurrenceId: null,
-    boardKey: null,
-    teamScope: "A",
-  },
-  eligibility: "scored",
+  kind: "storm_top",
+  event: "canyon_storm",
+  team: "A",
+  category: "total",
   topN: 1,
-  fallback: "none",
 };
 const CANYON_STORM_B = {
-  kind: "event_scores",
-  source: {
-    target: "canyon-storm",
-    seriesId: null,
-    occurrenceId: null,
-    boardKey: null,
-    teamScope: "B",
-  },
-  eligibility: "scored",
+  kind: "storm_top",
+  event: "canyon_storm",
+  team: "B",
+  category: "total",
   topN: 1,
-  fallback: "none",
 };
 const STORM_MVP_A = {
   kind: "storm_award",

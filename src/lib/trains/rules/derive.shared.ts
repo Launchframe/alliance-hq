@@ -28,6 +28,17 @@ export type DonationsTopNSpinSource = {
   window: "previous_week" | "score_day";
 };
 export type ThpWeekGainSpinSource = { kind: "thp_week_gain" };
+export type ThpWeekPctGainSpinSource = {
+  kind: "thp_week_pct_gain";
+  topN: 1 | 3 | 5 | 10;
+};
+export type StormTopSpinSource = {
+  kind: "storm_top";
+  event: "desert_storm" | "canyon_storm";
+  team: "A" | "B";
+  category: "total" | "capture" | "gathering" | "kills";
+  topN: 1;
+};
 /** Equal raffle above the median of members who cleared the alliance VS minimum. */
 export type EconomicVictorySpinSource = { kind: "economic_victory" };
 /**
@@ -54,6 +65,8 @@ export type SpinSource =
   | DonationsLeaderboardSpinSource
   | DonationsTopNSpinSource
   | ThpWeekGainSpinSource
+  | ThpWeekPctGainSpinSource
+  | StormTopSpinSource
   | EconomicVictorySpinSource
   | EventLeaderboardSpinSource
   | PriceIsRightWeekdaySpinSource
@@ -209,6 +222,16 @@ export function spinSourceForConductorRule(
       };
     case "thp_week_gain":
       return { kind: "thp_week_gain" };
+    case "thp_week_pct_gain":
+      return { kind: "thp_week_pct_gain", topN: rule.topN };
+    case "storm_top":
+      return {
+        kind: "storm_top",
+        event: rule.event,
+        team: rule.team,
+        category: rule.category,
+        topN: rule.topN,
+      };
     case "economic_victory":
       return { kind: "economic_victory" };
     case "recognition":
@@ -244,6 +267,18 @@ export function spinSourceForVipRule(rule: VipRule | null): SpinSource {
   }
   if (rule.kind === "event_scores") {
     return { kind: "event_leaderboard", rule };
+  }
+  if (rule.kind === "thp_week_pct_gain") {
+    return { kind: "thp_week_pct_gain", topN: rule.topN };
+  }
+  if (rule.kind === "storm_top") {
+    return {
+      kind: "storm_top",
+      event: rule.event,
+      team: rule.team,
+      category: rule.category,
+      topN: rule.topN,
+    };
   }
   if (
     rule.kind === "storm_award" ||
@@ -291,6 +326,8 @@ export function conductorRuleIsAutomatic(rule: ConductorRule | null): boolean {
   if (!rule) return false;
   if (rule.kind === "donations_top") return true;
   if (rule.kind === "thp_week_gain") return true;
+  if (rule.kind === "thp_week_pct_gain" && rule.topN === 1) return true;
+  if (rule.kind === "storm_top") return true;
   if (rule.kind === "donations_top_n" && rule.topN === 1) return true;
   return (
     (rule.kind === "vs_top_n" || rule.kind === "vr_top_n") && rule.topN === 1
@@ -364,6 +401,8 @@ export function canSpinVipForRule(
     rule.kind === "donations_top_n" ||
     rule.kind === "vs_top_n" ||
     rule.kind === "vs_min_score" ||
+    rule.kind === "thp_week_pct_gain" ||
+    rule.kind === "storm_top" ||
     rule.kind === "event_top_x" ||
     rule.kind === "event_scores"
   );

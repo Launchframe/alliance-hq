@@ -23,6 +23,7 @@ import {
 import { validateConductorRuleOnDate } from "@/lib/trains/rules/derive.shared";
 import {
   DAY_RULE_PALETTE,
+  defaultScopeForPaletteId,
   paletteEntryOpensEventPicker,
   paletteEntryRequiresScope,
   paletteIdForRule,
@@ -95,7 +96,7 @@ export function DayMechanismPickerDialog({
     currentVipRule,
   );
   const [scopeBoard, setScopeBoard] = useState<
-    "vs_top_n" | "vr_top_n" | null
+    "vs_top_n" | "vr_top_n" | "thp_week_pct_gain" | null
   >(null);
   const [eventPickerRole, setEventPickerRole] = useState<
     "conductor" | "vip" | null
@@ -141,7 +142,9 @@ export function DayMechanismPickerDialog({
     }
     const rule = ruleForPaletteSelection(
       paletteId,
-      paletteId === selectedPaletteId ? scopeForRule(selected) : null,
+      paletteId === selectedPaletteId
+        ? (scopeForRule(selected) ?? defaultScopeForPaletteId(paletteId))
+        : defaultScopeForPaletteId(paletteId),
     );
     if (paletteId === "free_choice") return tRules("freeChoice");
     return ruleLabelText(conductorRuleLabelKey(rule), tRules, tEventEvidence);
@@ -334,7 +337,10 @@ export function DayMechanismPickerDialog({
                             onClick={() => {
                               if (paletteEntryRequiresScope(entry.id)) {
                                 setScopeBoard(
-                                  entry.id as "vs_top_n" | "vr_top_n",
+                                  entry.id as
+                                    | "vs_top_n"
+                                    | "vr_top_n"
+                                    | "thp_week_pct_gain",
                                 );
                                 return;
                               }

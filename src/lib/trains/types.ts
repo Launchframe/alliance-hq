@@ -102,6 +102,8 @@ export type RollCandidate = {
   donationScore?: number;
   /** Previous-week THP gain (`thp_week_gain` rule). */
   thpWeekGain?: number;
+  /** Previous-week THP percentage gain (`thp_week_pct_gain` rule). */
+  thpWeekPctGain?: number;
   /** Event-evidence scoreboard fields (event_scores rules). Decimal string. */
   eventScore?: string | null;
   eventStage?: number | null;

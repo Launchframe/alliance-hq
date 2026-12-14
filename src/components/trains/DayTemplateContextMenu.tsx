@@ -58,7 +58,10 @@ export type DayTemplatePaintSelection = {
 
 type MenuStep =
   | { kind: "conductor" }
-  | { kind: "conductor_scope"; board: "vs_top_n" | "vr_top_n" }
+  | {
+      kind: "conductor_scope";
+      board: "vs_top_n" | "vr_top_n" | "thp_week_pct_gain";
+    }
   | { kind: "vip"; conductorRule: ConductorRule | null }
   | { kind: "vip_scope"; conductorRule: ConductorRule | null }
   | { kind: "vip_vs_min"; conductorRule: ConductorRule | null };
@@ -325,7 +328,10 @@ export function DayTemplateContextMenu({
                       if (paletteEntryRequiresScope(entry.id)) {
                         setStep({
                           kind: "conductor_scope",
-                          board: entry.id as "vs_top_n" | "vr_top_n",
+                          board: entry.id as
+                            | "vs_top_n"
+                            | "vr_top_n"
+                            | "thp_week_pct_gain",
                         });
                         return;
                       }

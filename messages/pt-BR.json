@@ -5112,11 +5112,13 @@
       "eventScores": "Resultados de eventos",
       "donationsTopN": "Top doações",
       "thpWeekGain": "Maior ganho de THP",
+      "thpWeekPctGain": "Ganho % de THP",
       "economicVictory": "Vitória econômica",
       "recognition": "Reconhecimento",
       "allianceStarMvp": "MVP Alliance Star",
       "stormAwardCapture": "Pontos de captura do Desert Storm",
       "stormAwardMvp": "MVP de Storm",
+      "stormTop": "Topo do Storm",
       "weekRoleBranch": "Ramificação Push ou Economy",
       "seasonPhaseBranch": "Ramificação da fase da temporada"
     },
@@ -5137,12 +5139,16 @@
       "donationsTopNPreviousWeek": "Sorteia entre os {count} maiores doadores de tech da semana passada.",
       "thp_week_gain": "Membro cujo poder de herói mais subiu na semana passada, usando a sincronização semanal do LastRank.",
       "thpWeekGain": "Membro cujo poder de herói mais subiu na semana passada, usando a sincronização semanal do LastRank.",
+      "thp_week_pct_gain": "Sorteio entre quem mais aumentou o poder de herói em porcentagem na semana passada. Escopo 1 designa o maior ganho automaticamente.",
+      "thpWeekPctGain": "Sorteio entre quem mais aumentou o poder de herói em porcentagem na semana passada. Escopo 1 designa o maior ganho automaticamente.",
       "economic_victory": "Sorteio igual entre os membros que atingiram o mínimo e pontuaram acima da mediana. Se 80 membros atingirem o mínimo, a posição 40 e as melhores entram no sorteio com a mesma chance. Pontuações mais altas não aumentam a chance só por ficarem acima da posição 50.",
       "recognition": "Jogadores ativos que ajudam a aliança de forma constante. A liderança acompanha nomes, e sugestões por DM são bem-vindas. Isso inclui kills, limpar cinzas e ajudar em rallies de monstros.",
       "alliance_star_mvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
       "allianceStarMvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
-      "storm_award": "Escolha manual do resultado de {event} time {team} ({role}).",
-      "stormAward": "Escolha manual do resultado de {event} time {team} ({role})."
+      "storm_award": "Aval do oficial: designe quem venceu este resultado de {role} em {event} no time {team}.",
+      "stormAward": "Aval do oficial: designe quem venceu este resultado de {role} em {event} no time {team}.",
+      "storm_top": "Designa o primeiro colocado no placar de uma categoria de Desert ou Canyon Storm de um time. Se o placar não tiver pontos, escolha manualmente e avalie o vencedor.",
+      "stormTop": "Designa o primeiro colocado no placar de uma categoria de Desert ou Canyon Storm de um time. Se o placar não tiver pontos, escolha manualmente e avalie o vencedor."
     },
     "mechanismsShort": {
       "vsHighScore": "VS D1",
@@ -5194,6 +5200,7 @@
     "topNScope": {
       "titleVs": "Escopo Top VS",
       "titleVr": "Escopo Top VR",
+      "titleThpPct": "Escopo de ganho % de THP",
       "scopeLabel": "Top {count}",
       "back": "Voltar",
       "vrLocked": "Precisa de {required} relatórios de VR para Top {count} (tem {have})"
@@ -5544,6 +5551,11 @@
     "teamLabel": "Equipe",
     "teamA": "Equipe A",
     "teamB": "Equipe B",
+    "stormCategoryLabel": "Categoria de pontuação",
+    "stormCategoryTotal": "Maior total",
+    "stormCategoryCapture": "Pontos de captura",
+    "stormCategoryGathering": "Pontos de coleta",
+    "stormCategoryKills": "Abates inimigos",
     "opponentSection": "Oponente",
     "matchOutcomeLabel": "Resultado",
     "matchOutcomePending": "Pendente",

@@ -102,8 +102,16 @@ import {
   donationCandidateAtRank,
   selectDonationTopN,
 } from "@/lib/trains/donation-board.shared";
-import { loadThpWeekGainBoardForTrainDate } from "@/lib/trains/thp-week-gain.server";
-import { topThpGainCandidates } from "@/lib/trains/thp-week-gain.shared";
+import {
+  loadThpWeekGainBoardForTrainDate,
+  loadThpWeekPctGainBoardForTrainDate,
+} from "@/lib/trains/thp-week-gain.server";
+import {
+  selectThpPctTopN,
+  topThpGainCandidates,
+} from "@/lib/trains/thp-week-gain.shared";
+import { loadStormCategoryBoard } from "@/lib/trains/storm-boards.server";
+import { selectStormTopN } from "@/lib/trains/storm-boards.shared";
 import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import {
   loadAllianceTrainLeadTimeDays,
@@ -1697,8 +1705,85 @@ function manualAwardConductorMessage(
     case "alliance_star_mvp":
       return "Alliance Star conductors are awarded by manual pick, not the wheel.";
     case "storm_award":
-      return "Storm award conductors are awarded by manual pick, not the wheel.";
+      return `Storm award conductors are an officer vouch that this member won Top ${rule.role === "capture" ? "capture points" : "MVP"} from Team ${rule.team}.`;
   }
+}
+
+async function rollConductorFromThpPctGain(input: {
+  allianceId: string;
+  date: string;
+  rule: Extract<ConductorRule, { kind: "thp_week_pct_gain" }>;
+  mechanism: ConductorMechanismType;
+  dayExcluded: ReadonlySet<string>;
+}): Promise<RollResult> {
+  const { board } = await loadThpWeekPctGainBoardForTrainDate({
+    allianceId: input.allianceId,
+    trainDate: input.date,
+  });
+  const { awayMemberIds } = await loadTimeOffAvailability(
+    input.allianceId,
+    input.date,
+  );
+  const { available } = selectThpPctTopN({
+    board,
+    topN: input.rule.topN,
+    awayMemberIds,
+  });
+  if (available.length === 0) {
+    throwNoWheelCandidates(
+      "thp",
+      "No THP percentage gain found — no active member grew from a positive LastRank baseline last week. Pick manually.",
+    );
+  }
+  if (input.rule.topN === 1) {
+    return { ...available[0]!, mechanism: input.mechanism, isAutomatic: true };
+  }
+  const eligible = filterDaySpinCandidates(available, input.dayExcluded);
+  if (eligible.length === 0) {
+    throwNoWheelCandidates(
+      "thp",
+      "Everyone in the Top THP percentage board was already drawn. Try again tomorrow or pick manually.",
+    );
+  }
+  const winner = eligible[Math.floor(Math.random() * eligible.length)]!;
+  return {
+    ...winner,
+    mechanism: input.mechanism,
+    isAutomatic: false,
+    wheelCandidates: eligible,
+  };
+}
+
+async function rollFromStormTop(input: {
+  allianceId: string;
+  date: string;
+  rule: Extract<ConductorRule | VipRule, { kind: "storm_top" }>;
+  mechanism: ConductorMechanismType | VipMechanismType;
+  excludeMemberId?: string | null;
+}): Promise<RollResult> {
+  const board = await loadStormCategoryBoard({
+    allianceId: input.allianceId,
+    event: input.rule.event,
+    team: input.rule.team,
+    category: input.rule.category,
+  });
+  const { awayMemberIds } = await loadTimeOffAvailability(
+    input.allianceId,
+    input.date,
+  );
+  const { available } = selectStormTopN({
+    board,
+    topN: input.rule.topN,
+    excludeMemberId: input.excludeMemberId,
+    awayMemberIds,
+  });
+  if (available.length === 0) {
+    throwNoWheelCandidates(
+      "event",
+      `No ${input.rule.category} scores for Team ${input.rule.team}. Assign manually and vouch the Top ${input.rule.category} winner.`,
+    );
+  }
+  return { ...available[0]!, mechanism: input.mechanism, isAutomatic: true };
 }
 
 export async function rollForConductor(input: {
@@ -1863,6 +1948,21 @@ export async function rollForConductor(input: {
     result = await rollConductorFromThpWeekGain({
       allianceId: input.allianceId,
       date: input.date,
+      mechanism,
+    });
+  } else if (rule?.kind === "thp_week_pct_gain") {
+    result = await rollConductorFromThpPctGain({
+      allianceId: input.allianceId,
+      date: input.date,
+      rule,
+      mechanism,
+      dayExcluded,
+    });
+  } else if (rule?.kind === "storm_top") {
+    result = await rollFromStormTop({
+      allianceId: input.allianceId,
+      date: input.date,
+      rule,
       mechanism,
     });
   } else if (rule?.kind === "economic_victory") {
@@ -2323,8 +2423,77 @@ export async function rollForVip(input: {
       throw new Error(
         vipRule.kind === "recognition"
           ? "Recognition VIPs are awarded by manual pick, not the wheel."
-          : "Storm award VIPs are awarded by manual pick, not the wheel.",
+          : `Storm award VIPs are an officer vouch that this member won Top ${vipRule.role === "capture" ? "capture points" : "MVP"} from Team ${vipRule.team}.`,
       );
+    }
+    case "thp_week_pct_gain":
+    case "storm_top": {
+      const pick =
+        vipRule.kind === "thp_week_pct_gain"
+          ? await (async () => {
+              const { board } = await loadThpWeekPctGainBoardForTrainDate({
+                allianceId: input.allianceId,
+                trainDate: input.date,
+              });
+              const { awayMemberIds } = await loadTimeOffAvailability(
+                input.allianceId,
+                input.date,
+              );
+              const { available } = selectThpPctTopN({
+                board,
+                topN: vipRule.topN,
+                excludeMemberId: record.conductorMemberId,
+                awayMemberIds,
+              });
+              if (available.length === 0) {
+                throwNoWheelCandidates(
+                  "thp",
+                  "No THP percentage gain besides the conductor. Pick the VIP manually.",
+                );
+              }
+              if (vipRule.topN === 1) {
+                return {
+                  winner: available[0]!,
+                  automatic: true,
+                };
+              }
+              return {
+                winner: available[Math.floor(Math.random() * available.length)]!,
+                automatic: false,
+                wheelCandidates: available,
+              };
+            })()
+          : {
+              winner: (
+                await rollFromStormTop({
+                  allianceId: input.allianceId,
+                  date: input.date,
+                  rule: vipRule,
+                  mechanism,
+                  excludeMemberId: record.conductorMemberId,
+                })
+              ),
+              automatic: true as const,
+            };
+      const stormPick =
+        vipRule.kind === "storm_top"
+          ? {
+              winner: pick.winner,
+              automatic: true,
+            }
+          : pick;
+      return persistRolledVip({
+        allianceId: input.allianceId,
+        date: input.date,
+        seasonKey,
+        track: input.track,
+        locked: Boolean(record.lockedAt),
+        pick: stormPick,
+        mechanism,
+        storedVipRule: dayConfig.vipRule,
+        effectiveVipRule: vipRule,
+        dayConfigId: dayConfig.dayConfigId,
+      });
     }
     case "vs_top_n":
     case "vs_min_score": {

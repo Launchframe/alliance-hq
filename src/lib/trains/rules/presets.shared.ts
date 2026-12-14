@@ -99,30 +99,18 @@ const CONSTRUCTION_BRANCH: ConductorRule = {
 };
 const VS_TOP_10_VIP: VipRule = { kind: "vs_top_n", topN: 10 };
 const CANYON_STORM_A: ConductorRule = {
-  kind: "event_scores",
-  source: {
-    target: "canyon-storm",
-    seriesId: null,
-    occurrenceId: null,
-    boardKey: null,
-    teamScope: "A",
-  },
-  eligibility: "scored",
+  kind: "storm_top",
+  event: "canyon_storm",
+  team: "A",
+  category: "total",
   topN: 1,
-  fallback: "none",
 };
 const CANYON_STORM_B: ConductorRule = {
-  kind: "event_scores",
-  source: {
-    target: "canyon-storm",
-    seriesId: null,
-    occurrenceId: null,
-    boardKey: null,
-    teamScope: "B",
-  },
-  eligibility: "scored",
+  kind: "storm_top",
+  event: "canyon_storm",
+  team: "B",
+  category: "total",
   topN: 1,
-  fallback: "none",
 };
 const STORM_MVP_A: VipRule = {
   kind: "storm_award",

@@ -185,6 +185,7 @@ export function encodeLegacyConductorMechanism(
     case "donations_top_n":
       return "donations_top";
     case "thp_week_gain":
+    case "thp_week_pct_gain":
       return "officer_pick";
     case "economic_victory":
       return "economic_victory";
@@ -198,13 +199,17 @@ export function encodeLegacyConductorMechanism(
       return "event_top_x_lottery";
     case "event_scores":
       return "event_scores";
+    case "storm_top":
+      return "event_scores";
   }
 }
 
 export function encodeLegacyVipMechanism(rule: VipRule | null): string {
   if (!rule) return "conductor_pick";
   if (rule.kind === "event_top_x") return "event_top_x_lottery";
-  if (rule.kind === "event_scores") return "event_scores";
+  if (rule.kind === "event_scores" || rule.kind === "storm_top") {
+    return "event_scores";
+  }
   if (rule.kind === "donations_top_n") return "donations_second";
   if (
     rule.kind === "storm_award" ||

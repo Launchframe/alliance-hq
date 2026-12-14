@@ -14,7 +14,7 @@ import {
 
 type Props = {
   /** Which board the scope belongs to. */
-  board: "vs_top_n" | "vr_top_n";
+  board: "vs_top_n" | "vr_top_n" | "thp_week_pct_gain";
   vrReporterCount: number;
   onSelect: (topN: ConductorTopN) => void;
   onBack?: () => void;
@@ -27,7 +27,12 @@ export function TopNScopePicker({
   onBack,
 }: Props) {
   const t = useTranslations("trains.topNScope");
-  const kind = board === "vr_top_n" ? "vr" : "vs";
+  const kind =
+    board === "vr_top_n"
+      ? "vr"
+      : board === "thp_week_pct_gain"
+        ? "thp"
+        : "vs";
   const scopes: readonly ConductorTopN[] =
     kind === "vr" ? VR_TOP_N_SCOPES : VS_TOP_N_SCOPES;
 
@@ -45,7 +50,11 @@ export function TopNScopePicker({
           </button>
         ) : null}
         <p className="text-xs font-medium text-hq-fg">
-          {kind === "vs" ? t("titleVs") : t("titleVr")}
+          {kind === "vs"
+            ? t("titleVs")
+            : kind === "thp"
+              ? t("titleThpPct")
+              : t("titleVr")}
         </p>
       </div>
       <div className="py-1">
