@@ -26,6 +26,11 @@
     "discordUnlinkedBody": "Link your Discord account so bot commands like /vr and /link-commander recognize your Alliance HQ account.",
     "discordUnlinkedNotice": "Discord bot unlinked.",
     "discordUnlinking": "Unlinking…",
+    "allianceManagement": {
+      "body": "Leave an alliance to remove your HQ access. Your commander link stays on your account.",
+      "empty": "You are not a member of any alliance yet.",
+      "title": "Alliance memberships"
+    },
     "linkedCommanders": {
       "body": "Unlink a commander so someone else can claim it after an in-game account transfer. You can also ask an R4 for help.",
       "cancel": "Batal",
@@ -7987,7 +7992,9 @@
       "startNewRotationAndRespin": "Start new rotation & re-spin",
       "syncRoster": "Sync roster from Ashed",
       "title": "Can't spin the wheel",
-      "uploadScoreVideo": "Upload score video"
+      "uploadScoreVideo": "Upload score video",
+      "spinAgainLastRemaining": "This person is the last one left in the current rotation. Skip them and start a new rotation for a fully random draw?",
+      "skipLastAndRespin": "Skip & start new rotation"
     },
     "recognition": {
       "noteLabel": "Commendation note",

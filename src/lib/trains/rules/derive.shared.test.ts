@@ -362,4 +362,29 @@ describe("isMemberEligibleForConductorRule", () => {
       }),
     ).toBe(false);
   });
+
+  it("limits Recognition awards to R3", () => {
+    const recognition = { kind: "recognition" } as ConductorRule;
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 3,
+        rule: recognition,
+      }),
+    ).toBe(true);
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 4,
+        rule: recognition,
+      }),
+    ).toBe(false);
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 5,
+        rule: recognition,
+      }),
+    ).toBe(false);
+  });
 });

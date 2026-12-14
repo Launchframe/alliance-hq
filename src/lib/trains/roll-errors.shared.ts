@@ -17,7 +17,10 @@ export type TrainRollErrorCode =
 
 export type WheelCandidateKind = "vs" | "vr" | "event" | "donation" | "thp";
 
-export type TrainRollSpinBlockReason = "day_spin_exhausted";
+export type TrainRollSpinBlockReason =
+  | "day_spin_exhausted"
+  /** Spin Again with nobody left after excluding today's draft / day draws. */
+  | "spin_again_last_remaining";
 
 export type TrainRollErrorDetails = {
   code: TrainRollErrorCode;

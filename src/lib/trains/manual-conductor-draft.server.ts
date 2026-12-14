@@ -15,6 +15,7 @@ import {
 import {
   getCurrentPoolGeneration,
   listPoolEntriesInGeneration,
+  movePoolSelectionForDate,
   releasePoolSelectionForDate,
   resolvePoolGenerationForDate,
 } from "@/lib/trains/pool";
@@ -107,23 +108,31 @@ export async function applyManualConductorDraft(input: {
     : null;
   const overrideConfirmed = officerConfirmedManualPickOverride(input);
 
-  if (poolType === "r3" || poolType === "r4_plus") {
+  // Depleting R3/R4+ pools and Recognition (R3 award) share the same rank band.
+  const rankGatePool: "r3" | "r4_plus" | null =
+    poolType === "r3" || poolType === "r4_plus"
+      ? poolType
+      : rule?.kind === "recognition"
+        ? "r3"
+        : null;
+  if (rankGatePool) {
     const eligible = await memberIdsEligibleForPoolType(
       input.allianceId,
-      poolType,
+      rankGatePool,
       input.date,
       [input.memberId],
     );
     if (!eligible.has(input.memberId) && !overrideConfirmed) {
       throw new ManualPickEligibilityError(
         "rank_ineligible",
-        rankIneligibleManualPickMessage(poolType),
+        rankIneligibleManualPickMessage(rankGatePool),
       );
     }
   }
   const priorConductorMemberId = existing?.conductorMemberId ?? null;
   const replacingSameMember = priorConductorMemberId === input.memberId;
   let claimPool = false;
+  let transferredPoolStamp = false;
   let poolClaimGeneration: number | undefined;
   if (poolType) {
     if (!replacingSameMember) {
@@ -186,9 +195,45 @@ export async function applyManualConductorDraft(input: {
           } else if (gate.ok) {
             claimPool = true;
             poolClaimGeneration = dateGeneration;
+          } else if (
+            overrideConfirmed &&
+            gate.reason === "already_awarded"
+          ) {
+            // Already spent this generation on another date: move the stamp
+            // so one generation turn cannot cover two conductor days.
+            const livePool =
+              dateGeneration === currentGeneration
+                ? datePool
+                : await listPoolEntriesInGeneration(
+                    input.allianceId,
+                    poolType,
+                    currentGeneration,
+                  );
+            const stamped =
+              livePool.find(
+                (row) =>
+                  row.memberId === input.memberId &&
+                  row.selectedForDate != null &&
+                  row.selectedForDate !== input.date,
+              ) ??
+              datePool.find(
+                (row) =>
+                  row.memberId === input.memberId &&
+                  row.selectedForDate != null &&
+                  row.selectedForDate !== input.date,
+              );
+            if (stamped?.selectedForDate) {
+              await movePoolSelectionForDate(
+                input.allianceId,
+                input.memberId,
+                stamped.selectedForDate,
+                input.date,
+                input.track,
+              );
+              transferredPoolStamp = true;
+            }
           } else if (overrideConfirmed) {
-            // No live slot and not unselected for this date: draft without
-            // inserting a spent/missing member onto the wheel.
+            // Not in this generation: draft without inserting them onto the wheel.
           } else {
             throw new ManualPickEligibilityError(
               gate.reason,
@@ -201,7 +246,10 @@ export async function applyManualConductorDraft(input: {
   }
 
   const eligibilityOverridden =
-    overrideConfirmed && !replacingSameMember && !claimPool;
+    overrideConfirmed &&
+    !replacingSameMember &&
+    !claimPool &&
+    !transferredPoolStamp;
   const overrideAt = eligibilityOverridden ? new Date() : null;
   const overrideBy = eligibilityOverridden
     ? (input.hqUserId?.trim() || null)
