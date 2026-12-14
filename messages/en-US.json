@@ -3288,6 +3288,11 @@
     "discordUnlinkLastMethod": "Add another sign-in method before unlinking Discord.",
     "discordLinkErrorNoOAuth": "Complete Discord sign-in to finish linking.",
     "discordLinkErrorGeneric": "Could not link the Discord bot. Try again.",
+    "allianceManagement": {
+      "title": "Alliance memberships",
+      "body": "Leave an alliance to remove your HQ access. Your commander link stays on your account.",
+      "empty": "You are not a member of any alliance yet."
+    },
     "linkedCommanders": {
       "title": "My Linked Commanders",
       "body": "Unlink a commander so someone else can claim it after an in-game account transfer. You can also ask an R4 for help.",
