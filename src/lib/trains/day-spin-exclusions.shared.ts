@@ -32,8 +32,9 @@ export function buildDaySpinExclusionSet(input: {
 /**
  * True when Spin Again must mean "somebody else" for this calendar date.
  * Automatic single-winner boards (Top VS 1, donations top, …) stay off.
- * R4+ still walks the pool in sequence order; exclusions only skip people
- * already drawn today so re-spin cannot flip-flop between two released slots.
+ * R4+ first spin stays sequence-ordered; Spin Again draws at random among
+ * remaining members while exclusions keep already-drawn names out so
+ * release-on-replace cannot flip-flop between two earlier slots.
  */
 export function usesDaySpinExclusions(input: {
   rule: ConductorRule | null;

@@ -1399,7 +1399,10 @@ export function TrainsDashboard({
 
   const runRoll = async (
     role: "conductor" | "vip",
-    options?: { acknowledgePollFallback?: boolean },
+    options?: {
+      acknowledgePollFallback?: boolean;
+      confirmSkipLastAndReseed?: boolean;
+    },
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
     // Don't let page hotkeys / spin run "behind" open schedule dialogs.
@@ -1419,6 +1422,9 @@ export function TrainsDashboard({
         date: selectedDate,
         track: selectedTrackRef.current,
       };
+      if (options?.confirmSkipLastAndReseed) {
+        requestBody.confirmSkipLastAndReseed = true;
+      }
       if (eventRule?.kind === "event_scores") {
         // Fenced draw: preview first for the fingerprint + wheel candidates,
         // then roll with a fresh request id.
@@ -4745,9 +4751,15 @@ export function TrainsDashboard({
             setRosterSyncNotice(null);
           }
         }}
-        onReseedAndRespin={(poolType) =>
-          void reseedPool(poolType, { respin: wheelBlockedRole })
-        }
+        onReseedAndRespin={(poolType) => {
+          if (wheelBlocked?.spinBlockReason === "spin_again_last_remaining") {
+            void runRollRef.current("conductor", {
+              confirmSkipLastAndReseed: true,
+            });
+            return;
+          }
+          void reseedPool(poolType, { respin: wheelBlockedRole });
+        }}
         onPickManually={() => {
           setPickRole(wheelBlockedRole);
           setPickOpen(true);

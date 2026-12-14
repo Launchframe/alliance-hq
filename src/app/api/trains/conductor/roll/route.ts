@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     requestId?: string;
     expectedEligibilityFingerprint?: string;
     acknowledgePollFallback?: boolean;
+    confirmSkipLastAndReseed?: boolean;
     track?: unknown;
   };
 
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
               allianceId: ctx.allianceId,
               date,
               track,
+              confirmSkipLastAndReseed: Boolean(body.confirmSkipLastAndReseed),
             });
 
     const previousMemberId =

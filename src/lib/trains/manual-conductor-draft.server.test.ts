@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentPoolGeneration: vi.fn(),
   listPoolEntriesInGeneration: vi.fn(),
   markPoolMemberSelectedForDate: vi.fn(),
+  movePoolSelectionForDate: vi.fn(),
   releasePoolSelectionForDate: vi.fn(),
   ensureConductorPoolSeeded: vi.fn(),
   writeAuditLog: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock("@/lib/trains/pool", () => ({
   getCurrentPoolGeneration: mocks.getCurrentPoolGeneration,
   listPoolEntriesInGeneration: mocks.listPoolEntriesInGeneration,
   markPoolMemberSelectedForDate: mocks.markPoolMemberSelectedForDate,
+  movePoolSelectionForDate: mocks.movePoolSelectionForDate,
   releasePoolSelectionForDate: mocks.releasePoolSelectionForDate,
 }));
 
@@ -65,6 +67,7 @@ function mockGenerationPool(
   unselectedMemberIds: string[],
   poolMemberIds: string[],
   generation = 1,
+  selectedForDateByMember: Record<string, string> = {},
 ) {
   mocks.resolvePoolGenerationForDate.mockResolvedValue(generation);
   mocks.getCurrentPoolGeneration.mockResolvedValue(generation);
@@ -76,7 +79,17 @@ function mockGenerationPool(
       options?: { unselectedOnly?: boolean },
     ) =>
       (options?.unselectedOnly ? unselectedMemberIds : poolMemberIds).map(
-        (memberId) => ({ memberId }),
+        (memberId) => ({
+          memberId,
+          selectedForDate: options?.unselectedOnly
+            ? null
+            : (selectedForDateByMember[memberId] ?? null),
+          selectedAt: options?.unselectedOnly
+            ? null
+            : selectedForDateByMember[memberId]
+              ? new Date("2026-07-01T00:00:00Z")
+              : null,
+        }),
       ),
   );
 }
@@ -237,13 +250,16 @@ describe("applyManualConductorDraft", () => {
     expect(mocks.upsertConductorDraft).not.toHaveBeenCalled();
   });
 
-  it("allows same-generation reuse when the officer confirms the override", async () => {
+  it("transfers an already-awarded pool stamp when the officer confirms the pick", async () => {
     mocks.resolveRollDayConfig.mockResolvedValue({
       conductorRule: { kind: "rank_pool", pool: "r3", draw: "wheel" },
       vipRule: null,
       dayConfigId: "dc-1",
     });
-    mockGenerationPool(["m-bob"], ["m-alice", "m-bob"]);
+    mockGenerationPool(["m-bob"], ["m-alice", "m-bob"], 1, {
+      "m-alice": "2026-07-20",
+    });
+    mocks.movePoolSelectionForDate.mockResolvedValue(undefined);
 
     await applyManualConductorDraft({
       allianceId: "ally-1",
@@ -255,24 +271,30 @@ describe("applyManualConductorDraft", () => {
       sessionId: "sess-1",
     });
 
+    expect(mocks.movePoolSelectionForDate).toHaveBeenCalledWith(
+      "ally-1",
+      "m-alice",
+      "2026-07-20",
+      "2026-07-27",
+      undefined,
+    );
     expect(mocks.markPoolMemberSelectedForDate).not.toHaveBeenCalled();
     expect(mocks.upsertConductorDraft).toHaveBeenCalledWith(
       expect.objectContaining({
         conductorMemberId: "m-alice",
         poolClaim: undefined,
         poolClaimGeneration: undefined,
-        conductorEligibilityOverridden: 1,
-        conductorEligibilityOverriddenByHqUserId: "hq-officer",
-        conductorEligibilityOverriddenAt: expect.any(Date),
+        conductorEligibilityOverridden: 0,
+        conductorEligibilityOverriddenByHqUserId: null,
+        conductorEligibilityOverriddenAt: null,
       }),
     );
     expect(mocks.writeAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: "trains.conductor_eligibility_override",
+        action: "trains.conductor_pick",
         hqUserId: "hq-officer",
         sessionId: "sess-1",
         resourceId: "rec-1",
-        severity: "override",
       }),
     );
   });

@@ -87,6 +87,16 @@ describe("wheelBlockedReseedLabelKey", () => {
       wheelBlockedReseedLabelKey({ code: "POOL_EXHAUSTED", poolType: "r3" }),
     ).toBe("wheelBlocked.startNewRotationAndRespin");
   });
+
+  it("uses skip-last copy when Spin Again has nobody else left", () => {
+    expect(
+      wheelBlockedReseedLabelKey({
+        code: "POOL_EXHAUSTED",
+        poolType: "r4_plus",
+        spinBlockReason: "spin_again_last_remaining",
+      }),
+    ).toBe("wheelBlocked.skipLastAndRespin");
+  });
 });
 
 describe("shouldShowWheelBlockedLeadTimeLink", () => {
