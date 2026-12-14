@@ -50,6 +50,7 @@ import { loadAllianceTrackDepartMinutes } from "@/lib/trains/alliance-track-depa
 import {
   DEFAULT_TRAIN_TRACK,
   defaultTrackDepartMinutes,
+  parseTrainTrack,
   TRAIN_TRACKS,
   type TrackDepartMinutes,
   type TrainTrack,
@@ -150,6 +151,7 @@ function mapConductorRecord(
   row: {
     id: string;
     date: string;
+    track?: number | null;
     conductorMemberId: string | null;
     conductorMemberName: string | null;
     vipMemberId: string | null;
@@ -180,6 +182,7 @@ function mapConductorRecord(
   return {
     id: row.id,
     date: row.date,
+    track: parseTrainTrack(row.track),
     conductorMemberId: row.conductorMemberId,
     conductorMemberName: row.conductorMemberName,
     vipMemberId: row.vipMemberId,

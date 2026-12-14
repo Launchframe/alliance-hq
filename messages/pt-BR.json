@@ -4668,6 +4668,7 @@
       "next": "Próximo →",
       "done": "Concluir",
       "step1": "Este é o hub de agendamento de trens. Os dias de trem seguem o horário do servidor do jogo (UTC−2). O selo acima mostra sempre a data e hora atuais do servidor — use-o ao planejar sorteios e confirmações. Se você confirmar um condutor, pode desbloqueá-lo até a meia-noite no horário do servidor daquele dia de trem.",
+      "tracksIntro": "Os trens da aliança saem duas vezes por dia, mostrados como dois Trilhos separados. Você pode definir regras distintas para os Condutores e VIPs de cada Trilho, ou usar a mesma regra nos dois.",
       "step2": "Você pode definir as regras de Condutor e VIP para a semana inteira. Tente mudar o trem desta semana para Semana Economy (Loteria R3) — as alterações não entram em vigor enquanto este tour estiver ativo.",
       "step3": "Ótimo! Agora vamos mudar as regras do trem de hoje. Pressione e segure o bloco de hoje e escolha uma regra diferente no menu.",
       "step4": "É aqui que você configura o Condutor e o VIP do dia. Você pode fazer isso para o dia atual ou para qualquer dia futuro.",
@@ -4755,8 +4756,7 @@
       "switchLabel": "Trilho do trem",
       "track1": "Trilho 1",
       "track2": "Trilho 2",
-      "weekRow": "Trilho {n}",
-      "hint": "Cada trilho mantém as próprias regras da semana. Um sorteio é compartilhado quando os dois trilhos usam o mesmo."
+      "weekRow": "Trilho {n}"
     },
     "pool": {
       "skipTurn": "Pular a vez",
@@ -4963,6 +4963,14 @@
       "conductor": "Condutor",
       "vip": "VIP",
       "locked": "Confirmado",
+      "searchPlaceholder": "Buscar por nome…",
+      "searchNoMatch": "Nenhum membro corresponde a esse nome.",
+      "stats": {
+        "allTimeConducted": "Condutor (todos os tempos)",
+        "allTimeVip": "VIP (todos os tempos)",
+        "lastConducted": "Última condução",
+        "lastVip": "Último VIP"
+      },
       "filters": {
         "dateFrom": "De",
         "dateTo": "Até",

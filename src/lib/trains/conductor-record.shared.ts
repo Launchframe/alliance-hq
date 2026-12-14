@@ -35,6 +35,11 @@ export function conductorLockBlockedByPendingConfirmation(
 export type WeekConductorRecordSummary = {
   id: string;
   date: string;
+  /**
+   * Train track for this day. Pre–two-track rows are stored as 1; treat
+   * missing/null the same when rendering history.
+   */
+  track?: 1 | 2;
   conductorMemberId: string | null;
   conductorMemberName: string | null;
   vipMemberId: string | null;

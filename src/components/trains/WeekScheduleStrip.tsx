@@ -11,6 +11,7 @@ import {
 
 import { TrainDayScoreStatsSummary } from "@/components/trains/TrainDayScoreStatsSummary";
 import { TrainEligibilityOverrideMark } from "@/components/trains/TrainEligibilityOverrideMark";
+import { TrackDepartTimeButton } from "@/components/trains/TrackDepartTimeButton";
 import type { TrainDayScoreStats } from "@/lib/trains/day-score-stats.shared";
 import type {
   WeekConductorRecordSummary,
@@ -112,6 +113,12 @@ type Props = {
   externalWeek?: WeekSchedulePagePayload;
   selectedTrack?: TrainTrack;
   trackDepartMinutes?: TrackDepartMinutes;
+  canEditTrackDepartTimes?: boolean;
+  trackDepartTimesBusy?: boolean;
+  onSaveTrackDepartTime?: (
+    track: TrainTrack,
+    nextMinutes: number,
+  ) => Promise<boolean>;
   onSelectDate: (date: string, track?: TrainTrack) => void;
   onWeekChange?: (page: WeekSchedulePagePayload) => void;
   onWeekLoadError?: (message: string) => void;
@@ -135,6 +142,12 @@ function weekPageFingerprint(page: WeekSchedulePagePayload): string {
     templateId: page.templateId,
     dayConfigs: page.dayConfigs,
     weekRecords: page.weekRecords,
+    tracks: page.tracks.map((row) => ({
+      track: row.track,
+      templateId: row.templateId,
+      dayConfigs: row.dayConfigs,
+      weekRecords: row.weekRecords,
+    })),
   });
 }
 
@@ -670,6 +683,9 @@ export function WeekScheduleStrip({
   selectedDate,
   selectedTrack = DEFAULT_TRAIN_TRACK,
   trackDepartMinutes = defaultTrackDepartMinutes(),
+  canEditTrackDepartTimes = false,
+  trackDepartTimesBusy = false,
+  onSaveTrackDepartTime,
   ruleTextLabels,
   ruleLabels,
   eventRuleSummary,
@@ -808,7 +824,7 @@ export function WeekScheduleStrip({
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/trains/schedule/week?weekStart=${encodeURIComponent(weekStart)}`,
+          `/api/trains/schedule/week?weekStart=${encodeURIComponent(weekStart)}&track=${selectedTrack}`,
         );
         const body = (await res.json()) as WeekSchedulePagePayload & {
           error?: string;
@@ -832,6 +848,7 @@ export function WeekScheduleStrip({
       initialDayConfigs,
       initialWeekRecords,
       onWeekLoadError,
+      selectedTrack,
     ],
   );
 
@@ -864,7 +881,10 @@ export function WeekScheduleStrip({
   const { weekStart, weekEnd, dayConfigs, weekRecords, dayScoreStats } =
     displayPage;
 
-  const trackRows = (
+  // Always render each track from `tracks[]`. Do not overlay the selected
+  // track with flat page fields — that raced with track switches and painted
+  // track 1's tiles onto track 2 until reload.
+  const trackRows =
     displayPage.tracks.length > 0
       ? displayPage.tracks
       : [
@@ -875,18 +895,7 @@ export function WeekScheduleStrip({
             weekRecords,
             dayScoreStats,
           },
-        ]
-  ).map((row) =>
-    row.track === selectedTrack
-      ? {
-          ...row,
-          templateId: displayPage.templateId,
-          dayConfigs,
-          weekRecords,
-          dayScoreStats,
-        }
-      : row,
-  );
+        ];
   const dayGrid = (
     <div className="hidden flex-col gap-2 week-schedule-grid:flex">
       {trackRows.map((row) => (
@@ -899,7 +908,17 @@ export function WeekScheduleStrip({
           >
             {tTracks("weekRow", { n: row.track })}
             {" · "}
-            {formatTrackDepartTime(trackDepartMinutes[row.track])}
+            {onSaveTrackDepartTime ? (
+              <TrackDepartTimeButton
+                track={row.track}
+                minutes={trackDepartMinutes[row.track]}
+                canEdit={canEditTrackDepartTimes}
+                busy={trackDepartTimesBusy}
+                onSave={onSaveTrackDepartTime}
+              />
+            ) : (
+              formatTrackDepartTime(trackDepartMinutes[row.track])
+            )}
           </p>
           <div className="grid grid-cols-7 gap-1.5">
             {row.dayConfigs.map((day) => {

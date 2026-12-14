@@ -21,6 +21,12 @@ vi.mock("@/lib/trains/game-time", () => ({
 
 vi.mock("@/lib/trains/repository", () => ({
   listLockedConductorHistory: vi.fn(),
+  getMemberTrainDutyStats: vi.fn().mockResolvedValue({
+    allTimeConducted: 2,
+    allTimeVip: 1,
+    lastConductedDate: "2026-07-28",
+    lastVipDate: "2026-07-20",
+  }),
 }));
 
 const BASE_CTX = {
@@ -81,6 +87,13 @@ describe("conductor history GET", () => {
     expect(body.offset).toBe(0);
     expect(body.records).toHaveLength(1);
     expect(body.records[0].guardianIsVip).toBe(false);
+    expect(body.records[0].track).toBe(1);
+    expect(body.memberStats).toEqual({
+      allTimeConducted: 2,
+      allTimeVip: 1,
+      lastConductedDate: "2026-07-28",
+      lastVipDate: "2026-07-20",
+    });
     expect(listLockedConductorHistory).toHaveBeenCalledWith({
       allianceId: "ally-1",
       maxDate: "2026-07-30",

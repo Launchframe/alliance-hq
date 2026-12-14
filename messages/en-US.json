@@ -4722,6 +4722,7 @@
       "next": "Next →",
       "done": "Done",
       "step1": "This is your train scheduling hub. Train days follow game server time (UTC−2). The badge above always shows the current server date and time — use it when planning rolls and locks. If you lock a conductor, you can unlock it until midnight Server Time of that train day.",
+      "tracksIntro": "Alliance trains run twice per day, displayed as two separate Tracks. You can set distinct rules for each Track's conductors and VIPs, or use the same rule for both.",
       "step2": "You can set the conductor and VIP rules for a whole week. Try changing this week's train to Economy Week (R3 Lottery) — changes won't take effect while this tour is active.",
       "step3": "Great! Now let's change the rules for today's train. Press and hold today's tile, and then choose a different rule from the menu.",
       "step4": "This is where you set up the day's Conductor and VIP. You can do this for the current day, or for any future day.",
@@ -4809,8 +4810,7 @@
       "switchLabel": "Train track",
       "track1": "Track 1",
       "track2": "Track 2",
-      "weekRow": "Track {n}",
-      "hint": "Each track keeps its own weekly rules. A lottery is shared when both tracks use it."
+      "weekRow": "Track {n}"
     },
     "pool": {
       "skipTurn": "Skip turn",
@@ -5017,6 +5017,14 @@
       "conductor": "Conductor",
       "vip": "VIP",
       "locked": "Locked",
+      "searchPlaceholder": "Search by name…",
+      "searchNoMatch": "No members match that name.",
+      "stats": {
+        "allTimeConducted": "All-time conducted",
+        "allTimeVip": "All-time VIP",
+        "lastConducted": "Last conducted",
+        "lastVip": "Last VIP"
+      },
       "filters": {
         "dateFrom": "From",
         "dateTo": "To",

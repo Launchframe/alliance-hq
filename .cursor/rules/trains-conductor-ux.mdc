@@ -101,6 +101,8 @@ Officers may set **pending** conductor and VIP before lock so both can be commun
 - Every day tile always shows the conductor name or **"—"** (not only when selected).
 - Long-press day paint uses `DAY_RULE_PALETTE`; scoped boards open the scope picker before painting.
 - Week tiles may show **score-source stats** (VS day name, score-date weekday, considered count, eligible-under-rule count) when the day's rule uses VS/VR scores. Month calendar tiles do **not** show these stats.
+- **Dual tracks:** render each week row from `tracks[]` only — never overlay the selected track with flat `dayConfigs` / `weekRecords` (that raced on track switches and cloned track 1 onto track 2). Flat fields still mirror the selected track for the detail panel; optimistic edits write back into that track’s `tracks[]` row. Month view is single-track: changing the Track switcher must refetch the month for the new track. Do not keep an always-on track hint under the switcher — the welcome tour `tracksIntro` step covers two-track rules (not fixed clock times). Depart times are alliance-chosen; officers edit them in place by clicking the displayed `HH:MM` (clock popover → save via `/api/trains/track-times`).
+- **Conductor history:** Date cells show Track 1 / Track 2 (default Track 1 when unset). Name search on the history section loads that member’s locked days plus all-time conducted / VIP counts and last conducted / last VIP dates.
 
 ## Share image / wheel readability
 
