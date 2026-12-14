@@ -1681,6 +1681,60 @@ export async function getConductorStats(
   return { lastConductedDate, conductsThisYear };
 }
 
+export type MemberTrainDutyStats = {
+  allTimeConducted: number;
+  allTimeVip: number;
+  lastConductedDate: string | null;
+  lastVipDate: string | null;
+};
+
+/** Locked-day duty counts for history search (conductor + VIP). */
+export async function getMemberTrainDutyStats(
+  allianceId: string,
+  memberId: string,
+  options?: { maxDate?: string },
+): Promise<MemberTrainDutyStats> {
+  const db = getDb();
+  const maxDate = options?.maxDate ?? getServerCalendarDate();
+  const [row] = await db
+    .select({
+      allTimeConducted: sql<number>`count(*) filter (
+        where ${schema.trainConductorRecords.conductorMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )::int`,
+      allTimeVip: sql<number>`count(*) filter (
+        where ${schema.trainConductorRecords.vipMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )::int`,
+      lastConductedDate: sql<string | null>`max(${schema.trainConductorRecords.date}) filter (
+        where ${schema.trainConductorRecords.conductorMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )`,
+      lastVipDate: sql<string | null>`max(${schema.trainConductorRecords.date}) filter (
+        where ${schema.trainConductorRecords.vipMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )`,
+    })
+    .from(schema.trainConductorRecords)
+    .where(
+      and(
+        eq(schema.trainConductorRecords.allianceId, allianceId),
+        lte(schema.trainConductorRecords.date, maxDate),
+        or(
+          eq(schema.trainConductorRecords.conductorMemberId, memberId),
+          eq(schema.trainConductorRecords.vipMemberId, memberId),
+        ),
+      ),
+    );
+
+  return {
+    allTimeConducted: row?.allTimeConducted ?? 0,
+    allTimeVip: row?.allTimeVip ?? 0,
+    lastConductedDate: row?.lastConductedDate ?? null,
+    lastVipDate: row?.lastVipDate ?? null,
+  };
+}
+
 export type MemberLastLockedConductorSummary = {
   memberId: string;
   date: string;

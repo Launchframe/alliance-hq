@@ -7026,7 +7026,15 @@
       "resultCount": "Showing {shown} of {total}",
       "title": "Conductor history",
       "viewAll": "View all history",
-      "vip": "VIP"
+      "vip": "VIP",
+      "searchPlaceholder": "Search by name…",
+      "searchNoMatch": "No members match that name.",
+      "stats": {
+        "allTimeConducted": "All-time conducted",
+        "allTimeVip": "All-time VIP",
+        "lastConducted": "Last conducted",
+        "lastVip": "Last VIP"
+      }
     },
     "conductsThisYear": "Conducts this year",
     "dayNavNext": "Next day",
@@ -7378,8 +7386,7 @@
       "switchLabel": "Jalur kereta",
       "track1": "Jalur 1",
       "track2": "Jalur 2",
-      "weekRow": "Jalur {n}",
-      "hint": "Setiap jalur menyimpan aturan mingguannya sendiri. Undian dibagikan saat kedua jalur memakai aturan yang sama."
+      "weekRow": "Jalur {n}"
     },
     "pool": {
       "skipTurn": "Lewati giliran",
@@ -7894,7 +7901,8 @@
       "step8": "Now let's switch to Month view for longer term planning.",
       "step9": "Select days on the calendar, then pick a rule from the palette to paint them. Tap or drag on mobile; click, drag, or Shift+click a range on desktop.",
       "stepCounter": "Step {current} of {total}",
-      "takeTour": "Take the tour"
+      "takeTour": "Take the tour",
+      "tracksIntro": "Alliance trains run twice per day, displayed as two separate Tracks. You can set distinct rules for each Track's conductors and VIPs, or use the same rule for both."
     },
     "weekLoadFailed": "Could not load that week.",
     "weekNavNext": "Next week",
