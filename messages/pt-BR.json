@@ -3141,6 +3141,11 @@
     "discordUnlinkLastMethod": "Adicione outro método de login antes de desvincular o Discord.",
     "discordLinkErrorNoOAuth": "Conclua o login com Discord para finalizar a vinculação.",
     "discordLinkErrorGeneric": "Não foi possível vincular o bot do Discord. Tente novamente.",
+    "allianceManagement": {
+      "title": "Associações de aliança",
+      "body": "Saia de uma aliança para remover seu acesso ao HQ. Seu vínculo de comandante permanece na conta.",
+      "empty": "Você ainda não é membro de nenhuma aliança."
+    },
     "linkedCommanders": {
       "title": "Meus comandantes vinculados",
       "body": "Desvincule um comandante para outra pessoa poder reivindicá-lo após a transferência da conta no jogo. Você também pode pedir ajuda a um R4.",
