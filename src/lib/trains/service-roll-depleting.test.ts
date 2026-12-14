@@ -338,6 +338,67 @@ describe("rollForConductor depleting pool release ordering", () => {
     expect(mocks.upsertConductorDraft).toHaveBeenCalled();
   });
 
+  it("keeps first R4 spin sequence-ordered even if confirmSkipLastAndReseed is set", async () => {
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
+      vipRule: { kind: "none" },
+      dayConfigId: "dc1",
+    });
+    mocks.getConductorRecord.mockResolvedValue({
+      conductorMemberId: null,
+      lockedAt: null,
+    });
+    mocks.listUnselectedPoolEntries.mockResolvedValue([
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 8,
+      },
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+    ]);
+    mocks.listPoolEntries.mockResolvedValue([
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 8,
+      },
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+    ]);
+    mocks.upsertConductorDraft.mockResolvedValue({
+      conductorMemberId: "m-caipira",
+      lockedAt: null,
+    });
+
+    const result = await rollForConductor({
+      allianceId: "a1",
+      date: "2099-06-20",
+      confirmSkipLastAndReseed: true,
+    });
+
+    expect(result.memberId).toBe("m-caipira");
+    expect(mocks.pickUniformPoolEntry).not.toHaveBeenCalled();
+    expect(mocks.markPoolEntrySelected).toHaveBeenCalledWith(
+      "e-caipira",
+      "2099-06-20",
+    );
+  });
+
   it("draws R4 Spin Again at random among remaining non-excluded members", async () => {
     // First R4 spin stays sequence-ordered; Spin Again must be random so
     // release-on-replace cannot flip-flop the two earliest sequence slots.

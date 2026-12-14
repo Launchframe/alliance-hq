@@ -1839,8 +1839,7 @@ export async function rollForConductor(input: {
       const useSequence =
         rule.kind === "rank_pool" &&
         rule.pool === "r4_plus" &&
-        !isSpinAgain &&
-        !input.confirmSkipLastAndReseed;
+        !isSpinAgain;
       const respectConductorMinimums =
         await resolvePoolRespectsConductorMinimums({
           allianceId: input.allianceId,
