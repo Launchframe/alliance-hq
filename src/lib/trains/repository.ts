@@ -438,8 +438,12 @@ export async function listConductorRecordsInRange(
 
 export type LockedConductorHistoryQuery = {
   allianceId: string;
-  seasonKey?: string | null;
-  /** Inclusive upper bound — typically server today. Excludes future-locked rows. */
+  /**
+   * Inclusive upper bound — typically server today. Excludes future-locked rows.
+   * Season is intentionally omitted: locked conductor history is a permanent
+   * alliance audit trail across seasons. Current-season VR belongs only to
+   * Top VR / VR-board selection rules.
+   */
   maxDate: string;
   dateFrom?: string;
   dateTo?: string;
@@ -459,14 +463,6 @@ function lockedConductorHistoryWhere(
     lte(schema.trainConductorRecords.date, input.maxDate),
   ];
 
-  if (input.seasonKey) {
-    conditions.push(
-      or(
-        isNull(schema.trainConductorRecords.seasonKey),
-        eq(schema.trainConductorRecords.seasonKey, input.seasonKey),
-      )!,
-    );
-  }
   if (input.dateFrom) {
     conditions.push(gte(schema.trainConductorRecords.date, input.dateFrom));
   }

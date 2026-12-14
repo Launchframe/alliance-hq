@@ -15,10 +15,6 @@ vi.mock("@/lib/trains/api-context", () => ({
   resolveTrainRequestContext: vi.fn(),
 }));
 
-vi.mock("@/lib/game-season/sync", () => ({
-  getEffectiveSeasonForAlliance: vi.fn().mockResolvedValue({ seasonKey: "1" }),
-}));
-
 vi.mock("@/lib/trains/game-time", () => ({
   getServerCalendarDate: vi.fn().mockReturnValue("2026-07-30"),
 }));
@@ -47,7 +43,7 @@ describe("conductor history GET", () => {
     expect(requireSessionPermission).toHaveBeenCalledWith("sess-1", "scores:read");
   });
 
-  it("scopes history to alliance and excludes future dates", async () => {
+  it("scopes history to alliance and excludes future dates without season", async () => {
     const { resolveTrainRequestContext } = await import(
       "@/lib/trains/api-context"
     );
@@ -87,7 +83,6 @@ describe("conductor history GET", () => {
     expect(body.records[0].guardianIsVip).toBe(false);
     expect(listLockedConductorHistory).toHaveBeenCalledWith({
       allianceId: "ally-1",
-      seasonKey: "1",
       maxDate: "2026-07-30",
       limit: 10,
       offset: 0,
