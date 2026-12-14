@@ -23,10 +23,13 @@ import {
   memberIdsEligibleForPoolType,
 } from "@/lib/trains/rank-history";
 import type { PoolType } from "@/lib/trains/types";
+import { normalizeTrainRecognitionNote } from "@/lib/trains/recognition-commendation.shared";
 import {
   getConductorRecord,
   upsertConductorDraft,
+  upsertTrainRecognitionCommendation,
 } from "@/lib/trains/repository";
+import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import { ensureConductorPoolSeeded } from "@/lib/trains/service";
 import { conductorRulePoolType } from "@/lib/trains/rules/derive.shared";
 import {
@@ -49,6 +52,11 @@ export async function applyManualConductorDraft(input: {
   allowEligibilityOverride?: boolean;
   /** @deprecated alias of allowEligibilityOverride */
   allowSameGenerationReuse?: boolean;
+  /**
+   * Optional officer note stored on the Recognition commendation when the
+   * day's rule is Recognition. Ignored for every other rule.
+   */
+  recognitionNote?: string | null;
   hqUserId?: string | null;
   sessionId?: string | null;
   track?: import("@/lib/trains/track.shared").TrainTrack;
@@ -72,7 +80,16 @@ export async function applyManualConductorDraft(input: {
     seasonKey,
     { track: input.track },
   );
-  const rule = dayConfig.conductorRule;
+  // Week-role / season-phase branches resolve to the leaf that governs pool
+  // handling and the legacy mechanism. An unresolved branch (unmarked previous
+  // week) leaves `rule` null: a manual pick is exactly what that day wants.
+  const { conductorRule: rule } = await resolveRuleBranchesForDate({
+    allianceId: input.allianceId,
+    date: input.date,
+    track: input.track,
+    conductorRule: dayConfig.conductorRule,
+    vipRule: null,
+  });
   const mechanism = encodeLegacyConductorMechanism(rule);
 
   // Price Is Freight draws with replacement, so a manual pick there must not
@@ -201,9 +218,9 @@ export async function applyManualConductorDraft(input: {
     conductorRankEventId: rankEvent?.id ?? null,
     conductorMechanism: mechanism,
     vipMechanism: encodeLegacyVipMechanism(dayConfig.vipRule) ?? null,
-    // Snapshot today's rule so GET /schedule does not treat a successful
-    // pick as a ghost leftover from the previous paint.
-    conductorRule: rule,
+    // Snapshot today's painted rule so GET /schedule does not treat a
+    // successful pick as a ghost leftover from the previous paint.
+    conductorRule: dayConfig.conductorRule,
     vipRule: dayConfig.vipRule,
     dayConfigId: dayConfig.dayConfigId,
     conductorEligibilityOverridden: eligibilityOverridden ? 1 : 0,
@@ -211,6 +228,21 @@ export async function applyManualConductorDraft(input: {
     conductorEligibilityOverriddenByHqUserId: overrideBy,
     track: input.track,
   });
+
+  const awardedRecognition = rule?.kind === "recognition";
+  if (awardedRecognition) {
+    await upsertTrainRecognitionCommendation({
+      allianceId: input.allianceId,
+      recordId: record.id,
+      ashedMemberId: input.memberId,
+      memberName: input.memberName,
+      recordedDate: input.date,
+      // A new conductor must not inherit the previous person's note.
+      notes:
+        normalizeTrainRecognitionNote(input.recognitionNote) ??
+        (replacingSameMember ? undefined : null),
+    });
+  }
 
   if (eligibilityOverridden) {
     await writeTrainsOfficerAudit({
@@ -231,6 +263,7 @@ export async function applyManualConductorDraft(input: {
           priorConductorMemberId && priorConductorMemberId !== input.memberId,
         ),
         source: "manual",
+        ...(awardedRecognition ? { recognition: true } : {}),
       },
     });
   } else {
@@ -255,6 +288,7 @@ export async function applyManualConductorDraft(input: {
           priorConductorMemberId && priorConductorMemberId !== input.memberId,
         ),
         source: "manual",
+        ...(awardedRecognition ? { recognition: true } : {}),
       },
     });
   }

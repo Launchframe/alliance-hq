@@ -412,6 +412,14 @@ export function TrainsDashboard({
     useState<Set<string> | null>(null);
   const [pickEligibilityOverrideMemberId, setPickEligibilityOverrideMemberId] =
     useState<string | null>(null);
+  const [recognitionPickPrompt, setRecognitionPickPrompt] = useState<{
+    member: { memberId: string; memberName: string };
+    options?: {
+      allowSameGenerationReuse?: boolean;
+      allowEligibilityOverride?: boolean;
+    };
+  } | null>(null);
+  const [recognitionNoteDraft, setRecognitionNoteDraft] = useState("");
   const closePickModal = () => {
     setPickOpen(false);
     setPickHintsRaw({});
@@ -1791,8 +1799,18 @@ export function TrainsDashboard({
     options?: {
       allowSameGenerationReuse?: boolean;
       allowEligibilityOverride?: boolean;
+      recognitionNote?: string | null;
+      recognitionPromptDone?: boolean;
     },
   ) => {
+    if (
+      selectedConductorRule?.kind === "recognition" &&
+      !options?.recognitionPromptDone
+    ) {
+      setRecognitionPickPrompt({ member, options });
+      setRecognitionNoteDraft("");
+      return;
+    }
     const overrideConfirmed = Boolean(
       options?.allowEligibilityOverride || options?.allowSameGenerationReuse,
     );
@@ -1807,6 +1825,7 @@ export function TrainsDashboard({
             track: selectedTrackRef.current,
             memberId: member.memberId,
             memberName: member.memberName,
+            recognitionNote: options?.recognitionNote ?? null,
             ...(overrideConfirmed
               ? {
                   allowSameGenerationReuse: true,
@@ -4458,6 +4477,68 @@ export function TrainsDashboard({
         onClose={closeShareExportPreview}
         zIndexClassName="z-[200]"
       />
+
+      <Dialog
+        open={recognitionPickPrompt != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecognitionPickPrompt(null);
+            setRecognitionNoteDraft("");
+          }
+        }}
+        title={t("recognition.noteLabel")}
+      >
+        {recognitionPickPrompt ? (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const pending = recognitionPickPrompt;
+              setRecognitionPickPrompt(null);
+              void pickConductor(pending.member, {
+                ...pending.options,
+                recognitionNote: recognitionNoteDraft,
+                recognitionPromptDone: true,
+              });
+              setRecognitionNoteDraft("");
+            }}
+          >
+            <p className="text-sm text-hq-fg-muted">
+              {t("recognition.noteHint")}
+            </p>
+            <label className="block text-sm text-hq-fg">
+              <span className="sr-only">{t("recognition.noteLabel")}</span>
+              <textarea
+                value={recognitionNoteDraft}
+                onChange={(e) => setRecognitionNoteDraft(e.target.value)}
+                rows={3}
+                maxLength={500}
+                className="mt-1 w-full rounded-lg border border-hq-border bg-hq-bg px-3 py-2 text-sm text-hq-fg"
+                data-testid="trains-recognition-note"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-md border border-hq-border px-3 py-1.5 text-sm text-hq-fg"
+                onClick={() => {
+                  setRecognitionPickPrompt(null);
+                  setRecognitionNoteDraft("");
+                }}
+              >
+                {t("pickConductorCancel")}
+              </button>
+              <button
+                type="submit"
+                className="rounded-md bg-hq-accent px-3 py-1.5 text-sm font-medium text-hq-accent-fg"
+                data-testid="trains-recognition-note-confirm"
+              >
+                {t("pickConductorConfirm")}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
 
       <Dialog
         open={conductorDisqualified != null}

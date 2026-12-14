@@ -46,6 +46,70 @@ describe("resolveConductorNominationTrigger", () => {
     ).toEqual({ mode: "manual" });
   });
 
+  it("marks Recognition, Alliance Star, and storm awards as manual", () => {
+    expect(
+      resolveConductorNominationTrigger({
+        rule: { kind: "recognition" },
+        trainDate: "2026-06-11",
+      }),
+    ).toEqual({ mode: "manual" });
+    expect(
+      resolveConductorNominationTrigger({
+        rule: { kind: "alliance_star_mvp" },
+        trainDate: "2026-06-11",
+      }),
+    ).toEqual({ mode: "manual" });
+    expect(
+      resolveConductorNominationTrigger({
+        rule: {
+          kind: "storm_award",
+          event: "canyon_storm",
+          team: "A",
+          role: "mvp",
+        },
+        trainDate: "2026-06-11",
+      }),
+    ).toEqual({ mode: "manual" });
+  });
+
+  it("marks donations boards as manual", () => {
+    expect(
+      resolveConductorNominationTrigger({
+        rule: { kind: "donations_top" },
+        trainDate: "2026-06-11",
+      }),
+    ).toEqual({ mode: "manual" });
+    expect(
+      resolveConductorNominationTrigger({
+        rule: { kind: "donations_top_n", topN: 10, window: "previous_week" },
+        trainDate: "2026-06-11",
+      }),
+    ).toEqual({ mode: "manual" });
+  });
+
+  it("marks unresolved week/season branches as manual", () => {
+    expect(
+      resolveConductorNominationTrigger({
+        rule: {
+          kind: "week_role_branch",
+          push: { kind: "thp_week_gain" },
+          economy: { kind: "recognition" },
+        },
+        trainDate: "2026-06-11",
+      }),
+    ).toEqual({ mode: "manual" });
+  });
+
+  it("marks THP week gain as scheduled_reset", () => {
+    expect(
+      resolveConductorNominationTrigger({
+        rule: { kind: "thp_week_gain" },
+        trainDate: "2026-06-11",
+        leadDays: 1,
+      }),
+    ).toEqual({ mode: "scheduled_reset", anchor: "day_before_train" });
+  });
+
   it("inherits score_upload from the score reference day under lead time", () => {
     expect(
       resolveConductorNominationTrigger({

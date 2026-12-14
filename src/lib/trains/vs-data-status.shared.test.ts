@@ -77,6 +77,32 @@ describe("classifyVsDataNeed", () => {
     ).toEqual({ kind: "none", required: false });
   });
 
+  it("does not require scores for Recognition, Alliance Star, or storm awards", () => {
+    expect(
+      classifyVsDataNeed({
+        rule: { kind: "recognition" },
+        trainDate: "2026-06-13",
+      }),
+    ).toEqual({ kind: "none", required: false });
+    expect(
+      classifyVsDataNeed({
+        rule: { kind: "alliance_star_mvp" },
+        trainDate: "2026-06-13",
+      }),
+    ).toEqual({ kind: "none", required: false });
+    expect(
+      classifyVsDataNeed({
+        rule: {
+          kind: "storm_award",
+          event: "desert_storm",
+          team: "A",
+          role: "capture",
+        },
+        trainDate: "2026-06-13",
+      }),
+    ).toEqual({ kind: "none", required: false });
+  });
+
   it("does not require scores for R4 rotation or free choice", () => {
     expect(
       classifyVsDataNeed({ rule: R4, trainDate: "2026-06-13" }),

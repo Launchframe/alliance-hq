@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { nanoid } from "nanoid";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+import { getServerCalendarDate } from "../src/lib/trains/game-time";
 import {
   createAuthenticatedHqSession,
   createAllianceMembership,
@@ -90,8 +91,9 @@ async function gotoTrains(page: Page, fixture: Fixture, path = "/trains") {
   await page.goto(path);
 }
 
+/** Game-server calendar day (UTC−2) — matches the trains hub selected date. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getServerCalendarDate();
 }
 
 /**
@@ -346,7 +348,7 @@ test("guided flow gates an unbound event_scores day with Configure", async ({
 }) => {
   const fixture = await setupAlliance(request);
   const sql = getE2eSql();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   await paintDayRule(sql, {
     allianceId: fixture.allianceId,
     date: today,
@@ -400,7 +402,7 @@ test("event-eligibility preview lists ready leaderboard candidates", async ({
       "Content-Type": "application/json",
     },
     data: {
-      date: new Date().toISOString().slice(0, 10),
+      date: todayIso(),
       role: "conductor",
       rule: warzoneConductorRule(event.id),
     },

@@ -43,6 +43,8 @@ async function post(request: Request) {
     memberName?: string;
     allowEligibilityOverride?: boolean;
     allowSameGenerationReuse?: boolean;
+    /** Optional note on the Recognition commendation (Recognition days only). */
+    recognitionNote?: unknown;
     track?: unknown;
   };
 
@@ -65,6 +67,8 @@ async function post(request: Request) {
       memberName,
       allowEligibilityOverride: body.allowEligibilityOverride === true,
       allowSameGenerationReuse: body.allowSameGenerationReuse === true,
+      recognitionNote:
+        typeof body.recognitionNote === "string" ? body.recognitionNote : null,
       track: parseTrainTrack(body.track),
       hqUserId: session.hqUserId,
       sessionId: session.id,

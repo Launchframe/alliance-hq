@@ -476,7 +476,7 @@
     "alliances": "Alianças",
     "members": "Membros",
     "membersDescription": "Elenco ao vivo do Ashed para correspondência de pontuações",
-    "commanders": "Índice de Comandantes",
+    "commanders": "Comandantes",
     "commandersDescription": "Poder de herói, esquadrão principal e montagem de equipes",
     "waitingList": "Lista de Espera",
     "allianceTasks": "Tarefas da Aliança",
@@ -585,7 +585,6 @@
     "hqEvents": "Eventos HQ",
     "audit": "Auditoria",
     "users": "Usuários HQ",
-    "commanders": "Comandantes",
     "rosterDuplicates": "Duplicatas do elenco",
     "commendations": "Comendações",
     "allianceSetupRequests": "Solicitações de configuração de aliança",
@@ -2248,7 +2247,6 @@
         "vsInventoryItems": "Itens VS (mochila)",
         "experiments": "Experimentos",
         "hqEvents": "Eventos HQ",
-        "commendations": "Elogios",
         "bugReports": "Relatórios de bug",
         "experienceFeedback": "Feedback de experiência",
         "translationReports": "Relatórios de tradução",
@@ -2706,7 +2704,11 @@
         "save": "Salvar antecedência",
         "saving": "Salvando…",
         "saveFailed": "Não foi possível salvar as configurações de antecedência.",
-        "adminsOnly": "Somente administradores da aliança podem alterar a antecedência."
+        "adminsOnly": "Somente administradores da aliança podem alterar a antecedência.",
+        "seasonPhase": "Fase da temporada",
+        "seasonPhaseSeason": "Em temporada",
+        "seasonPhaseOff": "Fora de temporada",
+        "track1Alternation": "Alternar o trilho 1 entre semana de Save e semana de Competition"
       },
       "trackTimes": {
         "title": "Horários dos trilhos",
@@ -2824,7 +2826,7 @@
     },
     "trainTopScoreEligibility": {
       "sectionTitle": "Elegibilidade nos sorteios de maior pontuação",
-      "sectionBody": "Escolha a patente mínima elegível para os sorteios Top VS e Top Doações, e se membros R4 e R5 devem ser incluídos.",
+      "sectionBody": "Escolha o posto mínimo elegível para Top VS, Top Doações e The Price Is Freight, e se Top VS e Top Doações incluem R4 e R5. O sorteio de The Price Is Freight fica só em R1–R3.",
       "minimumRankLabel": "Patente mínima elegível",
       "rankR1": "R1",
       "rankR2": "R2",
@@ -2842,8 +2844,8 @@
     },
     "trainEconomyThreshold": {
       "sectionTitle": "The Price Is Freight",
-      "sectionBody": "Nos dias The Price Is Freight, a roleta do condutor sorteia entre R3 cuja pontuação VS do dia anterior está entre 7.200.000 e o limite de economia mais a margem (limite + limite × fudge %). VIP é escolha livre — o condutor do dia escolhe o VIP diretamente.",
-      "sectionBodyWeighting": "Com sorteio por tickets habilitado, membros R3 recebem tickets com base no VS do dia anterior. Pontuações mais próximas de 7,2M recebem mais tickets; pontuações mais altas recebem menos. VIP continua sendo escolha livre.",
+      "sectionBody": "Nos dias de The Price Is Freight, a roleta sorteia membros na faixa de posto do Top score cuja VS do dia anterior está entre 7.200.000 e o limiar de economia mais a folga. O mesmo sorteio escolhe o VIP entre quem restar nessa faixa.",
+      "sectionBodyWeighting": "Quando o sorteio por tickets estiver ativo, membros nessa mesma faixa de posto recebem tickets com base na VS do dia anterior. Pontuações mais perto de 7,2M têm mais tickets; pontuações maiores recebem menos. O mesmo sorteio escolhe o VIP entre quem restar.",
       "loading": "Carregando limite de economia…",
       "loadFailed": "Não foi possível carregar as configurações de limite de economia.",
       "weightingLabel": "Usar sorteio estilo rifa para The Price Is Freight",
@@ -3588,7 +3590,8 @@
       "tipJarRegenerate": "Novo link",
       "tipJarRevoke": "Revogar link",
       "tipJarNeedUid": "Vincule seu Commander antes de criar um link de gorjeta.",
-      "tipJarActionFailed": "Não foi possível atualizar o link de gorjeta. Tente de novo."
+      "tipJarActionFailed": "Não foi possível atualizar o link de gorjeta. Tente de novo.",
+      "commendationTrainRecognition": "Reconhecimento"
     },
     "onboardingReviews": "Onboarding review",
     "mergeCommander": {
@@ -5090,7 +5093,15 @@
       "vipNone": "Sem VIP",
       "vipVsMinScore": "Mínimo de VS",
       "vipVsMinScoreValue": "VS acima de {score} mi",
-      "eventScores": "Resultados de eventos"
+      "eventScores": "Resultados de eventos",
+      "donationsTopN": "Top doações",
+      "thpWeekGain": "Maior ganho de THP",
+      "recognition": "Reconhecimento",
+      "allianceStarMvp": "MVP Alliance Star",
+      "stormAwardCapture": "Pontos de captura do Desert Storm",
+      "stormAwardMvp": "MVP de Storm",
+      "weekRoleBranch": "Ramificação Push ou Economy",
+      "seasonPhaseBranch": "Ramificação da fase da temporada"
     },
     "ruleDetails": {
       "free_choice": "Sem regra. Um oficial designa quem quiser, e o condutor escolhe o VIP.",
@@ -5104,7 +5115,16 @@
       "heavy_hitter_pool": "Gira o rodízio heavy-hitter. Os vencedores saem dele até que se esgote e seja reiniciado.",
       "donations_top": "O maior doador do dia anterior vira condutor automaticamente.",
       "event_top_x": "Gira uma loteria entre os melhores colocados do evento.",
-      "eventScores": "Escolha um evento e sorteie entre seus resultados revisados."
+      "eventScores": "Escolha um evento e sorteie entre seus resultados revisados.",
+      "donations_top_n": "Sorteia entre os maiores doadores de tech na janela escolhida.",
+      "donationsTopNPreviousWeek": "Sorteia entre os {count} maiores doadores de tech da semana passada.",
+      "thp_week_gain": "Membro cujo poder de herói mais subiu na semana passada, usando a sincronização semanal do LastRank.",
+      "thpWeekGain": "Membro cujo poder de herói mais subiu na semana passada, usando a sincronização semanal do LastRank.",
+      "recognition": "Jogadores ativos que ajudam a aliança de forma constante. A liderança acompanha nomes, e sugestões por DM são bem-vindas. Isso inclui kills, limpar cinzas e ajudar em rallies de monstros.",
+      "alliance_star_mvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
+      "allianceStarMvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
+      "storm_award": "Escolha manual do resultado de {event} time {team} ({role}).",
+      "stormAward": "Escolha manual do resultado de {event} time {team} ({role})."
     },
     "mechanismsShort": {
       "vsHighScore": "VS D1",
@@ -5138,7 +5158,10 @@
       "r3_recognition": "Reconhecimento R3",
       "r4_train_week": "Semana R4",
       "donations_week": "Semana doações",
-      "custom": "Personalizado"
+      "custom": "Personalizado",
+      "save_week": "Semana de Save",
+      "competition_week": "Semana de Competition",
+      "second_train_week": "Segundo trem"
     },
     "templatesShort": {
       "vs_push_weekdays": "Push VS",
@@ -5239,6 +5262,13 @@
         "age-fallback": "Estimado pela idade do servidor",
         "default": "Padrão"
       }
+    },
+    "recognition": {
+      "noteLabel": "Nota de comenda",
+      "noteHint": "Opcional. Salva neste membro."
+    },
+    "weekRole": {
+      "unmarked": "A semana passada não estava marcada como Push ou Economy. Escolha o Condutor de Construction manualmente."
     }
   },
   "videoHygieneCoach": {

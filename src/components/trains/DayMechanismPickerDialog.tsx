@@ -37,6 +37,8 @@ const VIP_CHOICES: Array<VipRule | null> = [
   null,
   { kind: "none" },
   { kind: "donations_second" },
+  { kind: "donations_top_n", topN: 10, window: "previous_week" },
+  { kind: "recognition" },
 ];
 
 type Props = {

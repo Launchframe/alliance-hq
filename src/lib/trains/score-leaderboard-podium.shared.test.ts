@@ -31,17 +31,28 @@ describe("resolveScoreLeaderboardKind", () => {
     ).toBe("vr_push");
   });
 
-  it("returns donations for the top-donor rule", () => {
+  it("returns donations for the top-donor rules", () => {
     expect(
       resolveScoreLeaderboardKind({ rule: { kind: "donations_top" } }),
     ).toBe("donations");
+    expect(
+      resolveScoreLeaderboardKind({
+        rule: { kind: "donations_top_n", topN: 10, window: "previous_week" },
+      }),
+    ).toBe("donations");
   });
 
-  it("returns null for pool rules and free choice", () => {
+  it("returns null for pool rules, awards, and free choice", () => {
     expect(
       resolveScoreLeaderboardKind({
         rule: { kind: "rank_pool", pool: "r3", draw: "wheel" },
       }),
+    ).toBeNull();
+    expect(
+      resolveScoreLeaderboardKind({ rule: { kind: "recognition" } }),
+    ).toBeNull();
+    expect(
+      resolveScoreLeaderboardKind({ rule: { kind: "thp_week_gain" } }),
     ).toBeNull();
     expect(resolveScoreLeaderboardKind({ rule: null })).toBeNull();
   });

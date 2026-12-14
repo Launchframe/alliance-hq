@@ -31,6 +31,7 @@ import {
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
 import { encodeLegacyConductorMechanism } from "@/lib/trains/rules/encode.shared";
 import { conductorRulePoolType } from "@/lib/trains/rules/derive.shared";
+import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import { listActiveAllianceMembersForPool } from "@/lib/members/roster.server";
 
 export const CONFIRMATION_PRIMARY_WINDOW_MS = 15 * 60 * 1000;
@@ -651,12 +652,28 @@ export async function maybeNominateConductorAfterVsUpload(input: {
       continue;
     }
     const scoreDate = scoreDateForTrainDay(day.date, leadDays);
-    const scoreDayRule = mergedByDate.get(scoreDate)?.conductorRule ?? null;
+    const scoreDayPainted =
+      mergedByDate.get(scoreDate)?.conductorRule ?? null;
+    const [trainBranches, scoreBranches] = await Promise.all([
+      resolveRuleBranchesForDate({
+        allianceId: input.allianceId,
+        date: day.date,
+        conductorRule: day.conductorRule,
+        vipRule: day.vipRule,
+      }),
+      resolveRuleBranchesForDate({
+        allianceId: input.allianceId,
+        date: scoreDate,
+        conductorRule: scoreDayPainted,
+        vipRule: null,
+      }),
+    ]);
+    if (trainBranches.conductorBranchUnresolved) continue;
     const trigger = resolveConductorNominationTrigger({
-      rule: day.conductorRule,
+      rule: trainBranches.conductorRule,
       trainDate: day.date,
       leadDays,
-      scoreDayRule,
+      scoreDayRule: scoreBranches.conductorRule,
     });
     if (trigger.mode !== "score_upload") continue;
     if (trigger.kind === "prior_day_vs" && trigger.scoreDate !== input.vsRecordedDate) {
@@ -710,11 +727,32 @@ export async function processScheduledConductorNominations(): Promise<{
       leadDays: alliance.trainConductorLeadTimeDays ?? 0,
     });
     const { dayConfig, scoreDayRule } = dayContext;
+    const [trainBranches, scoreBranches] = await Promise.all([
+      resolveRuleBranchesForDate({
+        allianceId: alliance.id,
+        date: tomorrow,
+        conductorRule: dayConfig.conductorRule,
+        vipRule: dayConfig.vipRule,
+      }),
+      scoreDayRule
+        ? resolveRuleBranchesForDate({
+            allianceId: alliance.id,
+            date: dayContext.scoreDate,
+            conductorRule: scoreDayRule,
+            vipRule: null,
+          })
+        : Promise.resolve({
+            conductorRule: null as ConductorRule | null,
+            vipRule: null,
+            conductorBranchUnresolved: false,
+          }),
+    ]);
+    if (trainBranches.conductorBranchUnresolved) continue;
     const trigger = resolveConductorNominationTrigger({
-      rule: dayConfig.conductorRule,
+      rule: trainBranches.conductorRule,
       trainDate: tomorrow,
       leadDays: dayContext.leadDays,
-      scoreDayRule,
+      scoreDayRule: scoreBranches.conductorRule,
     });
     if (trigger.mode !== "scheduled_reset") continue;
 

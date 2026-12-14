@@ -29,6 +29,11 @@ export const DAY_RULE_PALETTE_IDS = [
   "r4_rotation",
   "heavy_hitter_pool",
   "donations_top",
+  "donations_top_n",
+  "thp_week_gain",
+  "recognition",
+  "alliance_star_mvp",
+  "storm_award",
   "event_top_x",
   "event_scores",
 ] as const;
@@ -76,6 +81,22 @@ export const DAY_RULE_PALETTE: readonly DayRulePaletteEntry[] = [
     rule: { kind: "rank_pool", pool: "heavy_hitter", draw: "wheel" },
   },
   { id: "donations_top", rule: { kind: "donations_top" } },
+  {
+    id: "donations_top_n",
+    rule: { kind: "donations_top_n", topN: 10, window: "previous_week" },
+  },
+  { id: "thp_week_gain", rule: { kind: "thp_week_gain" } },
+  { id: "recognition", rule: { kind: "recognition" } },
+  { id: "alliance_star_mvp", rule: { kind: "alliance_star_mvp" } },
+  {
+    id: "storm_award",
+    rule: {
+      kind: "storm_award",
+      event: "desert_storm",
+      team: "A",
+      role: "capture",
+    },
+  },
   { id: "event_scores", rule: null, opensEventPicker: true },
 ];
 
@@ -143,6 +164,20 @@ export function paletteIdForRule(
         : "pif_weekday";
     case "donations_top":
       return "donations_top";
+    case "donations_top_n":
+      return "donations_top_n";
+    case "thp_week_gain":
+      return "thp_week_gain";
+    case "recognition":
+      return "recognition";
+    case "alliance_star_mvp":
+      return "alliance_star_mvp";
+    case "storm_award":
+      return "storm_award";
+    case "week_role_branch":
+    case "season_phase_branch":
+      // Branches are template-only; paint UI shows free choice until resolved.
+      return "free_choice";
     case "event_top_x":
       return "event_top_x";
     case "event_scores":
@@ -180,6 +215,16 @@ export const RULE_CELL_STYLES: Record<DayRulePaletteId, string> = {
     "border-teal-500 bg-teal-500/15 text-teal-200 light:bg-teal-100 light:text-teal-800",
   donations_top:
     "border-amber-500 bg-amber-500/15 text-amber-200 light:bg-amber-100 light:text-amber-800",
+  donations_top_n:
+    "border-amber-400 bg-amber-400/15 text-amber-100 light:bg-amber-100 light:text-amber-800",
+  thp_week_gain:
+    "border-orange-500 bg-orange-500/15 text-orange-200 light:bg-orange-100 light:text-orange-800",
+  recognition:
+    "border-emerald-400 bg-emerald-400/15 text-emerald-100 light:bg-emerald-50 light:text-emerald-800",
+  alliance_star_mvp:
+    "border-yellow-500 bg-yellow-500/15 text-yellow-100 light:bg-yellow-100 light:text-yellow-800",
+  storm_award:
+    "border-stone-500 bg-stone-500/15 text-stone-200 light:bg-stone-100 light:text-stone-800",
   event_top_x:
     "border-pink-500 bg-pink-500/15 text-pink-200 light:bg-pink-100 light:text-pink-800",
   event_scores:
@@ -200,6 +245,11 @@ export const RULE_PALETTE_SWATCHES: Record<
   r4_rotation: { swatch: "bg-purple-500", ring: "ring-purple-500" },
   heavy_hitter_pool: { swatch: "bg-teal-500", ring: "ring-teal-500" },
   donations_top: { swatch: "bg-amber-500", ring: "ring-amber-500" },
+  donations_top_n: { swatch: "bg-amber-400", ring: "ring-amber-400" },
+  thp_week_gain: { swatch: "bg-orange-500", ring: "ring-orange-500" },
+  recognition: { swatch: "bg-emerald-400", ring: "ring-emerald-400" },
+  alliance_star_mvp: { swatch: "bg-yellow-500", ring: "ring-yellow-500" },
+  storm_award: { swatch: "bg-stone-500", ring: "ring-stone-500" },
   event_top_x: { swatch: "bg-pink-500", ring: "ring-pink-500" },
   event_scores: { swatch: "bg-rose-500", ring: "ring-rose-500" },
 };

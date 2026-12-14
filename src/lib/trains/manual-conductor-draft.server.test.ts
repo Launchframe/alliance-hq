@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   resolveRollDayConfig: vi.fn(),
   getConductorRecord: vi.fn(),
   upsertConductorDraft: vi.fn(),
+  upsertTrainRecognitionCommendation: vi.fn(),
   getMemberRankAsOf: vi.fn(),
   memberIdsEligibleForPoolType: vi.fn(),
   resolvePoolGenerationForDate: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@/lib/trains/day-config-resolve.server", () => ({
 vi.mock("@/lib/trains/repository", () => ({
   getConductorRecord: mocks.getConductorRecord,
   upsertConductorDraft: mocks.upsertConductorDraft,
+  upsertTrainRecognitionCommendation: mocks.upsertTrainRecognitionCommendation,
 }));
 
 vi.mock("@/lib/trains/rank-history", () => ({
@@ -480,5 +482,77 @@ describe("applyManualConductorDraft", () => {
         conductorMechanism: "r3_lottery",
       }),
     );
+    expect(mocks.upsertTrainRecognitionCommendation).not.toHaveBeenCalled();
+  });
+
+  describe("Recognition rule", () => {
+    beforeEach(() => {
+      mocks.resolveRollDayConfig.mockResolvedValue({
+        conductorRule: { kind: "recognition" },
+        vipRule: null,
+        dayConfigId: "dc-rec",
+      });
+      mocks.upsertTrainRecognitionCommendation.mockResolvedValue(undefined);
+    });
+
+    it("records a commendation with the officer's trimmed note", async () => {
+      await applyManualConductorDraft({
+        allianceId: "ally-1",
+        date: "2026-07-27",
+        memberId: "m-alice",
+        memberName: "Alice",
+        recognitionNote: "  Carried the push  ",
+      });
+
+      expect(mocks.upsertConductorDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conductorMemberId: "m-alice",
+          conductorMechanism: "officer_pick",
+          conductorRule: { kind: "recognition" },
+        }),
+      );
+      expect(mocks.upsertTrainRecognitionCommendation).toHaveBeenCalledWith({
+        allianceId: "ally-1",
+        recordId: "rec-1",
+        ashedMemberId: "m-alice",
+        memberName: "Alice",
+        recordedDate: "2026-07-27",
+        notes: "Carried the push",
+      });
+      expect(mocks.ensureConductorPoolSeeded).not.toHaveBeenCalled();
+      expect(mocks.writeAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ recognition: true }),
+        }),
+      );
+    });
+
+    it("clears the note for a new conductor and keeps it when re-saving the same one", async () => {
+      await applyManualConductorDraft({
+        allianceId: "ally-1",
+        date: "2026-07-27",
+        memberId: "m-alice",
+        memberName: "Alice",
+      });
+      expect(mocks.upsertTrainRecognitionCommendation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ notes: null }),
+      );
+
+      mocks.getConductorRecord.mockResolvedValue({
+        id: "rec-1",
+        conductorMemberId: "m-alice",
+        conductorMemberName: "Alice",
+        lockedAt: null,
+      });
+      await applyManualConductorDraft({
+        allianceId: "ally-1",
+        date: "2026-07-27",
+        memberId: "m-alice",
+        memberName: "Alice",
+      });
+      expect(mocks.upsertTrainRecognitionCommendation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ notes: undefined }),
+      );
+    });
   });
 });
