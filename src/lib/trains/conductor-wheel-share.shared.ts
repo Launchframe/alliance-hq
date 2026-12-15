@@ -32,6 +32,12 @@ export type WheelShareEligibility =
       /** Rank among alliance scoreboard entries (1-based), not alliance R-rank. */
       rank: number | null;
     }
+  | {
+      kind: "economic_victory";
+      score: number;
+      /** Equal-odds raffle chance in (0, 1]. */
+      winProbability: number | null;
+    }
   | null;
 
 export function formatWheelShareScore(
@@ -105,6 +111,17 @@ export function resolveWheelShareEligibility(input: {
   // TPIF / scoreboard proof beats conductor-minimums framing. Qualification is
   // attached on Price Is Freight paints, so preferring vs_minimum hid win chance
   // (and used the evaluation-window score instead of prior-day VS).
+  if (input.rule?.kind === "economic_victory" && score != null) {
+    return {
+      kind: "economic_victory",
+      score,
+      winProbability:
+        winProbability != null && Number.isFinite(winProbability)
+          ? winProbability
+          : null,
+    };
+  }
+
   if (
     input.rule?.kind === "price_is_freight" &&
     input.rule.board === "weekday" &&
@@ -153,6 +170,7 @@ export type WheelShareEligibilityLabels = {
   vsMinimum: (score: string, minimum: string) => string;
   tpif: (score: string, sweetSpot: string) => string;
   tpifWithChance: (score: string, chance: string) => string;
+  economicVictory: (score: string, chance: string) => string;
   vsLeaderboardRank: (rank: number, score: string, suffix: string) => string;
   vsLeaderboardScore: (score: string, suffix: string) => string;
 };
@@ -186,6 +204,13 @@ export function formatWheelShareEligibilityLine(
         formatWheelSharePoints(eligibility.sweetSpot, locale),
       );
     }
+    case "economic_victory":
+      return labels.economicVictory(
+        formatWheelShareScore(eligibility.score, locale),
+        eligibility.winProbability != null && eligibility.winProbability > 0
+          ? formatWheelShareWinChance(eligibility.winProbability, locale)
+          : (0).toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 }),
+      );
     case "vs_leaderboard":
       if (eligibility.rank != null && eligibility.rank >= 1) {
         return labels.vsLeaderboardRank(
@@ -276,7 +301,7 @@ export function closestAboveCliffWheelShareLeaderboard(
 
 export type WheelShareScoreBoard = {
   /** `top` ranks highest first; `closest_above_cliff` ranks from the cliff up. */
-  kind: "top" | "closest_above_cliff";
+  kind: "top" | "closest_above_cliff" | "economic_draw";
   suffix: "VS" | "VR";
   rows: WheelShareLeaderboardRow[];
 };
@@ -290,6 +315,13 @@ export function wheelShareScoreBoard(
     priorDayVsScore?: number;
   }>,
 ): WheelShareScoreBoard | null {
+  if (rule?.kind === "economic_victory") {
+    return {
+      kind: "economic_draw",
+      suffix: "VS",
+      rows: rankedWheelShareLeaderboard(candidates),
+    };
+  }
   if (rule?.kind === "price_is_freight" && rule.board === "weekday") {
     return {
       kind: "closest_above_cliff",

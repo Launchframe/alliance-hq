@@ -6,8 +6,11 @@ import { useLocale, useTranslations } from "next-intl";
 
 import {
   ConductorWheelSharePreviewDialog,
+  releaseConductorWheelSharePreview,
   type ConductorWheelSharePreview,
 } from "@/components/trains/ConductorWheelSharePreviewDialog";
+import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
+import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
 import {
   buildConductorWheelReelSession,
   restingShareViewport,
@@ -61,6 +64,8 @@ type Props = {
   rule?: ConductorRule | VipRule | null;
   /** Shown under the title when one click spins conductor, then VIP. */
   roleLabel?: string | null;
+  /** Day report exported beside an Economic Victory winner card. */
+  report?: EconomicVictoryReport | null;
   speedMultiplier?: number;
   automated?: boolean;
   onAutomatedRevealComplete?: () => void;
@@ -124,6 +129,7 @@ export function ConductorWheelModal({
   dayLabel,
   rule = null,
   roleLabel = null,
+  report = null,
   speedMultiplier = 1,
   automated = false,
   onAutomatedRevealComplete,
@@ -164,7 +170,9 @@ export function ConductorWheelModal({
   );
   const rankedCandidates = useMemo(() => scoreBoard?.rows ?? [], [scoreBoard]);
   const scoreBoardTitle =
-    scoreBoard?.kind === "closest_above_cliff"
+    scoreBoard?.kind === "economic_draw"
+      ? t("share.drawTitle")
+      : scoreBoard?.kind === "closest_above_cliff"
       ? t("vsValidation.closestAboveCliffTitle", {
           count: rankedCandidates.length,
           cliff: formatWheelShareScore(PRICE_IS_RIGHT_MIN_VS_SCORE, locale),
@@ -223,6 +231,8 @@ export function ConductorWheelModal({
           t("share.eligibilityTpif", { score, sweetSpot }),
         tpifWithChance: (score, chance) =>
           t("share.eligibilityTpifWithChance", { score, chance }),
+        economicVictory: (score, chance) =>
+          t("share.eligibilityEconomicVictory", { score, chance }),
         vsLeaderboardRank: (rank, score, suffix) =>
           t("share.eligibilityVsLeaderboardRank", { rank, score, suffix }),
         vsLeaderboardScore: (score, suffix) =>
@@ -244,7 +254,7 @@ export function ConductorWheelModal({
 
   const closeSharePreview = useCallback(() => {
     setSharePreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
+      releaseConductorWheelSharePreview(prev);
       return null;
     });
   }, []);
@@ -266,6 +276,25 @@ export function ConductorWheelModal({
               count: stats.conductsThisYear,
             })
           : null;
+      const reportBlob = report
+        ? await renderEconomicVictoryReportPngBlob(
+            report,
+            {
+              title: t("share.reportTitle"),
+              economicVictory: t("share.economicVictory"),
+              overshot: t("share.overshot"),
+              overcooked: t("share.overcooked"),
+              pyrrhic: t("share.pyrrhic"),
+              noMatch: t("share.noMatch"),
+              highFlyers: t("share.highFlyers"),
+              highFlyersEmpty: t("share.highFlyersEmpty"),
+              leftHanging: t("share.leftHanging"),
+              leftHangingEmpty: t("share.leftHangingEmpty"),
+              andMore: (count) => t("share.andMore", { count }),
+            },
+            locale,
+          )
+        : null;
       const blob = await renderConductorWheelSharePngBlob({
         title: t("title"),
         dayLabel,
@@ -294,9 +323,16 @@ export function ConductorWheelModal({
         dayLabel?.replace(/[^\w-]+/g, "-").toLowerCase() ?? "conductor";
       const filename = `conductor-wheel-${safeDate}.png`;
       const url = URL.createObjectURL(blob);
+      const companion = reportBlob
+        ? {
+            blob: reportBlob,
+            url: URL.createObjectURL(reportBlob),
+            filename: `economic-victory-${safeDate}.png`,
+          }
+        : null;
       setSharePreview((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return { blob, url, filename };
+        releaseConductorWheelSharePreview(prev);
+        return { blob, url, filename, companion };
       });
     } catch {
       setShareError(t("share.failed"));
@@ -315,6 +351,7 @@ export function ConductorWheelModal({
     isTpifWeekday,
     rankedCandidates,
     scoreBoardTitle,
+    report,
     t,
   ]);
 

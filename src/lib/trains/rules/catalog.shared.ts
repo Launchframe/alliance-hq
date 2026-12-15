@@ -29,6 +29,7 @@ export const CONDUCTOR_RULE_KINDS = [
   "donations_top",
   "donations_top_n",
   "thp_week_gain",
+  "economic_victory",
   "recognition",
   "alliance_star_mvp",
   "storm_award",
@@ -238,6 +239,7 @@ const leafConductorRuleSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("donations_top") }),
   donationsTopNRuleShape,
   z.object({ kind: z.literal("thp_week_gain") }),
+  z.object({ kind: z.literal("economic_victory") }),
   z.object({ kind: z.literal("recognition") }),
   z.object({ kind: z.literal("alliance_star_mvp") }),
   stormAwardRuleShape,
@@ -403,6 +405,8 @@ export function conductorRuleIdentity(rule: ConductorRule | null): string {
       return `donations_top_n:${rule.topN}:${rule.window}`;
     case "thp_week_gain":
       return "thp_week_gain";
+    case "economic_victory":
+      return "economic_victory";
     case "recognition":
       return "recognition";
     case "alliance_star_mvp":
@@ -510,6 +514,8 @@ export function conductorRuleLabelKey(rule: ConductorRule | null): string {
       return "donationsTopN";
     case "thp_week_gain":
       return "thpWeekGain";
+    case "economic_victory":
+      return "economicVictory";
     case "recognition":
       return "recognition";
     case "alliance_star_mvp":

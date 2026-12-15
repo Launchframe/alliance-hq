@@ -18,6 +18,7 @@ import { ConductorHistoryTable } from "@/components/trains/ConductorHistoryTable
 import { ConductorWheelModal } from "@/components/trains/ConductorWheelModal";
 import {
   ConductorWheelSharePreviewDialog,
+  releaseConductorWheelSharePreview,
   type ConductorWheelSharePreview,
 } from "@/components/trains/ConductorWheelSharePreviewDialog";
 import { EconomyWeekScoresOptionalDialog } from "@/components/trains/EconomyWeekScoresOptionalDialog";
@@ -33,6 +34,9 @@ import {
   type TrainDayScoreStats,
 } from "@/lib/trains/day-score-stats.shared";
 import { renderConductorWheelSharePngBlob } from "@/lib/client/conductor-wheel-share-image.client";
+import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
+import { fetchEconomicVictoryShare } from "@/lib/client/economic-victory-share.client";
+import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
 import { PRICE_IS_RIGHT_MIN_VS_SCORE } from "@/lib/trains/train-economy-threshold.shared";
 import { fetchConductorShareScoreProof } from "@/lib/client/conductor-share-score-proof.client";
 import { buildShareViewportForWinner } from "@/lib/trains/conductor-wheel-reel.shared";
@@ -40,6 +44,8 @@ import {
   formatWheelShareEligibilityLine,
   formatWheelShareScore,
   resolveWheelShareEligibility,
+  wheelShareScoreBoard,
+  winProbabilityFromTicketPool,
 } from "@/lib/trains/conductor-wheel-share.shared";
 import { isConductorConfirmationSatisfied } from "@/lib/trains/conductor-record.shared";
 import {
@@ -342,6 +348,9 @@ export function TrainsDashboard({
     null,
   );
   const [wheelRoleLabel, setWheelRoleLabel] = useState<string | null>(null);
+  const [wheelReport, setWheelReport] = useState<EconomicVictoryReport | null>(
+    null,
+  );
   const pairedVipFollowUpRef = useRef<{
     vip: NonNullable<RollResult["pairedVip"]>;
     boardRule: ConductorRule | VipRule | null;
@@ -662,6 +671,7 @@ export function TrainsDashboard({
     pairedVipFollowUpRef.current = null;
     pendingWheelRollRef.current = null;
     setWheelQualification(null);
+    setWheelReport(null);
     if (!followUp) {
       setWheelOpen(false);
       setWheelDayLabel(null);
@@ -983,6 +993,7 @@ export function TrainsDashboard({
       heavy_hitter_lottery: t("mechanismsShort.heavyHitterLottery"),
       r4_sequence: t("mechanismsShort.r4Sequence"),
       donations_top: t("mechanismsShort.donationsTop"),
+      economic_victory: t("mechanismsShort.economicVictory"),
       officer_pick: t("mechanismsShort.officerPick"),
       event_top_x_lottery: t("mechanismsShort.eventTopX"),
       event_scores: t("mechanismsShort.eventTopX"),
@@ -1001,6 +1012,7 @@ export function TrainsDashboard({
       heavy_hitter_lottery: t("mechanisms.heavyHitterLottery"),
       r4_sequence: t("mechanisms.r4Sequence"),
       donations_top: t("mechanisms.donationsTop"),
+      economic_victory: t("mechanisms.economicVictory"),
       officer_pick: t("mechanisms.officerPick"),
       event_top_x_lottery: t("mechanisms.eventTopX"),
       event_scores: tEventEvidence("title"),
@@ -1064,6 +1076,7 @@ export function TrainsDashboard({
       priceIsFreightWeekday: tRules("priceIsFreightWeekday"),
       priceIsFreightHeavyHitter: tRules("priceIsFreightHeavyHitter"),
       donationsTop: tRules("donationsTop"),
+      economicVictory: tRules("economicVictory"),
       eventTopX: tRules("eventTopX"),
       eventScores: tEventEvidence("title"),
       vipConductorPick: tRules("vipConductorPick"),
@@ -1580,6 +1593,7 @@ export function TrainsDashboard({
       );
       setWheelStats(body.stats ?? null);
       setWheelQualification(body.result.qualification ?? null);
+      setWheelReport(body.result.economicVictoryReport ?? null);
       setWheelDayLabel(spinWeekDayLabel(selectedDate));
       setWheelOpen(true);
     } catch (e) {
@@ -1601,6 +1615,7 @@ export function TrainsDashboard({
     setWheelOpen(false);
     setWheelQualification(null);
     setWheelWinner(null);
+    setWheelReport(null);
     void runRollRef.current("conductor");
   }, []);
 
@@ -2607,7 +2622,7 @@ export function TrainsDashboard({
     data.canManageTrains && conductorReseedPoolType != null;
   function closeShareExportPreview() {
     setShareExportPreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
+      releaseConductorWheelSharePreview(prev);
       return null;
     });
   }
@@ -2634,14 +2649,28 @@ export function TrainsDashboard({
         memberId: winner.memberId,
         rule: shareRule,
       });
+      const evShare =
+        shareRule?.kind === "economic_victory"
+          ? await fetchEconomicVictoryShare(selectedDate)
+          : null;
+      const evWinner = evShare?.pool.find(
+        (row) => row.memberId === winner.memberId,
+      );
       const winnerWithScore = {
         ...winner,
-        ...(scoreProof.priorDayVsScore != null
-          ? { priorDayVsScore: scoreProof.priorDayVsScore }
-          : {}),
+        ...(evWinner != null
+          ? {
+              priorDayVsScore: evWinner.priorDayVsScore,
+              ticketCount: 1,
+            }
+          : scoreProof.priorDayVsScore != null
+            ? { priorDayVsScore: scoreProof.priorDayVsScore }
+            : {}),
       };
       const viewportPool =
-        scoreProof.leaderboard.length > 0
+        evShare && evShare.pool.length > 0
+          ? evShare.pool
+          : scoreProof.leaderboard.length > 0
           ? scoreProof.leaderboard.map((row) => ({
               memberId: row.memberId,
               memberName: row.memberName,
@@ -2669,7 +2698,9 @@ export function TrainsDashboard({
           rule: shareRule,
           winner: winnerWithScore,
           leaderboardRank: scoreProof.leaderboardRank,
-          winProbability: scoreProof.winProbability,
+          winProbability: evShare
+            ? winProbabilityFromTicketPool(evShare.pool, winner.memberId)
+            : scoreProof.winProbability,
         }),
         {
           vsMinimum: (score, minimum) =>
@@ -2678,6 +2709,8 @@ export function TrainsDashboard({
             t("wheel.share.eligibilityTpif", { score, sweetSpot }),
           tpifWithChance: (score, chance) =>
             t("wheel.share.eligibilityTpifWithChance", { score, chance }),
+          economicVictory: (score, chance) =>
+            t("wheel.share.eligibilityEconomicVictory", { score, chance }),
           vsLeaderboardRank: (rank, score, suffix) =>
             t("wheel.share.eligibilityVsLeaderboardRank", {
               rank,
@@ -2698,14 +2731,24 @@ export function TrainsDashboard({
         statsLine,
         locale,
         winnerScoreLabel:
-          scoreProof.priorDayVsScore != null &&
-          scoreProof.priorDayVsScore > 0 &&
-          (shareRule?.kind === "vs_top_n" || shareRule?.kind === "vr_top_n")
-            ? `${formatWheelShareScore(scoreProof.priorDayVsScore, locale)} ${
-                shareRule.kind === "vr_top_n" ? "VR" : "VS"
-              }`
-            : null,
+          evWinner != null && evWinner.priorDayVsScore > 0
+            ? `${formatWheelShareScore(evWinner.priorDayVsScore, locale)} VS`
+            : scoreProof.priorDayVsScore != null &&
+                scoreProof.priorDayVsScore > 0 &&
+                (shareRule?.kind === "vs_top_n" || shareRule?.kind === "vr_top_n")
+              ? `${formatWheelShareScore(scoreProof.priorDayVsScore, locale)} ${
+                  shareRule.kind === "vr_top_n" ? "VR" : "VS"
+                }`
+              : null,
         leaderboard:
+          evShare && evShare.pool.length > 0
+            ? {
+                title: t("wheel.share.drawTitle"),
+                winnerMemberId: winner.memberId,
+                rows: wheelShareScoreBoard(shareRule, evShare.pool)?.rows ?? [],
+                scoreFormat: "compact" as const,
+              }
+            :
           scoreProof.leaderboard.length > 0 &&
           shareRule?.kind === "price_is_freight" &&
           shareRule.board === "weekday"
@@ -2743,9 +2786,35 @@ export function TrainsDashboard({
         dayLabel.replace(/[^\w-]+/g, "-").toLowerCase() || "conductor";
       const filename = `conductor-wheel-${safeDate}.png`;
       const url = URL.createObjectURL(blob);
+      const reportBlob = evShare
+        ? await renderEconomicVictoryReportPngBlob(
+            evShare.report,
+            {
+              title: t("wheel.share.reportTitle"),
+              economicVictory: t("wheel.share.economicVictory"),
+              overshot: t("wheel.share.overshot"),
+              overcooked: t("wheel.share.overcooked"),
+              pyrrhic: t("wheel.share.pyrrhic"),
+              noMatch: t("wheel.share.noMatch"),
+              highFlyers: t("wheel.share.highFlyers"),
+              highFlyersEmpty: t("wheel.share.highFlyersEmpty"),
+              leftHanging: t("wheel.share.leftHanging"),
+              leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
+              andMore: (count) => t("wheel.share.andMore", { count }),
+            },
+            locale,
+          )
+        : null;
+      const companion = reportBlob
+        ? {
+            blob: reportBlob,
+            url: URL.createObjectURL(reportBlob),
+            filename: `economic-victory-${safeDate}.png`,
+          }
+        : null;
       setShareExportPreview((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return { blob, url, filename };
+        releaseConductorWheelSharePreview(prev);
+        return { blob, url, filename, companion };
       });
     } catch {
       setShareExportError(t("wheel.share.failed"));
@@ -4439,6 +4508,7 @@ export function TrainsDashboard({
         dayLabel={wheelDayLabel}
         rule={wheelRule}
         roleLabel={wheelRoleLabel}
+        report={wheelReport}
         speedMultiplier={wheelAnimMultiplier}
         onClose={handleWheelClose}
         onSpinAgain={handleWheelSpinAgain}
