@@ -154,6 +154,35 @@ export async function extractMedianFrameJpeg(
   }
 }
 
+/** Top quarter of a JPEG, scaled to a card-width strip. The VS day tabs sit in that band. */
+export async function cropJpegTopQuarter(jpeg: Buffer): Promise<Buffer | null> {
+  if (!(await ffmpegAvailable())) return null;
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hq-frame-crop-"));
+  const inputPath = path.join(tmpDir, "frame.jpg");
+  const outputPath = path.join(tmpDir, "top.jpg");
+  try {
+    await fs.writeFile(inputPath, jpeg);
+    await execFileAsync(resolveFfmpegBinary(), [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-nostdin",
+      "-y",
+      "-i",
+      inputPath,
+      "-vf",
+      "crop=iw:ih/4:0:0,scale=480:-2",
+      outputPath,
+    ], { maxBuffer: 5 * 1024 * 1024 });
+    const cropped = await fs.readFile(outputPath);
+    return cropped.length > 0 ? cropped : null;
+  } catch {
+    return null;
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
 export type FrameExtractMode = "scene" | "fps";
 
 function resolveFfmpegBinary(): string {

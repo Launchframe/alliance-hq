@@ -8,13 +8,16 @@ import {
   rankTabSlots,
 } from "@/lib/video/vs-daily-rank-day.shared";
 import {
+  availableVsWeekDays,
   dayNumberFromRecordedDate,
   estimatedTotalFrames,
   listRecentVsWeekStarts,
   medianFrameIndex,
   medianFrameTimestampSeconds,
   recordedDateForWeekDay,
+  sortRowsByDayNumber,
   validateUniqueDayNumbers,
+  vsWeekdayLongName,
 } from "@/lib/video/vs-week-batch.shared";
 
 describe("vs week batch dates", () => {
@@ -37,6 +40,7 @@ describe("vs week batch dates", () => {
     expect(dayNumberFromRecordedDate("2026-09-30")).toBe(3);
     expect(dayNumberFromRecordedDate("2026-10-04")).toBeNull();
     expect(validateUniqueDayNumbers([1, 2, null])).toBe("missing");
+    expect(validateUniqueDayNumbers([1, 1, null])).toBe("missing");
     expect(validateUniqueDayNumbers([1, 1])).toBe("duplicate");
     expect(validateUniqueDayNumbers([1, 3, 5])).toBe("ok");
   });
@@ -95,5 +99,22 @@ describe("daily rank header", () => {
       slotLuminance: luminance,
       slotLabel: [1, 2, 4, 4, 5, 6],
     })).toEqual({ status: "undetected" });
+  });
+});
+
+describe("vs week day menu", () => {
+  it("sorts chosen days and drops a day another row already took", () => {
+    expect(sortRowsByDayNumber([
+      { dayNumber: null, name: "c" },
+      { dayNumber: 3, name: "a" },
+      { dayNumber: 1, name: "b" },
+    ])).toEqual([
+      { dayNumber: 1, name: "b" },
+      { dayNumber: 3, name: "a" },
+      { dayNumber: null, name: "c" },
+    ]);
+    expect(availableVsWeekDays([1, null, 3], 3)).toEqual([2, 3, 4, 5, 6]);
+    expect(vsWeekdayLongName(1, "en-US")).toBe("Monday");
+    expect(vsWeekdayLongName(6, "en-US")).toBe("Saturday");
   });
 });
