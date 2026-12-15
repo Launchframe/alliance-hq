@@ -33,6 +33,10 @@ import {
   type DayRulePaletteId,
 } from "@/lib/trains/rules/palette.shared";
 import {
+  DEFAULT_TRAIN_TRACK,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
+import {
   isProvisionalDayConfig,
   provisionalDayConfigClass,
 } from "@/lib/trains/week-schedule-day-configs.shared";
@@ -70,6 +74,8 @@ type Props = {
     draftScheduleAriaLabel?: string;
   };
   externalMonth?: MonthSchedulePagePayload;
+  /** Selected train track — month fetches are single-track. */
+  track?: TrainTrack;
   onSelectDate: (date: string) => void;
   onMonthChange?: (page: MonthSchedulePagePayload) => void;
   onMonthLoadError?: () => void;
@@ -132,6 +138,7 @@ export function TrainMonthCalendar({
   eventRuleSummary,
   navLabels,
   externalMonth,
+  track = DEFAULT_TRAIN_TRACK,
   onSelectDate,
   onMonthChange,
   onMonthLoadError,
@@ -222,7 +229,7 @@ export function TrainMonthCalendar({
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/trains/schedule/month?month=${encodeURIComponent(monthKey)}`,
+          `/api/trains/schedule/month?month=${encodeURIComponent(monthKey)}&track=${track}`,
         );
         const body = (await res.json()) as MonthSchedulePagePayload & {
           error?: string;
@@ -244,6 +251,7 @@ export function TrainMonthCalendar({
       initialMonthKey,
       initialMonthRecords,
       onMonthLoadError,
+      track,
     ],
   );
 

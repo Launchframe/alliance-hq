@@ -47,6 +47,7 @@ export function upsertRecordForDate(
     {
       id: `optimistic-${date}`,
       date,
+      track: 1,
       conductorMemberId: null,
       conductorMemberName: null,
       vipMemberId: null,

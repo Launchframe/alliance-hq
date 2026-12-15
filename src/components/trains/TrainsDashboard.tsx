@@ -14,7 +14,8 @@ import {
 } from "@/lib/trains/depleting-manual-pick.shared";
 import { ConductorSwapDialog } from "@/components/trains/ConductorSwapDialog";
 import { ConductorHistoryDialog } from "@/components/trains/ConductorHistoryDialog";
-import { ConductorHistoryTable } from "@/components/trains/ConductorHistoryTable";
+import { ConductorHistorySection } from "@/components/trains/ConductorHistorySection";
+import { TrackDepartTimeButton } from "@/components/trains/TrackDepartTimeButton";
 import { ConductorWheelModal } from "@/components/trains/ConductorWheelModal";
 import {
   ConductorWheelSharePreviewDialog,
@@ -193,6 +194,10 @@ import {
   type TrainsDashboardSnapshot,
 } from "@/lib/trains/optimistic-dashboard.shared";
 import {
+  mirrorPageOntoTrack,
+  mirrorTrackSliceToPage,
+} from "@/lib/trains/week-track-page.shared";
+import {
   isWheelBlockedError,
   parseTrainRollError,
   type TrainRollErrorDetails,
@@ -236,6 +241,7 @@ import {
   DEFAULT_TRAIN_TRACK,
   defaultTrackDepartMinutes,
   formatTrackDepartTime,
+  parseTrackDepartTimeInput,
   parseTrainTrack,
   type TrainTrack,
 } from "@/lib/trains/track.shared";
@@ -368,21 +374,27 @@ export function TrainsDashboard({
     openingWeek,
   );
   const viewedWeekStartRef = useRef(openingWeek.weekStart);
+  const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
+  const scheduleViewRef = useRef(scheduleView);
+  const initialMonthKey = getMonthKey(initial.today);
+  const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
+    monthKey: initialMonthKey,
+    monthStart: monthStartFromKey(initialMonthKey),
+    monthEnd: monthEndFromKey(initialMonthKey),
+    dayConfigs: initial.dayConfigs,
+    monthRecords: initial.weekRecords,
+  });
+  const viewedMonthKeyRef = useRef(initialMonthKey);
+  const fetchMonthRef = useRef<(monthKey: string) => Promise<void>>(
+    async () => {},
+  );
   const selectDate = useCallback((date: string, track?: TrainTrack) => {
+    const trackChanged =
+      track != null && track !== selectedTrackRef.current;
     if (track) {
       selectedTrackRef.current = track;
       setSelectedTrack(track);
-      setViewedWeek((page) => {
-        const slice = page.tracks.find((row) => row.track === track);
-        if (!slice || page.dayConfigs === slice.dayConfigs) return page;
-        return {
-          ...page,
-          templateId: slice.templateId,
-          dayConfigs: slice.dayConfigs,
-          weekRecords: slice.weekRecords,
-          dayScoreStats: slice.dayScoreStats,
-        };
-      });
+      setViewedWeek((page) => mirrorTrackSliceToPage(page, track));
     }
     selectedDateRef.current = date;
     setUnlockRequestCopied(false);
@@ -394,18 +406,11 @@ export function TrainsDashboard({
     params.set("date", date);
     params.set("track", String(track ?? selectedTrackRef.current));
     router.replace(`${pathname}?${params.toString()}`);
+    // Month payload is single-track — reload when the switcher changes track.
+    if (trackChanged && scheduleViewRef.current === "month") {
+      void fetchMonthRef.current(viewedMonthKeyRef.current);
+    }
   }, [pathname, router]);
-
-  const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
-  const initialMonthKey = getMonthKey(initial.today);
-  const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
-    monthKey: initialMonthKey,
-    monthStart: monthStartFromKey(initialMonthKey),
-    monthEnd: monthEndFromKey(initialMonthKey),
-    dayConfigs: initial.dayConfigs,
-    monthRecords: initial.weekRecords,
-  });
-  const viewedMonthKeyRef = useRef(initialMonthKey);
   const [pickOpen, setPickOpen] = useState(false);
   const [pickRole, setPickRole] = useState<"conductor" | "vip">("conductor");
   const [pickHintsLoading, setPickHintsLoading] = useState(false);
@@ -512,6 +517,45 @@ export function TrainsDashboard({
   const [historyDialogMemberName, setHistoryDialogMemberName] = useState<
     string | null
   >(null);
+  const [trackDepartTimesBusy, setTrackDepartTimesBusy] = useState(false);
+  const saveTrackDepartTime = useCallback(
+    async (track: TrainTrack, nextMinutes: number): Promise<boolean> => {
+      const current = data.trackDepartMinutes ?? defaultTrackDepartMinutes();
+      const next = { ...current, [track]: nextMinutes };
+      setTrackDepartTimesBusy(true);
+      try {
+        const res = await fetch("/api/trains/track-times", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            track1: formatTrackDepartTime(next[1]),
+            track2: formatTrackDepartTime(next[2]),
+          }),
+        });
+        if (!res.ok) return false;
+        const body = (await res.json()) as {
+          track1?: string;
+          track2?: string;
+        };
+        const parsed1 = body.track1
+          ? (parseTrackDepartTimeInput(body.track1) ?? next[1])
+          : next[1];
+        const parsed2 = body.track2
+          ? (parseTrackDepartTimeInput(body.track2) ?? next[2])
+          : next[2];
+        setData((prev) => ({
+          ...prev,
+          trackDepartMinutes: { 1: parsed1, 2: parsed2 },
+        }));
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setTrackDepartTimesBusy(false);
+      }
+    },
+    [data.trackDepartMinutes],
+  );
   const monthSpinFlowRef = useRef<SpinWeekConductorFlowHandle>(null);
   const [walkthroughOpen, setWalkthroughOpen] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -595,9 +639,15 @@ export function TrainsDashboard({
 
   const applySnapshot = useCallback((next: TrainsDashboardSnapshot) => {
     setData(next.data);
-    setViewedWeek(next.viewedWeek);
+    setViewedWeek(
+      mirrorPageOntoTrack(next.viewedWeek, selectedTrackRef.current),
+    );
     setViewedMonth(next.viewedMonth);
-  }, [setData, setViewedWeek, setViewedMonth]);
+  }, []);
+
+  useEffect(() => {
+    scheduleViewRef.current = scheduleView;
+  }, [scheduleView]);
 
   const snapshotRef = useRef<TrainsDashboardSnapshot>({
     data: initial,
@@ -782,6 +832,9 @@ export function TrainsDashboard({
     const body = (await res.json()) as MonthSchedulePagePayload;
     handleMonthChange(body);
   }, [handleMonthChange, t]);
+  useEffect(() => {
+    fetchMonthRef.current = fetchMonth;
+  }, [fetchMonth]);
 
   const weekFetchGenRef = useRef(0);
   const fetchWeek = useCallback(
@@ -3611,33 +3664,41 @@ export function TrainsDashboard({
           ) : null}
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex items-center gap-2 text-sm text-hq-fg">
-              <span>{t("tracks.switchLabel")}</span>
-              <select
-                value={selectedTrack}
-                data-testid="trains-track-switch"
-                className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
-                onChange={(event) =>
-                  selectDate(selectedDate, parseTrainTrack(event.target.value))
-                }
-              >
-                <option value={1}>
-                  {t("tracks.weekRow", { n: 1 })}
-                  {" · "}
-                  {formatTrackDepartTime(
-                    (data.trackDepartMinutes ?? defaultTrackDepartMinutes())[1],
-                  )}
-                </option>
-                <option value={2}>
-                  {t("tracks.weekRow", { n: 2 })}
-                  {" · "}
-                  {formatTrackDepartTime(
-                    (data.trackDepartMinutes ?? defaultTrackDepartMinutes())[2],
-                  )}
-                </option>
-              </select>
-            </label>
-            <p className="text-xs text-hq-fg-muted">{t("tracks.hint")}</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-hq-fg">
+              <label className="flex items-center gap-2">
+                <span>{t("tracks.switchLabel")}</span>
+                <select
+                  value={selectedTrack}
+                  data-testid="trains-track-switch"
+                  className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
+                  onChange={(event) =>
+                    selectDate(selectedDate, parseTrainTrack(event.target.value))
+                  }
+                >
+                  <option value={1}>{t("tracks.weekRow", { n: 1 })}</option>
+                  <option value={2}>{t("tracks.weekRow", { n: 2 })}</option>
+                </select>
+              </label>
+              {([1, 2] as const).map((track) => (
+                <span
+                  key={track}
+                  className="flex items-center gap-1.5 text-xs font-medium text-hq-fg-muted"
+                >
+                  <span>{t("tracks.weekRow", { n: track })}</span>
+                  <TrackDepartTimeButton
+                    track={track}
+                    minutes={
+                      (data.trackDepartMinutes ?? defaultTrackDepartMinutes())[
+                        track
+                      ]
+                    }
+                    canEdit={data.canManageTrains}
+                    busy={trackDepartTimesBusy}
+                    onSave={saveTrackDepartTime}
+                  />
+                </span>
+              ))}
+            </div>
           </div>
 
           {scheduleView === "week" ? (
@@ -3652,6 +3713,9 @@ export function TrainsDashboard({
               trackDepartMinutes={
                 data.trackDepartMinutes ?? defaultTrackDepartMinutes()
               }
+              canEditTrackDepartTimes={data.canManageTrains}
+              trackDepartTimesBusy={trackDepartTimesBusy}
+              onSaveTrackDepartTime={saveTrackDepartTime}
               displayWeekStartDow={displayWeekStartDow}
               ruleTextLabels={ruleTextLabels}
               ruleLabels={ruleLabels}
@@ -3712,6 +3776,7 @@ export function TrainsDashboard({
                 draftScheduleAriaLabel: t("previewDraftAriaLabel"),
               }}
               externalMonth={viewedMonth}
+              track={selectedTrack}
               onSelectDate={selectDate}
               onMonthChange={handleMonthChange}
               onMonthLoadError={() => setError(t("monthLoadFailed"))}
@@ -4387,64 +4452,27 @@ export function TrainsDashboard({
         </section>
       ) : null}
 
-      {data.canManageTrains ? (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryDialogMemberId(null);
-                setHistoryDialogMemberName(null);
-                setConductorHistoryOpen(true);
-              }}
-              className="rounded-lg border border-hq-border bg-hq-surface px-3 py-1.5 text-sm font-medium text-hq-fg hover:bg-hq-canvas"
-              data-testid="trains-conductor-history-view-all"
-            >
-              {t("conductorHistory.viewAll")}
-            </button>
-            <Link
-              href="/trains/history-import"
-              className="rounded-lg border border-hq-border bg-hq-surface px-3 py-1.5 text-sm font-medium text-hq-fg hover:bg-hq-canvas"
-              data-testid="trains-history-import-open"
-            >
-              {data.conductorHistory.length === 0
-                ? t("historyImport.emptyCta")
-                : t("historyImport.openAction")}
-            </Link>
-          </div>
-          <ConductorHistoryTable
-            rows={data.conductorHistory}
-            mechanismLabels={historyMechanismLabels}
-            labels={{
-              title: t("conductorHistory.title"),
-              empty: t("conductorHistory.empty"),
-              date: t("conductorHistory.date"),
-              conductor: t("conductorHistory.conductor"),
-              vip: t("conductorHistory.vip"),
-              guardian: t("guardian"),
-              locked: t("conductorHistory.locked"),
-              noneYet: t("noneYet"),
-              guardianIsVip: t("guardianIsVipHint"),
-              guardianIsConductor: t("guardianIsConductorHint"),
-            }}
-          />
-        </section>
-      ) : data.conductorHistory.length > 0 ? (
-        <ConductorHistoryTable
-          rows={data.conductorHistory}
+      {data.canManageTrains || data.conductorHistory.length > 0 ? (
+        <ConductorHistorySection
+          initialRows={data.conductorHistory}
+          roster={data.roster.map((member) => ({
+            memberId: member.memberId,
+            memberName: member.memberName,
+            allianceRank: member.allianceRank,
+          }))}
           mechanismLabels={historyMechanismLabels}
-          labels={{
-            title: t("conductorHistory.title"),
-            empty: t("conductorHistory.empty"),
-            date: t("conductorHistory.date"),
-            conductor: t("conductorHistory.conductor"),
-            vip: t("conductorHistory.vip"),
-            guardian: t("guardian"),
-            locked: t("conductorHistory.locked"),
-            noneYet: t("noneYet"),
-            guardianIsVip: t("guardianIsVipHint"),
-            guardianIsConductor: t("guardianIsConductorHint"),
+          canManageTrains={data.canManageTrains}
+          onOpenFullHistory={() => {
+            setHistoryDialogMemberId(null);
+            setHistoryDialogMemberName(null);
+            setConductorHistoryOpen(true);
           }}
+          historyImportHref="/trains/history-import"
+          historyImportLabel={
+            data.conductorHistory.length === 0
+              ? t("historyImport.emptyCta")
+              : t("historyImport.openAction")
+          }
         />
       ) : null}
 

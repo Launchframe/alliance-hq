@@ -26,14 +26,17 @@ export function ServerTimeClockPicker({
   label,
   disabled = false,
   testId,
+  defaultOpen = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
   disabled?: boolean;
   testId: string;
+  /** Open the clock face on mount (inline editors). */
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [mode, setMode] = useState<"hour" | "minute">("hour");
   const minutes = parseTrackDepartTimeInput(value) ?? 0;
   const hour = Math.floor(minutes / 60);
