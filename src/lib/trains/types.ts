@@ -17,6 +17,7 @@ export const CONDUCTOR_MECHANISMS = [
   "heavy_hitter_lottery",
   "r4_sequence",
   "donations_top",
+  "economic_victory",
   "officer_pick",
   "event_top_x_lottery",
   "event_scores",
@@ -135,6 +136,8 @@ export type RollResult = {
    * never from the client's day config, which can be stale for the rolled day.
    */
   rule?: ConductorRule | VipRule | null;
+  /** Day report attached to an Economic Victory draw. */
+  economicVictoryReport?: import("@/lib/trains/economic-victory-report.shared").EconomicVictoryReport;
 };
 
 export type PoolRefreshedInfo = {

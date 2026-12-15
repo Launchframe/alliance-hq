@@ -32,6 +32,10 @@ import {
   loadTrainEconomyThreshold,
 } from "@/lib/trains/train-economy-threshold.server";
 import { priceIsRightWeightingActive } from "@/lib/trains/train-price-is-right-tickets.shared";
+import {
+  ECONOMIC_VICTORY_BOARD_LIMIT,
+  selectEconomicVictoryPool,
+} from "@/lib/trains/economic-victory.shared";
 import { classifyVsDataNeed } from "@/lib/trains/vs-data-status.shared";
 import {
   fetchAlliancePriorDayVsScoresByMember,
@@ -86,6 +90,28 @@ async function eligibleCountForDay(
       input.leadDays ?? 0,
     );
     return { eligibleCount: top.filter((member) => !awayMemberIds.has(member.memberId)).length, topN: topBoard.topN };
+  }
+
+  if (rule?.kind === "economic_victory") {
+    const economy = await loadTrainEconomyThreshold(input.allianceId, false);
+    const board = await fetchAllianceVsTopScorersForTrainDate(
+      input.allianceId,
+      input.trainDate,
+      ECONOMIC_VICTORY_BOARD_LIMIT,
+      input.leadDays ?? 0,
+    );
+    const selected = selectEconomicVictoryPool(
+      board.map((candidate) => ({
+        memberId: candidate.memberId,
+        score: candidate.priorDayVsScore ?? 0,
+      })),
+      economy.thresholdPoints,
+    );
+    const pool =
+      selected.status === "ok"
+        ? selected.pool.filter((member) => !awayMemberIds.has(member.memberId))
+        : [];
+    return { eligibleCount: pool.length };
   }
 
   if (rule?.kind === "vr_top_n") {

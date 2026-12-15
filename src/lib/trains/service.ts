@@ -57,6 +57,7 @@ import {
   conductorRuleUsesPriceIsFreightRoll,
   vipRulePoolType,
 } from "@/lib/trains/rules/derive.shared";
+import { prepareEconomicVictoryDraw } from "@/lib/trains/economic-victory-report.server";
 import {
   buildPriceIsRightWeightedCandidates,
   loadPriceIsRightTicketSettings,
@@ -1619,6 +1620,70 @@ async function rollConductorFromThpWeekGain(input: {
   };
 }
 
+async function rollEconomicVictoryConductor(input: {
+  allianceId: string;
+  date: string;
+  mechanism: ConductorMechanismType;
+  leadDays: number;
+  dayExcluded: Set<string>;
+}): Promise<RollResult> {
+  const draw = await prepareEconomicVictoryDraw({
+    allianceId: input.allianceId,
+    trainDate: input.date,
+    leadDays: input.leadDays,
+  });
+  const scoreDate = draw.scoreDate;
+  if (draw.status === "minimum_unset") {
+    throwNoWheelCandidates(
+      "vs",
+      "Set the alliance VS minimum before spinning Economic Victory.",
+      { scoreDate, leadDays: input.leadDays },
+    );
+  }
+  if (draw.status === "too_few_qualified") {
+    throwNoWheelCandidates(
+      "vs",
+      "Fewer than two members scored at or above the alliance VS minimum.",
+      { scoreDate, leadDays: input.leadDays },
+    );
+  }
+  if (draw.status !== "ok") {
+    throwNoWheelCandidates(
+      "vs",
+      "Nobody scored above the median of members who hit the alliance VS minimum.",
+      { scoreDate, leadDays: input.leadDays },
+    );
+  }
+  const { awayMemberIds } = await loadTimeOffAvailability(
+    input.allianceId,
+    input.date,
+  );
+  const available = draw.pool.filter(
+    (candidate) => !awayMemberIds.has(candidate.memberId),
+  );
+  if (available.length === 0) throwPoolUnavailable();
+  const eligible = filterDaySpinCandidates(available, input.dayExcluded);
+  if (eligible.length === 0) {
+    throwNoWheelCandidates(
+      "vs",
+      "Everyone above the median was already drawn or is away. Pick manually.",
+      { scoreDate, leadDays: input.leadDays },
+    );
+  }
+  const raffle = eligible.map((candidate) => ({ ...candidate, ticketCount: 1 }));
+  const winner =
+    raffle.length === 1
+      ? raffle[0]!
+      : raffle[Math.floor(Math.random() * raffle.length)]!;
+  return {
+    ...winner,
+    mechanism: input.mechanism,
+    isAutomatic: raffle.length === 1,
+    wheelCandidates: raffle,
+    economicVictoryReport: draw.report,
+  };
+}
+
 /** Officer-awarded conductor rules — never a wheel. */
 function manualAwardConductorMessage(
   rule: Extract<
@@ -1799,6 +1864,14 @@ export async function rollForConductor(input: {
       allianceId: input.allianceId,
       date: input.date,
       mechanism,
+    });
+  } else if (rule?.kind === "economic_victory") {
+    result = await rollEconomicVictoryConductor({
+      allianceId: input.allianceId,
+      date: input.date,
+      mechanism,
+      leadDays,
+      dayExcluded,
     });
   } else if (
     rule?.kind === "recognition" ||

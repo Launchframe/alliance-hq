@@ -59,6 +59,15 @@ describe("classifyVsDataNeed", () => {
     ).toEqual({ kind: "prior_day_vs", required: true });
   });
 
+  it("requires prior-day VS for Economic Victory", () => {
+    expect(
+      classifyVsDataNeed({
+        rule: { kind: "economic_victory" },
+        trainDate: "2026-06-13",
+      }),
+    ).toEqual({ kind: "prior_day_vs", required: true });
+  });
+
   it("probes prior-day VS for the R3 wheel without requiring an upload", () => {
     expect(
       classifyVsDataNeed({ rule: R3_WHEEL, trainDate: "2026-06-13" }),

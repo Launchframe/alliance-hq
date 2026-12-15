@@ -28,6 +28,8 @@ export type DonationsTopNSpinSource = {
   window: "previous_week" | "score_day";
 };
 export type ThpWeekGainSpinSource = { kind: "thp_week_gain" };
+/** Equal raffle above the median of members who cleared the alliance VS minimum. */
+export type EconomicVictorySpinSource = { kind: "economic_victory" };
 /**
  * Event-rules board. Carries the full source/policy identity so two rules
  * pointing at different occurrences, boards, teams, or scopes never share a
@@ -52,6 +54,7 @@ export type SpinSource =
   | DonationsLeaderboardSpinSource
   | DonationsTopNSpinSource
   | ThpWeekGainSpinSource
+  | EconomicVictorySpinSource
   | EventLeaderboardSpinSource
   | PriceIsRightWeekdaySpinSource
   | PriceIsRightHeavyHitterSpinSource
@@ -83,7 +86,11 @@ export function conductorRuleUsesVsScores(
       )
     );
   }
-  return rule.kind === "vs_top_n" || rule.kind === "price_is_freight";
+  return (
+    rule.kind === "vs_top_n" ||
+    rule.kind === "price_is_freight" ||
+    rule.kind === "economic_victory"
+  );
 }
 
 /** True when the rule reads the prior scoring day at all (VS or donations). */
@@ -202,6 +209,8 @@ export function spinSourceForConductorRule(
       };
     case "thp_week_gain":
       return { kind: "thp_week_gain" };
+    case "economic_victory":
+      return { kind: "economic_victory" };
     case "recognition":
     case "alliance_star_mvp":
     case "storm_award":

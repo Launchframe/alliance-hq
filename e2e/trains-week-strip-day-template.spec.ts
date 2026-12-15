@@ -184,15 +184,23 @@ async function openDayTemplateMenu(
   position?: { x: number; y: number },
 ) {
   await waitForWeekScheduleInteractive(page, date);
-  const day = weekDayLocator(page, date);
-  await expect(day).toBeVisible();
-  await day.scrollIntoViewIfNeeded();
-  const box = await day.boundingBox();
-  expect(box).not.toBeNull();
-  const clientX = box!.x + (position?.x ?? Math.min(12, box!.width / 2));
-  const clientY = box!.y + (position?.y ?? Math.min(12, box!.height / 2));
-  await page.mouse.click(clientX, clientY, { button: "right" });
-  await expect(page.getByTestId("trains-day-template-menu")).toBeVisible();
+  // The week grid replaces day buttons while the schedule settles, so a single
+  // scroll can land on a detached node. Retry the coordinate click. Locator
+  // clicks fail at the cell corner, where the grid paints over the button.
+  await expect(async () => {
+    const menu = page.getByTestId("trains-day-template-menu");
+    if (await menu.isVisible()) return;
+    const day = weekDayLocator(page, date);
+    await day.scrollIntoViewIfNeeded({ timeout: 2_000 });
+    const box = await day.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(
+      box!.x + (position?.x ?? Math.min(12, box!.width / 2)),
+      box!.y + (position?.y ?? Math.min(12, box!.height / 2)),
+      { button: "right" },
+    );
+    await expect(menu).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 /**
@@ -613,13 +621,18 @@ test.describe("Week strip day template menu", () => {
     await page.goto("/trains");
     await waitForWeekScheduleInteractive(page, fixture.today);
 
-    const day = weekDayLocator(page, fixture.today);
-    const box = await day.boundingBox();
-    expect(box).not.toBeNull();
-    await openDayTemplateMenu(page, fixture.today, {
-      x: Math.max(4, box!.width - 4),
-      y: Math.max(4, box!.height - 4),
-    });
+    let corner = { x: 12, y: 12 };
+    await expect(async () => {
+      const day = weekDayLocator(page, fixture.today);
+      await expect(day).toBeVisible();
+      const box = await day.boundingBox();
+      expect(box).not.toBeNull();
+      corner = {
+        x: Math.max(4, box!.width - 4),
+        y: Math.max(4, box!.height - 4),
+      };
+    }).toPass({ timeout: 15_000 });
+    await openDayTemplateMenu(page, fixture.today, corner);
 
     const menu = page.getByTestId("trains-day-template-menu");
     const pad = 8;
@@ -748,8 +761,16 @@ test.describe("Week strip day template menu", () => {
     await expect(shell.getByTestId("trains-week-track-1")).toBeVisible();
     await expect(shell.getByTestId("trains-week-track-2")).toBeVisible();
 
-    await shell.getByTestId("trains-track-switch").selectOption("2");
-    await expect(page).toHaveURL(/track=2/);
-    await expect(shell.getByTestId("trains-track-switch")).toHaveValue("2");
+    const trackSwitch = shell.getByTestId("trains-track-switch");
+    // The select is in the server HTML before hydration. A change made in
+    // that window is discarded when React takes over, so retry until the
+    // track navigation sticks.
+    await expect(async () => {
+      if ((await trackSwitch.inputValue()) !== "2") {
+        await trackSwitch.selectOption("2");
+      }
+      await expect(page).toHaveURL(/track=2/, { timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(trackSwitch).toHaveValue("2");
   });
 });

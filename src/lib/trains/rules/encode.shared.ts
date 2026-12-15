@@ -186,6 +186,8 @@ export function encodeLegacyConductorMechanism(
       return "donations_top";
     case "thp_week_gain":
       return "officer_pick";
+    case "economic_victory":
+      return "economic_victory";
     case "recognition":
     case "alliance_star_mvp":
     case "storm_award":

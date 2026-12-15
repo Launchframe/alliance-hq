@@ -100,6 +100,20 @@ describe("resolveConductorNominationTrigger", () => {
     ).toEqual({ mode: "manual" });
   });
 
+  it("marks Economic Victory as a prior-day VS score upload", () => {
+    expect(
+      resolveConductorNominationTrigger({
+        rule: { kind: "economic_victory" },
+        trainDate: "2026-06-10",
+        leadDays: 1,
+      }),
+    ).toEqual({
+      mode: "score_upload",
+      kind: "prior_day_vs",
+      scoreDate: "2026-06-08",
+    });
+  });
+
   it("marks THP week gain as scheduled_reset", () => {
     expect(
       resolveConductorNominationTrigger({

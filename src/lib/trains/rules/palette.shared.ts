@@ -34,6 +34,7 @@ export const DAY_RULE_PALETTE_IDS = [
   "recognition",
   "alliance_star_mvp",
   "storm_award",
+  "economic_victory",
   "event_top_x",
   "event_scores",
 ] as const;
@@ -97,6 +98,7 @@ export const DAY_RULE_PALETTE: readonly DayRulePaletteEntry[] = [
       role: "capture",
     },
   },
+  { id: "economic_victory", rule: { kind: "economic_victory" } },
   { id: "event_scores", rule: null, opensEventPicker: true },
 ];
 
@@ -168,6 +170,8 @@ export function paletteIdForRule(
       return "donations_top_n";
     case "thp_week_gain":
       return "thp_week_gain";
+    case "economic_victory":
+      return "economic_victory";
     case "recognition":
       return "recognition";
     case "alliance_star_mvp":
@@ -219,6 +223,8 @@ export const RULE_CELL_STYLES: Record<DayRulePaletteId, string> = {
     "border-amber-400 bg-amber-400/15 text-amber-100 light:bg-amber-100 light:text-amber-800",
   thp_week_gain:
     "border-orange-500 bg-orange-500/15 text-orange-200 light:bg-orange-100 light:text-orange-800",
+  economic_victory:
+    "border-lime-500 bg-lime-500/15 text-lime-200 light:bg-lime-100 light:text-lime-800",
   recognition:
     "border-emerald-400 bg-emerald-400/15 text-emerald-100 light:bg-emerald-50 light:text-emerald-800",
   alliance_star_mvp:
@@ -247,6 +253,7 @@ export const RULE_PALETTE_SWATCHES: Record<
   donations_top: { swatch: "bg-amber-500", ring: "ring-amber-500" },
   donations_top_n: { swatch: "bg-amber-400", ring: "ring-amber-400" },
   thp_week_gain: { swatch: "bg-orange-500", ring: "ring-orange-500" },
+  economic_victory: { swatch: "bg-lime-500", ring: "ring-lime-500" },
   recognition: { swatch: "bg-emerald-400", ring: "ring-emerald-400" },
   alliance_star_mvp: { swatch: "bg-yellow-500", ring: "ring-yellow-500" },
   storm_award: { swatch: "bg-stone-500", ring: "ring-stone-500" },

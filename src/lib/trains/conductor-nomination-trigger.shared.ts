@@ -56,7 +56,7 @@ export function resolveConductorNominationTrigger(
   if (topBoard?.kind === "vr") {
     return { mode: "score_upload", kind: "vr", scoreDate };
   }
-  if (topBoard?.kind === "vs") {
+  if (topBoard?.kind === "vs" || rule.kind === "economic_victory") {
     return { mode: "score_upload", kind: "prior_day_vs", scoreDate };
   }
 
