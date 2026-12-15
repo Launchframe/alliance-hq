@@ -116,12 +116,17 @@ async function waitForTrainsReady(page: Page) {
 
 /** Real right-click at viewport coords so the context menu position is valid. */
 async function openDayContextMenu(page: Page, date: string) {
-  const day = weekDayLocator(page, date);
-  await expect(day).toBeVisible({ timeout: 15_000 });
-  await day.scrollIntoViewIfNeeded();
-  const box = await day.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.click(box!.x + 12, box!.y + 12, { button: "right" });
+  // The week grid replaces day buttons while the schedule settles. Retry the
+  // coordinate click when that node detaches. Do not wait for the menu here:
+  // a member session right-clicks and the menu stays closed.
+  await expect(async () => {
+    const day = weekDayLocator(page, date);
+    await expect(day).toBeVisible({ timeout: 2_000 });
+    await day.scrollIntoViewIfNeeded({ timeout: 2_000 });
+    const box = await day.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(box!.x + 12, box!.y + 12, { button: "right" });
+  }).toPass({ timeout: 15_000 });
 }
 
 /** Open the DayMechanismPickerDialog via the guided flow's Change link. */

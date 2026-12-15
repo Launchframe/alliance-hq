@@ -621,13 +621,18 @@ test.describe("Week strip day template menu", () => {
     await page.goto("/trains");
     await waitForWeekScheduleInteractive(page, fixture.today);
 
-    const day = weekDayLocator(page, fixture.today);
-    const box = await day.boundingBox();
-    expect(box).not.toBeNull();
-    await openDayTemplateMenu(page, fixture.today, {
-      x: Math.max(4, box!.width - 4),
-      y: Math.max(4, box!.height - 4),
-    });
+    let corner = { x: 12, y: 12 };
+    await expect(async () => {
+      const day = weekDayLocator(page, fixture.today);
+      await expect(day).toBeVisible();
+      const box = await day.boundingBox();
+      expect(box).not.toBeNull();
+      corner = {
+        x: Math.max(4, box!.width - 4),
+        y: Math.max(4, box!.height - 4),
+      };
+    }).toPass({ timeout: 15_000 });
+    await openDayTemplateMenu(page, fixture.today, corner);
 
     const menu = page.getByTestId("trains-day-template-menu");
     const pad = 8;
