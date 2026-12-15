@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: Props) {
     return NextResponse.json({ error: "invalid", code: "invalid" }, { status: 400 });
   }
   if (job.vsDayProbe) {
-    return NextResponse.json({ probe: job.vsDayProbe });
+    return NextResponse.json({ probe: job.vsDayProbe, preview: null });
   }
 
   const storageKey = await resolveJobVideoStorageKey(job);

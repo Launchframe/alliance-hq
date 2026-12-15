@@ -104,6 +104,7 @@ export function VsWeekBatchUpload(props: {
   const shotInputId = useId();
   const [shotDragOver, setShotDragOver] = useState(false);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const videoPreviewUrlRef = useRef<string | null>(null);
   const offersScreenshotDrag = useSyncExternalStore(
     () => () => {},
     () => screenshotDropOffersDrag({
@@ -192,16 +193,26 @@ export function VsWeekBatchUpload(props: {
   function openVideoPreview(file: File) {
     setVideoPreviewUrl((current) => {
       if (current) URL.revokeObjectURL(current);
-      return URL.createObjectURL(file);
+      const url = URL.createObjectURL(file);
+      videoPreviewUrlRef.current = url;
+      return url;
     });
   }
 
   function closeVideoPreview() {
     setVideoPreviewUrl((current) => {
       if (current) URL.revokeObjectURL(current);
+      videoPreviewUrlRef.current = null;
       return null;
     });
   }
+
+  useEffect(() => () => {
+    if (videoPreviewUrlRef.current) {
+      URL.revokeObjectURL(videoPreviewUrlRef.current);
+      videoPreviewUrlRef.current = null;
+    }
+  }, []);
 
   async function onVideos(list: File[]) {
     const next = list.slice(0, VS_WEEK_BATCH_MAX_FILES).map((file) => ({
