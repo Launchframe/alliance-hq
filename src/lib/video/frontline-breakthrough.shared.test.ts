@@ -128,6 +128,49 @@ describe("collapseFrontlineEntries", () => {
     expect(unresolvedConflicts).toEqual(["alpha"]);
     expect(entries.every((entry) => entry.scoreConflict)).toBe(true);
   });
+
+  describe("podium cards pinned above the list", () => {
+    const podium = (name: string, rank: number, score: string, frame: number): OcrEntry => ({
+      name, score, rank, frontlineStage: 5, _sourceFrameIndex: frame,
+    });
+
+    it("collapses per-frame name misreads of the same podium card into one voted row", () => {
+      const reads = [
+        podium("rra", 1, "2704", 0), podium("rrra", 1, "2704", 1), podium("rra", 1, "2704", 2),
+        podium("rr4", 1, "2704", 3), podium("rra", 1, "2704", 4),
+        podium("SlAcKin", 2, "2685", 0), podium("S1AcKin", 2, "2685", 1), podium("SlAcKin", 2, "2685", 2),
+        podium("Control and Kaos", 3, "2670", 1),
+      ];
+      const { entries, unresolvedConflicts } = collapseFrontlineEntries(reads);
+      expect(entries.map((entry) => [entry.rank, entry.name, entry.score])).toEqual([
+        [1, "rra", "2704"], [2, "SlAcKin", "2685"], [3, "Control and Kaos", "2670"],
+      ]);
+      expect(entries[0]?._sourceFrameIndex).toBe(0);
+      expect(unresolvedConflicts).toEqual([]);
+    });
+
+    it("drops rarely seen podium scores as noise but keeps close disagreements as conflicts", () => {
+      const noisy = collapseFrontlineEntries([
+        ...[0, 1, 2, 3].map((frame) => podium("Alpha", 1, "2924", frame)),
+        podium("Alpha", 1, "2824", 4),
+      ]);
+      expect(noisy.entries.map((entry) => entry.score)).toEqual(["2924"]);
+
+      const close = collapseFrontlineEntries([
+        podium("Alpha", 1, "2924", 0), podium("Alpha", 1, "2824", 1),
+      ]);
+      expect(close.entries).toHaveLength(2);
+      expect(close.unresolvedConflicts).toEqual(["alpha"]);
+    });
+
+    it("leaves list rows (rank 4+) untouched", () => {
+      const { entries } = collapseFrontlineEntries([
+        { name: "Alpha", score: "100", rank: 4, frontlineStage: 5 },
+        { name: "Alphx", score: "100", rank: 4, frontlineStage: 5 },
+      ]);
+      expect(entries).toHaveLength(2);
+    });
+  });
 });
 
 function matched(
