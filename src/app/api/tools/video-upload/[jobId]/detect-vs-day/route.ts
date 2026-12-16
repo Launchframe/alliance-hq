@@ -9,7 +9,7 @@ import { requireSessionPermission } from "@/lib/rbac/require-permission";
 import { VIDEO_ENQUEUE_PERMISSION } from "@/lib/rbac/constants";
 import { requireApiSession } from "@/lib/session";
 import { getObject } from "@/lib/storage";
-import { extractMedianFrameJpeg } from "@/lib/video/frame-extractor";
+import { cropJpegTopQuarter, extractMedianFrameJpeg } from "@/lib/video/frame-extractor";
 import { detectDailyRankDay } from "@/lib/video/vs-daily-rank-day.server";
 import { resolveJobVideoStorageKey } from "@/lib/video/resolve-job-video-storage";
 import { resolveVideoJobAccess } from "@/lib/video/video-job-access.server";
@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: Props) {
     return NextResponse.json({ error: "invalid", code: "invalid" }, { status: 400 });
   }
   if (job.vsDayProbe) {
-    return NextResponse.json({ probe: job.vsDayProbe });
+    return NextResponse.json({ probe: job.vsDayProbe, preview: null });
   }
 
   const storageKey = await resolveJobVideoStorageKey(job);
@@ -52,6 +52,7 @@ export async function POST(_request: Request, { params }: Props) {
     frameIndex: null,
     timestampSeconds: null,
   };
+  let preview: string | null = null;
   try {
     await fs.writeFile(videoPath, await getObject(storageKey));
     const frame = await extractMedianFrameJpeg(videoPath);
@@ -63,9 +64,12 @@ export async function POST(_request: Request, { params }: Props) {
         frameIndex: frame.frameIndex,
         timestampSeconds: frame.timestampSeconds,
       };
+      const cropped = await cropJpegTopQuarter(frame.jpeg);
+      if (cropped && cropped.length <= 250_000) preview = cropped.toString("base64");
     }
   } catch {
     probe = { status: "undetected", dayNumber: null, frameIndex: null, timestampSeconds: null };
+    preview = null;
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
@@ -75,5 +79,5 @@ export async function POST(_request: Request, { params }: Props) {
     .set({ vsDayProbe: probe, updatedAt: new Date() })
     .where(eq(schema.videoJobs.id, job.id));
 
-  return NextResponse.json({ probe });
+  return NextResponse.json({ probe, preview });
 }

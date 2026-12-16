@@ -100,6 +100,7 @@ test("week batch stays blocked until detected days are unique", async ({ page })
   await installBatchRoutes(page);
   await page.goto("/en-US/tools/video-upload?scoreTarget=vs-performance");
   await page.getByRole("button", { name: "Upload the week" }).click();
+  await expect(page.getByText("Tap to add, or drag images here")).toBeVisible();
   await page.getByTestId("vs-week-batch-files").setInputFiles([
     { name: "monday.mp4", mimeType: "video/mp4", buffer: Buffer.from("monday-clip") },
     { name: "unknown.mp4", mimeType: "video/mp4", buffer: Buffer.from("unknown-clip") },
@@ -113,13 +114,12 @@ test("week batch stays blocked until detected days are unique", async ({ page })
   await expect(batch.getByRole("alert")).toContainText("Choose a day for every video.");
   await expect(continueButton).toBeDisabled();
 
-  const days = batch.getByRole("button", { name: "Choose a day" });
-  await days.nth(1).click();
-  await page.getByRole("option", { name: "Base Expansion", exact: true }).click();
+  await batch.getByRole("button", { name: "Choose a day" }).click();
+  await page.getByRole("option", { name: "Day 2 - Tuesday", exact: true }).click();
   await expect(batch.getByRole("alert")).toContainText("Two videos are set to the same day.");
   await expect(continueButton).toBeDisabled();
-  await days.nth(2).click();
-  await page.getByRole("option", { name: "Age of Science", exact: true }).click();
+  await batch.getByRole("button", { name: "Day 1 - Monday" }).first().click();
+  await page.getByRole("option", { name: "Day 3 - Wednesday", exact: true }).click();
   await expect(continueButton).toBeEnabled();
 });
 
@@ -166,8 +166,7 @@ test("week batch screenshot days stay blocked until every shot has a day", async
   const continueButton = page.getByTestId("vs-week-batch-continue");
   await expect(page.getByText("This screenshot is not a daily Duel Themes result.")).toBeVisible();
   await expect(continueButton).toBeDisabled();
-  const days = page.getByTestId("vs-week-batch").getByRole("button", { name: "Choose a day" });
-  await days.last().click();
-  await page.getByRole("option", { name: "Radar Training", exact: true }).click();
+  await page.getByTestId("vs-week-batch").getByRole("button", { name: "Choose a day" }).click();
+  await page.getByRole("option", { name: "Day 1 - Monday", exact: true }).click();
   await expect(continueButton).toBeEnabled();
 });

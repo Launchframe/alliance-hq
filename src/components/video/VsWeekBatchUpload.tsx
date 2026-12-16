@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { AppSelect } from "@/components/ui/AppSelect";
 import {
@@ -9,17 +9,20 @@ import {
   useDayCoverage,
 } from "@/components/video/DayCoverageNotice";
 import { dayCoverageHasNotice } from "@/lib/video/day-coverage.shared";
+import { screenshotDropOffersDrag } from "@/lib/video/screenshot-drop.shared";
 import {
   FORM_SUBMIT_ENTER_KEY_HINT,
   preventDefaultFormSubmit,
 } from "@/lib/client/form-enter-submit.shared";
 import { uploadVideoFile, type UploadConfig } from "@/lib/video/client-upload";
-import { VS_PERFORMANCE_DAY_MESSAGE_KEYS } from "@/lib/video/vs-recorded-date.shared";
 import {
+  availableVsWeekDays,
   dayNumberFromRecordedDate,
   listRecentVsWeekStarts,
   recordedDateForWeekDay,
+  sortRowsByDayNumber,
   validateUniqueDayNumbers,
+  vsWeekdayLongName,
   VS_WEEK_BATCH_MAX_FILES,
   type VsDayProbe,
 } from "@/lib/video/vs-week-batch.shared";
@@ -43,6 +46,7 @@ type VideoRow = {
   jobId: string | null;
   dayNumber: VsWeekDayNumber | null;
   probe: VsDayProbe | null;
+  preview: string | null;
   detecting: boolean;
 };
 
@@ -59,6 +63,14 @@ type ManualDay = { outcome: "" | "won" | "lost"; ourScore: string; theirScore: s
 const emptyManual = (): ManualDay[] =>
   Array.from({ length: 6 }, () => ({ outcome: "", ourScore: "", theirScore: "" }));
 
+function droppedScreenshotFiles(files: FileList): File[] {
+  return Array.from(files).filter((file) =>
+    file.type === "image/png"
+    || file.type === "image/jpeg"
+    || /\.(png|jpe?g)$/i.test(file.name),
+  );
+}
+
 export function VsWeekBatchUpload(props: {
   uploadConfig: UploadConfig | null;
   canProcess: boolean;
@@ -68,6 +80,7 @@ export function VsWeekBatchUpload(props: {
   disabled?: boolean;
 }) {
   const t = useTranslations("video.batch");
+  const tc = useTranslations("common");
   const tReview = useTranslations("videoReview");
   const tResults = useTranslations("vsPerformance.results");
   const locale = useLocale();
@@ -87,6 +100,20 @@ export function VsWeekBatchUpload(props: {
   const [queued, setQueued] = useState(false);
   const [readyJobIds, setReadyJobIds] = useState<string[]>([]);
   const [processing, setProcessing] = useState(false);
+  const shotInputRef = useRef<HTMLInputElement | null>(null);
+  const shotInputId = useId();
+  const [shotDragOver, setShotDragOver] = useState(false);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const videoPreviewUrlRef = useRef<string | null>(null);
+  const offersScreenshotDrag = useSyncExternalStore(
+    () => () => {},
+    () => screenshotDropOffersDrag({
+      userAgent: navigator.userAgent,
+      maxTouchPoints: navigator.maxTouchPoints,
+      platform: navigator.platform,
+    }),
+    () => false,
+  );
 
   const weeks = useMemo(() => listRecentVsWeekStarts(), []);
   const dayCoverage = useDayCoverage(
@@ -101,14 +128,11 @@ export function VsWeekBatchUpload(props: {
     if (!dayNumber || dayNumber < 1 || dayNumber > 6 || !weekStart) return null;
     return dayCoverage[recordedDateForWeekDay(weekStart, dayNumber as VsWeekDayNumber)] ?? null;
   }
-  const dayOptions = useMemo(
-    () =>
-      ([1, 2, 3, 4, 5, 6] as const).map((day) => ({
-        value: String(day),
-        label: tReview(`vsDays.${VS_PERFORMANCE_DAY_MESSAGE_KEYS[day]}`),
-      })),
-    [tReview],
-  );
+  const dayOptionsFor = (taken: Array<number | null>, current: number | null) =>
+    availableVsWeekDays(taken, current).map((day) => ({
+      value: String(day),
+      label: t("dayOption", { day: String(day), name: vsWeekdayLongName(day, locale) }),
+    }));
 
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
@@ -138,6 +162,7 @@ export function VsWeekBatchUpload(props: {
             jobId: job.jobId,
             dayNumber: dayNumberFromRecordedDate(job.recordedDate) ?? (job.probe?.status === "detected" ? job.probe.dayNumber : null),
             probe: job.probe,
+            preview: null,
             detecting: false,
           })),
         );
@@ -155,12 +180,39 @@ export function VsWeekBatchUpload(props: {
     }
   }
 
-  async function detectJob(jobId: string): Promise<VsDayProbe | null> {
+  async function detectJob(jobId: string): Promise<{ probe: VsDayProbe | null; preview: string | null }> {
     const res = await fetch(`/api/tools/video-upload/${jobId}/detect-vs-day`, { method: "POST" });
-    const data = (await res.json()) as { probe?: VsDayProbe; error?: string };
+    const data = (await res.json()) as { probe?: VsDayProbe; preview?: string | null; error?: string };
     if (!res.ok) throw new Error(data.error ?? t("detectFailed"));
-    return data.probe ?? null;
+    return {
+      probe: data.probe ?? null,
+      preview: data.preview ? `data:image/jpeg;base64,${data.preview}` : null,
+    };
   }
+
+  function openVideoPreview(file: File) {
+    setVideoPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      const url = URL.createObjectURL(file);
+      videoPreviewUrlRef.current = url;
+      return url;
+    });
+  }
+
+  function closeVideoPreview() {
+    setVideoPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      videoPreviewUrlRef.current = null;
+      return null;
+    });
+  }
+
+  useEffect(() => () => {
+    if (videoPreviewUrlRef.current) {
+      URL.revokeObjectURL(videoPreviewUrlRef.current);
+      videoPreviewUrlRef.current = null;
+    }
+  }, []);
 
   async function onVideos(list: File[]) {
     const next = list.slice(0, VS_WEEK_BATCH_MAX_FILES).map((file) => ({
@@ -170,6 +222,7 @@ export function VsWeekBatchUpload(props: {
       jobId: null,
       dayNumber: null,
       probe: null,
+      preview: null,
       detecting: false,
     }));
     setVideos(next);
@@ -392,7 +445,7 @@ export function VsWeekBatchUpload(props: {
     await fetch(`/api/tools/video-upload/${jobId}/discard`, { method: "PATCH" });
   }
 
-  async function onSubmit() {
+  async function onSubmit(probeOnly = false) {
     const matchupStarted = shots.length > 0
       || (manualEntry && (
         tag.trim().length > 0
@@ -446,22 +499,33 @@ export function VsWeekBatchUpload(props: {
           probed.push({ ...video, detecting: false });
           continue;
         }
-        const probe = await detectJob(video.jobId);
+        const detected = await detectJob(video.jobId);
+        const probe = detected.probe;
         const dayNumber = probe?.status === "detected" ? probe.dayNumber : video.dayNumber;
+        const preview = detected.preview ?? video.preview;
         if (dayNumber != null && dayIsCovered(dayNumber) && video.jobId) {
           await dropCoveredJob(video.jobId);
-          probed.push({ ...video, jobId: null, detecting: false, probe, dayNumber });
+          probed.push({ ...video, jobId: null, detecting: false, probe, preview, dayNumber });
           continue;
         }
         probed.push({
           ...video,
           detecting: false,
           probe,
+          preview,
           dayNumber,
         });
       }
-      const lineup = [...covered, ...probed];
+      const lineup = sortRowsByDayNumber([...covered, ...probed]);
       setVideos(lineup);
+      if (probeOnly) {
+        const open = lineup.filter((video) => video.jobId && !dayIsCovered(video.dayNumber));
+        const after = open.length === 0 ? "ok" : validateUniqueDayNumbers(open.map((video) => video.dayNumber));
+        if (open.length > 0 && after !== "ok") {
+          setError(after === "duplicate" ? t("duplicateDay") : t("missingDay"));
+        }
+        return;
+      }
       const assignable = probed.filter((video) => video.jobId && !dayIsCovered(video.dayNumber));
       const after = assignable.length === 0 ? "ok" : validateUniqueDayNumbers(assignable.map((video) => video.dayNumber));
       if (assignable.length > 0 && after !== "ok") {
@@ -593,53 +657,119 @@ export function VsWeekBatchUpload(props: {
       ) : null}
       {videos.length > 0 ? (
         <ul className="space-y-2">
-          {videos.map((video) => (
+          {videos.map((video) => {
+            const dayOptions = dayOptionsFor(videos.map((row) => row.dayNumber), video.dayNumber);
+            return (
             <li key={video.key} className="grid gap-2 rounded-lg border border-hq-border p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
               <span className="min-w-0">
                 <span className="break-all text-sm">{video.fileName}</span>
+                {video.preview ? (
+                  // The strip is a data URL of this card's own middle frame.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={video.preview}
+                    alt=""
+                    className="mt-2 h-14 w-full rounded border border-hq-border object-cover object-top"
+                  />
+                ) : null}
                 <DayCoverageNotice coverage={coverageForDay(video.dayNumber)} />
               </span>
-              <button
-                type="button"
-                className="text-sm text-hq-fg-muted underline"
-                onClick={() => setVideos((rows) => rows.filter((row) => row.key !== video.key))}
-              >
-                {t("remove")}
-              </button>
+              <div className="flex items-center gap-3">
+                {video.file && video.probe?.status !== "detected" ? (
+                  <button
+                    type="button"
+                    className="text-sm text-hq-fg underline"
+                    onClick={() => openVideoPreview(video.file!)}
+                  >
+                    {tc("preview")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="text-sm text-hq-fg-muted underline"
+                  onClick={() => setVideos((rows) => rows.filter((row) => row.key !== video.key))}
+                >
+                  {t("remove")}
+                </button>
+              </div>
               <label className="block">
                 <span className="sr-only">{t("dayColumn")}</span>
-                <div className="w-36 shrink-0">
+                <div className="w-44 shrink-0">
                 <AppSelect
                   value={video.dayNumber == null ? "" : String(video.dayNumber)}
                   onChange={(next) => {
                     const dayNumber = next ? (Number(next) as VsWeekDayNumber) : null;
                     setError(null);
-                    setVideos((rows) => rows.map((row) => row.key === video.key ? { ...row, dayNumber } : row));
+                    setVideos((rows) => sortRowsByDayNumber(rows.map((row) => row.key === video.key ? { ...row, dayNumber } : row)));
                   }}
-                  aria-label={t("chooseDay")}
+                  aria-label={video.dayNumber == null ? (video.detecting ? t("detecting") : t("chooseDay")) : t("dayOption", { day: String(video.dayNumber), name: vsWeekdayLongName(video.dayNumber, locale) })}
                   options={[{ value: "", label: video.detecting ? t("detecting") : video.probe?.status === "detected" ? t("detected") : t("chooseDay") }, ...dayOptions]}
                 />
                 </div>
               </label>
             </li>
-          ))}
+            );
+          })}
         </ul>
       ) : null}
+      {videos.some((video) => video.file && video.probe == null) ? (
+        <button
+          type="button"
+          data-testid="vs-week-batch-read-days"
+          disabled={busy || props.disabled || !props.uploadConfig}
+          onClick={() => void onSubmit(true)}
+          className="rounded-lg bg-hq-success px-4 py-2 text-sm text-white disabled:opacity-50"
+        >
+          {busy ? t("detecting") : t("submitDays")}
+        </button>
+      ) : null}
 
-      <section className="space-y-3 rounded-lg border border-hq-border p-3">
+      <section
+        className={`space-y-3 rounded-lg border border-dashed p-3 ${shotDragOver ? "border-hq-accent bg-hq-surface-muted" : "border-hq-border"}`}
+        onClick={(event) => {
+          if (busy || props.disabled) return;
+          const target = event.target as HTMLElement;
+          if (target.closest("button, input, textarea, a, label, [role='option'], [role='listbox']")) return;
+          shotInputRef.current?.click();
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!busy && !props.disabled) setShotDragOver(true);
+        }}
+        onDragLeave={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          setShotDragOver(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setShotDragOver(false);
+          if (busy || props.disabled) return;
+          const images = droppedScreenshotFiles(event.dataTransfer.files);
+          if (images.length > 0) void onShots(images);
+        }}
+      >
         <h2 className="text-sm font-medium text-hq-fg">{t("matchupTitle")}</h2>
         <p className="text-sm text-hq-fg-muted">{t("matchupHint")}</p>
-        <label className="block text-sm">
-          <span className="mb-1 block text-hq-fg-muted">{t("uploadScreenshots")}</span>
-          <input
-            data-testid="vs-week-batch-screenshots"
-            type="file"
-            multiple
-            accept="image/png,image/jpeg"
-            disabled={busy}
-            onChange={(event) => void onShots(Array.from(event.target.files ?? []))}
-            className="block w-full text-sm text-hq-fg-muted"
-          />
+        <input
+          ref={shotInputRef}
+          id={shotInputId}
+          data-testid="vs-week-batch-screenshots"
+          type="file"
+          multiple
+          accept="image/png,image/jpeg"
+          disabled={busy || props.disabled}
+          className="sr-only"
+          onChange={(event) => {
+            void onShots(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }}
+        />
+        <label
+          htmlFor={shotInputId}
+          onClick={(event) => event.stopPropagation()}
+          className="flex min-h-24 cursor-pointer items-center justify-center rounded-lg border border-dashed border-hq-border bg-hq-surface px-4 py-6 text-center text-sm font-medium text-hq-fg"
+        >
+          {offersScreenshotDrag ? t("dropScreenshots") : t("dropScreenshotsTap")}
         </label>
         <ul className="space-y-2">
           {shots.map((shot) => (
@@ -652,15 +782,15 @@ export function VsWeekBatchUpload(props: {
               >
                 {t("remove")}
               </button>
-              <div className="w-[7.5rem] shrink-0">
+              <div className="w-44 shrink-0">
               <AppSelect
                 value={shot.dayNumber == null ? "" : String(shot.dayNumber)}
                 onChange={(next) => {
                   setError(null);
-                  setShots((rows) => rows.map((row) => row.key === shot.key ? { ...row, dayNumber: next ? Number(next) as VsWeekDayNumber : null } : row));
+                  setShots((rows) => sortRowsByDayNumber(rows.map((row) => row.key === shot.key ? { ...row, dayNumber: next ? Number(next) as VsWeekDayNumber : null } : row)));
                 }}
-                aria-label={t("chooseDay")}
-                options={[{ value: "", label: t("chooseDay") }, ...dayOptions]}
+                aria-label={shot.dayNumber == null ? t("chooseDay") : t("dayOption", { day: String(shot.dayNumber), name: vsWeekdayLongName(shot.dayNumber, locale) })}
+                options={[{ value: "", label: t("chooseDay") }, ...dayOptionsFor(shots.map((row) => row.dayNumber), shot.dayNumber)]}
               />
               </div>
             </li>
@@ -711,7 +841,7 @@ export function VsWeekBatchUpload(props: {
             <ul className="space-y-2">
               {manualDays.map((day, index) => (
                 <li key={index} className="grid grid-cols-[minmax(0,1.4fr)_7.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2">
-                  <span className="truncate text-sm">{dayOptions[index]?.label}</span>
+                  <span className="truncate text-sm">{t("dayOption", { day: String(index + 1), name: vsWeekdayLongName((index + 1) as VsWeekDayNumber, locale) })}</span>
                   <div className="w-[7.5rem] shrink-0">
                   <AppSelect
                     value={day.outcome}
@@ -757,6 +887,25 @@ export function VsWeekBatchUpload(props: {
           </button>
         ) : null}
       </div>
+      {videoPreviewUrl ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+          role="presentation"
+          onClick={closeVideoPreview}
+        >
+          <div
+            role="dialog"
+            aria-label={tc("preview")}
+            className="w-full max-w-sm space-y-3"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <video src={videoPreviewUrl} controls autoPlay className="w-full rounded-lg bg-black" />
+            <button type="button" onClick={closeVideoPreview} className="rounded-lg border border-hq-border bg-hq-surface px-3 py-2 text-sm text-hq-fg">
+              {tc("back")}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </form>
   );
 }
