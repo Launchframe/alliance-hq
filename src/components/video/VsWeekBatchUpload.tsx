@@ -21,6 +21,7 @@ import {
   listRecentVsWeekStarts,
   recordedDateForWeekDay,
   sortRowsByDayNumber,
+  previewDialogKeyAction,
   validateUniqueDayNumbers,
   vsWeekdayLongName,
   VS_WEEK_BATCH_MAX_FILES,
@@ -78,6 +79,7 @@ export function VsWeekBatchUpload(props: {
   allianceTag: string | null;
   initialJobIds?: string[];
   disabled?: boolean;
+  onPersistedJobIds?: (jobIds: string[]) => void;
 }) {
   const t = useTranslations("video.batch");
   const tc = useTranslations("common");
@@ -105,6 +107,9 @@ export function VsWeekBatchUpload(props: {
   const [shotDragOver, setShotDragOver] = useState(false);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const videoPreviewUrlRef = useRef<string | null>(null);
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewOpenerRef = useRef<HTMLElement | null>(null);
+  const announcedJobIds = useRef(false);
   const offersScreenshotDrag = useSyncExternalStore(
     () => () => {},
     () => screenshotDropOffersDrag({
@@ -152,20 +157,18 @@ export function VsWeekBatchUpload(props: {
     if (ids.length === 0) return;
     void fetch(`/api/tools/video-upload/batch?jobIds=${encodeURIComponent(ids.join(","))}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { jobs?: Array<{ jobId: string; fileName: string | null; probe: VsDayProbe | null; recordedDate: string | null }> } | null) => {
+      .then((data: { jobs?: Array<{ jobId: string; fileName: string | null; probe: VsDayProbe | null; preview?: string | null; recordedDate: string | null }> } | null) => {
         if (!data?.jobs) return;
-        setVideos(
-          data.jobs.map((job) => ({
+        setVideos((current) => current.length > 0 ? current : data.jobs!.map((job) => ({
             key: job.jobId,
             file: null,
             fileName: job.fileName ?? job.jobId,
             jobId: job.jobId,
             dayNumber: dayNumberFromRecordedDate(job.recordedDate) ?? (job.probe?.status === "detected" ? job.probe.dayNumber : null),
             probe: job.probe,
-            preview: null,
+            preview: job.preview ? `data:image/jpeg;base64,${job.preview}` : null,
             detecting: false,
-          })),
-        );
+          })));
       })
       .catch(() => undefined);
   }, [props.initialJobIds]);
@@ -190,7 +193,17 @@ export function VsWeekBatchUpload(props: {
     };
   }
 
+  const onPersistedJobIds = props.onPersistedJobIds;
+  const persistedJobKey = videos.flatMap((video) => (video.jobId ? [video.jobId] : [])).join(",");
+
+  useEffect(() => {
+    if (!persistedJobKey && !announcedJobIds.current) return;
+    announcedJobIds.current = persistedJobKey.length > 0;
+    onPersistedJobIds?.(persistedJobKey ? persistedJobKey.split(",") : []);
+  }, [onPersistedJobIds, persistedJobKey]);
+
   function openVideoPreview(file: File) {
+    previewOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setVideoPreviewUrl((current) => {
       if (current) URL.revokeObjectURL(current);
       const url = URL.createObjectURL(file);
@@ -205,6 +218,8 @@ export function VsWeekBatchUpload(props: {
       videoPreviewUrlRef.current = null;
       return null;
     });
+    previewOpenerRef.current?.focus();
+    previewOpenerRef.current = null;
   }
 
   useEffect(() => () => {
@@ -213,6 +228,33 @@ export function VsWeekBatchUpload(props: {
       videoPreviewUrlRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!videoPreviewUrl) return;
+    const dialog = previewDialogRef.current;
+    if (!dialog) return;
+    const focusable = () => [...dialog.querySelectorAll<HTMLElement>("button, video, a[href], [tabindex]:not([tabindex='-1'])")]
+      .filter((element) => !element.hasAttribute("disabled"));
+    const initial = focusable();
+    (initial[0] ?? dialog).focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      const items = focusable();
+      const active = document.activeElement;
+      const action = previewDialogKeyAction({
+        key: event.key,
+        shiftKey: event.shiftKey,
+        activeInside: active instanceof Node && dialog.contains(active),
+        activeIsFirst: items.length === 0 || active === items[0],
+        activeIsLast: items.length === 0 || active === items[items.length - 1],
+      });
+      if (action !== "close") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeVideoPreview();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [videoPreviewUrl]);
 
   async function onVideos(list: File[]) {
     const next = list.slice(0, VS_WEEK_BATCH_MAX_FILES).map((file) => ({
@@ -894,9 +936,12 @@ export function VsWeekBatchUpload(props: {
           onClick={closeVideoPreview}
         >
           <div
+            ref={previewDialogRef}
             role="dialog"
+            aria-modal="true"
             aria-label={tc("preview")}
-            className="w-full max-w-sm space-y-3"
+            tabIndex={-1}
+            className="w-full max-w-sm space-y-3 outline-none"
             onClick={(event) => event.stopPropagation()}
           >
             <video src={videoPreviewUrl} controls autoPlay className="w-full rounded-lg bg-black" />

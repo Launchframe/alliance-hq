@@ -12,6 +12,49 @@ export type VsDayProbe = {
   timestampSeconds: number | null;
 };
 
+/** Cropped middle-frame JPEG stored with the probe so a refresh can redraw the strip. */
+export const VS_DAY_PREVIEW_MAX_BYTES = 250_000;
+
+export type StoredVsDayProbe = VsDayProbe & {
+  previewJpegBase64?: string;
+};
+
+export function vsDayPreviewJpeg(probe: StoredVsDayProbe | null | undefined): string | null {
+  const value = probe?.previewJpegBase64?.trim() ?? "";
+  if (!value || value.length > Math.ceil((VS_DAY_PREVIEW_MAX_BYTES * 4) / 3) + 4) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return null;
+  return value;
+}
+
+export function vsDayProbeForClient(probe: StoredVsDayProbe | null | undefined): VsDayProbe | null {
+  if (!probe?.status) return null;
+  return {
+    status: probe.status,
+    dayNumber: probe.dayNumber ?? null,
+    frameIndex: probe.frameIndex ?? null,
+    timestampSeconds: probe.timestampSeconds ?? null,
+  };
+}
+
+export function attachVsDayPreview(probe: VsDayProbe, previewJpegBase64: string | null): StoredVsDayProbe {
+  const preview = vsDayPreviewJpeg({ ...probe, previewJpegBase64: previewJpegBase64 ?? undefined });
+  return preview ? { ...probe, previewJpegBase64: preview } : probe;
+}
+
+/** Escape closes the video preview. Tabbing off either end of the trap closes it too. */
+export function previewDialogKeyAction(input: {
+  key: string;
+  shiftKey: boolean;
+  activeInside: boolean;
+  activeIsFirst: boolean;
+  activeIsLast: boolean;
+}): "close" | "ignore" {
+  if (input.key === "Escape") return "close";
+  if (input.key !== "Tab") return "ignore";
+  if (!input.activeInside || (input.shiftKey ? input.activeIsFirst : input.activeIsLast)) return "close";
+  return "ignore";
+}
+
 /** 0-based index of the middle frame. `floor(totalFrames / 2)`. */
 export function medianFrameIndex(totalFrames: number): number {
   if (!Number.isFinite(totalFrames) || totalFrames < 1) return 0;
