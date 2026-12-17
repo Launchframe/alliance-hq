@@ -17,9 +17,10 @@ describe("trains-day-actions", () => {
     expect(canOfficerChangeTemplateForDate("2026-06-16", today)).toBe(true);
   });
 
-  it("blocks roll/spin on past days", () => {
-    expect(canRollForDate("2026-06-14", today)).toBe(false);
+  it("allows roll/spin on past unlocked days so officers can catch up", () => {
+    expect(canRollForDate("2026-06-14", today)).toBe(true);
     expect(canRollForDate(today, today)).toBe(true);
+    expect(canRollForDate("2026-06-16", today)).toBe(true);
   });
 
   it("allows manual pick on past days", () => {

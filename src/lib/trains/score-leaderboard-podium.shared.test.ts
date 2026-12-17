@@ -25,6 +25,12 @@ describe("resolveScoreLeaderboardKind", () => {
     ).toBe("vs_push");
   });
 
+  it("returns vs_push for Economic Victory (same prior-day VS board)", () => {
+    expect(
+      resolveScoreLeaderboardKind({ rule: { kind: "economic_victory" } }),
+    ).toBe("vs_push");
+  });
+
   it("returns vr_push for a Top VR board", () => {
     expect(
       resolveScoreLeaderboardKind({ rule: { kind: "vr_top_n", topN: 5 } }),
