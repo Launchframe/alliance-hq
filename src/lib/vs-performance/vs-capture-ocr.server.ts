@@ -77,16 +77,32 @@ async function readVsCaptureImage(
   const oriented = await sharp(image).metadata();
   const width = oriented.width!;
   const height = oriented.height!;
-  const baseTop = Math.floor(height * (kind === "weekly_overview" ? config.weekTop : config.dayTop));
+  const bandTop = Math.floor(height * (kind === "weekly_overview" ? config.weekTop : config.dayTop));
   const baseWidth = Math.floor(width * config.baseWidth);
   const baseHeight = Math.floor(height * (kind === "weekly_overview" ? config.weekHeight : config.dayHeight));
-  const main = sharp(image).extract({ left: Math.floor(width * config.baseLeft), top: baseTop, width: baseWidth, height: baseHeight }).resize({ width: config.processedWidth });
-  let lines = await runTesseract(await main.clone().grayscale().normalize().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 });
-  let title = findVsCaptureTitle(kind, lines, config.processedWidth);
-  if (!title) {
-    lines = await runTesseract(await main.clone().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 });
-    title = findVsCaptureTitle(kind, lines, config.processedWidth);
+  const left = Math.floor(width * config.baseLeft);
+
+  async function recognize(top: number, bandHeight: number) {
+    const extractTop = Math.max(0, Math.min(top, height - 1));
+    const extractHeight = Math.max(1, Math.min(bandHeight, height - extractTop));
+    const main = sharp(image).extract({ left, top: extractTop, width: baseWidth, height: extractHeight }).resize({ width: config.processedWidth });
+    let lines = await runTesseract(await main.clone().grayscale().normalize().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 });
+    let title = findVsCaptureTitle(kind, lines, config.processedWidth);
+    if (!title) {
+      lines = await runTesseract(await main.clone().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 });
+      title = findVsCaptureTitle(kind, lines, config.processedWidth);
+    }
+    return { lines, title, baseTop: extractTop };
   }
+
+  // Phone shots keep the dialog in the middle band. A tight crop puts the title
+  // above that band, so search the whole frame before giving up.
+  let recognized = await recognize(bandTop, baseHeight);
+  if (!recognized.title?.bbox && (bandTop > 0 || baseHeight < height)) {
+    recognized = await recognize(0, height);
+  }
+  const { lines, title } = recognized;
+  const baseTop = recognized.baseTop;
   if (!title?.bbox) throw new VsPerformanceError("capture_failed", 422);
   if (kind === "weekly_overview" && requireWeeklyRows) {
     const days = new Set(lines.flatMap(line => {

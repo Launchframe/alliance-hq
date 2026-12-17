@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
 import { findVsCaptureTitle, parseVsCaptureImage, parseVsCaptureImageAuto } from "./vs-capture-ocr.server";
@@ -74,6 +75,18 @@ describe("parseVsCaptureImage redacted game fixtures", () => {
 describe("parseVsCaptureImageAuto kind detection", () => {
   it("detects the completed Day 2 screenshot as daily with exact totals", async () => {
     const candidate = await parseVsCaptureImageAuto(readFileSync("src/lib/vs-performance/fixtures/vs-day-two-completed-redacted.png"));
+    expect(candidate.kind).toBe("daily_totals");
+    expect(candidate.day).toBe(2);
+    expect(candidate.leftScore).toBe("2241713380");
+    expect(candidate.rightScore).toBe("2222858900");
+  }, 300_000);
+
+  it("reads the same Day 2 dialog when the screenshot is cropped tight around it", async () => {
+    const cropped = await sharp(readFileSync("src/lib/vs-performance/fixtures/vs-day-two-completed-redacted.png"))
+      .extract({ left: 0, top: 220, width: 400, height: 200 })
+      .png()
+      .toBuffer();
+    const candidate = await parseVsCaptureImageAuto(cropped);
     expect(candidate.kind).toBe("daily_totals");
     expect(candidate.day).toBe(2);
     expect(candidate.leftScore).toBe("2241713380");
