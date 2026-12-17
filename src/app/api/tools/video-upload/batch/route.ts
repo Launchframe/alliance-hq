@@ -10,7 +10,9 @@ import { resolveVideoJobAccess } from "@/lib/video/video-job-access.server";
 import {
   recordedDateForWeekDay,
   validateUniqueDayNumbers,
-  type VsDayProbe,
+  vsDayPreviewJpeg,
+  vsDayProbeForClient,
+  type StoredVsDayProbe,
 } from "@/lib/video/vs-week-batch.shared";
 import { vsWeekStartSchema } from "@/lib/vs-performance/weekly-plan.shared";
 import { initializeVsVideoEvidence } from "@/lib/vs-performance/video-evidence.server";
@@ -62,12 +64,14 @@ export async function GET(request: Request) {
     if ((job.scoreTarget ?? job.category) !== "vs-performance") {
       return NextResponse.json({ error: "invalid", code: "invalid" }, { status: 400 });
     }
+    const stored = (job.vsDayProbe as StoredVsDayProbe | null) ?? null;
     jobs.push({
       jobId: job.id,
       fileName: job.fileName,
       status: job.status,
       recordedDate: job.recordedDate,
-      probe: (job.vsDayProbe as VsDayProbe | null) ?? null,
+      probe: vsDayProbeForClient(stored),
+      preview: vsDayPreviewJpeg(stored),
     });
   }
   return NextResponse.json({ jobs });

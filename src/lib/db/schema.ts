@@ -1254,7 +1254,7 @@ export const videoJobs = pgTable("video_jobs", {
   recordedDate: text("recorded_date"),
   /** Median-frame Daily Rank day probe for a week batch upload. */
   vsDayProbe: jsonb("vs_day_probe").$type<
-    import("@/lib/video/vs-week-batch.shared").VsDayProbe | null
+    import("@/lib/video/vs-week-batch.shared").StoredVsDayProbe | null
   >(),
   /** Alliance Star commendation (when enabled) */
   commendationId: text("commendation_id"),

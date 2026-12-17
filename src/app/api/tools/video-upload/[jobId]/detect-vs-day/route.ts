@@ -13,7 +13,13 @@ import { cropJpegTopQuarter, extractMedianFrameJpeg } from "@/lib/video/frame-ex
 import { detectDailyRankDay } from "@/lib/video/vs-daily-rank-day.server";
 import { resolveJobVideoStorageKey } from "@/lib/video/resolve-job-video-storage";
 import { resolveVideoJobAccess } from "@/lib/video/video-job-access.server";
-import type { VsDayProbe } from "@/lib/video/vs-week-batch.shared";
+import {
+  attachVsDayPreview,
+  vsDayPreviewJpeg,
+  vsDayProbeForClient,
+  type StoredVsDayProbe,
+  type VsDayProbe,
+} from "@/lib/video/vs-week-batch.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +42,11 @@ export async function POST(_request: Request, { params }: Props) {
     return NextResponse.json({ error: "invalid", code: "invalid" }, { status: 400 });
   }
   if (job.vsDayProbe) {
-    return NextResponse.json({ probe: job.vsDayProbe, preview: null });
+    const stored = job.vsDayProbe as StoredVsDayProbe;
+    return NextResponse.json({
+      probe: vsDayProbeForClient(stored),
+      preview: vsDayPreviewJpeg(stored),
+    });
   }
 
   const storageKey = await resolveJobVideoStorageKey(job);
@@ -76,7 +86,7 @@ export async function POST(_request: Request, { params }: Props) {
 
   await getDb()
     .update(schema.videoJobs)
-    .set({ vsDayProbe: probe, updatedAt: new Date() })
+    .set({ vsDayProbe: attachVsDayPreview(probe, preview), updatedAt: new Date() })
     .where(eq(schema.videoJobs.id, job.id));
 
   return NextResponse.json({ probe, preview });
