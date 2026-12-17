@@ -78,4 +78,18 @@ describe("Frontline row geometry", () => {
     expect(result.frameTimings.map((timing) => timing.entryCount)).toEqual([0, 1]);
     expect(onProgress.mock.calls).toEqual([[1, 2], [2, 2]]);
   });
+
+  it("stops reading the pinned podium once enough complete reads are collected", async () => {
+    const podiumCrops = ["Slackin", "Stage 5", "x2685", "rra", "Stage 5", "x2704", "Kaos", "Stage 5", "x2670"];
+    let cropCalls = 0;
+    recognize.mockImplementation(async (_image: Buffer, options: { tesseractPsm?: number }) => {
+      if (options.tesseractPsm === 11) return headers;
+      const text = podiumCrops[cropCalls++ % podiumCrops.length]!;
+      return [{ text, confidence: 95 }];
+    });
+    const frames = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(async (index) => ({ index, buffer: await tabImage(0) })));
+    const result = await ocrFrontlineNativeFrames(frames);
+    expect(result.frameTimings.map((timing) => timing.entryCount)).toEqual([3, 3, 3, 3, 3, 0, 0, 0]);
+    expect(cropCalls).toBe(5 * podiumCrops.length);
+  });
 });
