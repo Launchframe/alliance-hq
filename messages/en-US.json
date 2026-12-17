@@ -4361,6 +4361,15 @@
       "targetVip": "VIP",
       "targetBoth": "Both",
       "conductorSection": "Conductor rule",
+      "ruleGroups": {
+        "vsSaveDays": "VS & Save Days",
+        "power": "Power",
+        "rankPools": "Rank pools",
+        "donations": "Donations",
+        "awards": "Awards",
+        "storm": "Storm",
+        "events": "Events"
+      },
       "vipSection": "VIP rule",
       "vipStepTitle": "VIP rule",
       "vipStepCancel": "Cancel — Free choice",

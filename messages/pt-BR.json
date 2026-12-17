@@ -4307,6 +4307,15 @@
       "targetVip": "VIP",
       "targetBoth": "Ambos",
       "conductorSection": "Regra do condutor",
+      "ruleGroups": {
+        "vsSaveDays": "VS e Dias de Save",
+        "power": "Poder",
+        "rankPools": "Rodízios de rank",
+        "donations": "Doações",
+        "awards": "Prêmios",
+        "storm": "Storm",
+        "events": "Eventos"
+      },
       "vipSection": "Regra de VIP",
       "vipStepTitle": "Regra de VIP",
       "vipStepCancel": "Cancelar — Escolha livre",

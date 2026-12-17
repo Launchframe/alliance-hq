@@ -19,8 +19,8 @@ import { RulePaletteBadge } from "@/components/trains/TemplatePaletteBadge";
 import { TopNScopePicker } from "@/components/trains/TopNScopePicker";
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
 import {
-  DAY_RULE_PALETTE,
   RULE_PALETTE_SWATCHES,
+  dayRuleMenuSections,
   paletteEntryOpensEventPicker,
   paletteEntryRequiresScope,
   ruleForPaletteSelection,
@@ -128,6 +128,7 @@ export function TrainMonthToolbar({
   onViewPool,
 }: Props) {
   const t = useTranslations("trains.monthToolbar");
+  const tDayMenu = useTranslations("trains.dayTemplateMenu");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pendingScopeBoard, setPendingScopeBoard] = useState<
     "vs_top_n" | "vr_top_n" | null
@@ -341,24 +342,38 @@ export function TrainMonthToolbar({
 
       {paletteOpen ? (
         <div
-          className="mt-2 flex flex-wrap gap-1.5"
+          className="mt-2 space-y-2"
           data-testid="trains-month-toolbar-palette-menu"
         >
-          {DAY_RULE_PALETTE.map((entry) => {
-            const palette = RULE_PALETTE_SWATCHES[entry.id];
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                data-testid={`trains-month-paint-${entry.id}`}
-                onClick={() => handlePaletteClick(entry.id)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors border-hq-border text-hq-fg hover:bg-hq-canvas hover:ring-1 ${palette.ring}`}
-              >
-                <RulePaletteBadge paletteId={entry.id} shape="square" />
-                {ruleLabels[entry.id] ?? entry.id}
-              </button>
-            );
-          })}
+          {dayRuleMenuSections().map((section) => (
+            <div key={section.id ?? "ungrouped"}>
+              {section.id ? (
+                <p
+                  className="mb-1 text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted"
+                  data-testid={`trains-month-rule-group-${section.id}`}
+                >
+                  {tDayMenu(`ruleGroups.${section.id}`)}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-1.5">
+                {section.entries.map((entry) => {
+                  const palette = RULE_PALETTE_SWATCHES[entry.id];
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      data-testid={`trains-month-paint-${entry.id}`}
+                      onClick={() => handlePaletteClick(entry.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors border-hq-border text-hq-fg hover:bg-hq-canvas hover:ring-1 ${palette.ring}`}
+                    >
+                      <RulePaletteBadge paletteId={entry.id} shape="square" />
+                      {ruleLabels[entry.id] ?? entry.id}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       ) : null}
 

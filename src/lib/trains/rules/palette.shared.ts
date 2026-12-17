@@ -121,6 +121,52 @@ export const DAY_RULE_PALETTE: readonly DayRulePaletteEntry[] = [
   { id: "event_scores", rule: null, opensEventPicker: true },
 ];
 
+/**
+ * Officer-facing menu order. Hotkeys stay on `DAY_RULE_PALETTE` index, so
+ * this list may differ from that array. `null` is the ungrouped top row.
+ * Economic Victory is a VS-score raffle, so it sits with VS & Save Days.
+ */
+export const DAY_RULE_MENU_GROUPS = [
+  { id: null, ruleIds: ["free_choice"] },
+  {
+    id: "vsSaveDays",
+    ruleIds: ["vs_top_n", "pif_weekday", "economic_victory"],
+  },
+  {
+    id: "power",
+    ruleIds: ["thp_week_gain", "thp_week_pct_gain", "pif_heavy_hitter", "vr_top_n"],
+  },
+  {
+    id: "rankPools",
+    ruleIds: ["r4_rotation", "heavy_hitter_pool", "r3_lottery", "r3_award"],
+  },
+  { id: "donations", ruleIds: ["donations_top", "donations_top_n"] },
+  { id: "awards", ruleIds: ["alliance_star_mvp", "recognition"] },
+  { id: "storm", ruleIds: ["storm_award", "storm_top"] },
+  { id: "events", ruleIds: ["event_scores"] },
+] as const;
+
+export type DayRuleMenuGroupId = Exclude<
+  (typeof DAY_RULE_MENU_GROUPS)[number]["id"],
+  null
+>;
+
+export function dayRuleMenuSections(): Array<{
+  id: DayRuleMenuGroupId | null;
+  entries: DayRulePaletteEntry[];
+}> {
+  return DAY_RULE_MENU_GROUPS.map((group) => ({
+    id: group.id,
+    entries: group.ruleIds.map((id) => {
+      const entry = DAY_RULE_PALETTE.find((row) => row.id === id);
+      if (!entry) {
+        throw new Error(`day rule menu is missing palette entry ${id}`);
+      }
+      return entry;
+    }),
+  }));
+}
+
 export function paletteEntry(
   id: DayRulePaletteId,
 ): DayRulePaletteEntry | undefined {

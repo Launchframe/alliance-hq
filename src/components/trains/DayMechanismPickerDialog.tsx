@@ -22,7 +22,7 @@ import {
 } from "@/lib/trains/rules/catalog.shared";
 import { validateConductorRuleOnDate } from "@/lib/trains/rules/derive.shared";
 import {
-  DAY_RULE_PALETTE,
+  dayRuleMenuSections,
   defaultScopeForPaletteId,
   paletteEntryOpensEventPicker,
   paletteEntryRequiresScope,
@@ -308,7 +308,25 @@ export function DayMechanismPickerDialog({
                     </p>
                   ) : null}
                   <div role="listbox" aria-label={tDayMenu("conductorSection")}>
-                    {DAY_RULE_PALETTE.map((entry) => {
+                    {dayRuleMenuSections().map((section) => (
+                      <div
+                        key={section.id ?? "ungrouped"}
+                        role="group"
+                        aria-label={
+                          section.id
+                            ? tDayMenu(`ruleGroups.${section.id}`)
+                            : undefined
+                        }
+                      >
+                        {section.id ? (
+                          <p
+                            className="px-1 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted"
+                            data-testid={`trains-day-rule-group-${section.id}`}
+                          >
+                            {tDayMenu(`ruleGroups.${section.id}`)}
+                          </p>
+                        ) : null}
+                    {section.entries.map((entry) => {
                       const isSelected = selectedPaletteId === entry.id;
                       const scope = isSelected ? scopeForRule(selected) : null;
                       const detailKey = `ruleDetails.${entry.id}` as const;
@@ -423,6 +441,8 @@ export function DayMechanismPickerDialog({
                         </div>
                       );
                     })}
+                      </div>
+                    ))}
                   </div>
                   {selected?.kind === "event_top_x" ? (
                     <div

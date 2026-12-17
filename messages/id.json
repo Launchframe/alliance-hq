@@ -7050,6 +7050,15 @@
     "dayTemplateMenu": {
       "ariaLabel": "Choose a rule for {date}",
       "conductorSection": "Conductor rule",
+      "ruleGroups": {
+        "vsSaveDays": "VS & Hari Save",
+        "power": "Kekuatan",
+        "rankPools": "Pool peringkat",
+        "donations": "Donasi",
+        "awards": "Penghargaan",
+        "storm": "Storm",
+        "events": "Acara"
+      },
       "dialogSubtitle": "This changes today's rule only — this week's template stays the same.",
       "holdHint": "Long press a day to change its rule.",
       "sourceDayWarning": "This rule reads from a VS break day, so its wheel will have no scores. You can still pick manually.",
