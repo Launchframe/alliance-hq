@@ -7664,6 +7664,11 @@
         "podiumAria": "Top three prior-day VS scores",
         "subtitle": "Prior-day VS from {day} — highest scores first.",
         "title": "Top VS scores"
+      },
+      "economicVictory": {
+        "title": "Economic Victory podium",
+        "subtitle": "Closest to the target from the opponent total ÷ minimum-eligible commanders.",
+        "podiumAria": "Top three Economic Victory scores closest to target"
       }
     },
     "scoresReady": {
@@ -9164,7 +9169,14 @@
       "strategy": "Day strategy",
       "title": "Weekly VS plan",
       "undecided": "Undecided",
-      "unrestricted": "Unrestricted"
+      "unrestricted": "Unrestricted",
+      "economicVictory": "Economic Victory",
+      "economicVictoryHint": "Match the opponent by aiming near the shared target once scores are in. Below the floor or far above the target are flagged."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "Score is under the day minimum ({minimum}).",
+      "highFlyerHint": "Well above the target ({target}).",
+      "noShowHint": "No-show — score is 0."
     },
     "podium": {
       "aria": "Top three weekly Price Is Freight commanders",
@@ -9178,7 +9190,12 @@
       "provisional": "Provisional — some Price Is Freight days are unfinished or missing scores.",
       "qualification": "Reach at least 7.2M on every counted day to qualify.",
       "subtitle": "R3 commanders ranked by average distance above 7.2M on qualifying Price Is Freight days.",
-      "title": "The Price Is Freight — weekly podium"
+      "title": "The Price Is Freight — weekly podium",
+      "economicVictoryTitle": "Economic Victory — weekly podium",
+      "economicVictorySubtitle": "Closest to the opponent-derived target among commanders who cleared the minimum.",
+      "hardPushTitle": "Hard Push — weekly podium",
+      "hardPushSubtitle": "Top scores for Hard Push days.",
+      "share": "Share podium image"
     },
     "points": {
       "alliance": "Our alliance: {count}",
@@ -9261,7 +9278,9 @@
       "override": "Train override",
       "overrideHint": "This train’s rule differs from the VS plan. Review before applying the plan again.",
       "preview": "Review train changes",
-      "trainDate": "Train: {date}"
+      "trainDate": "Train: {date}",
+      "weekBefore": "Train week before",
+      "weekAfter": "Train week after"
     },
     "videoEvidence": {
       "addScreenshot": "Add screenshot",
@@ -9320,6 +9339,14 @@
       "next": "Next week",
       "previous": "Previous week",
       "title": "Week of {date}"
+    },
+    "views": {
+      "scores": "Scores",
+      "podium": "Podium"
+    },
+    "sections": {
+      "opponent": "Opponent",
+      "plan": "Weekly plan"
     }
   }
 }

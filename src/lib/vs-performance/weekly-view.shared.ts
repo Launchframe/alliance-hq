@@ -116,6 +116,12 @@ export type VsWeekPayload = {
   };
 };
 
+export type VsPlanPreviewWeekDay = {
+  date: string;
+  before: ConductorRule | null;
+  after: ConductorRule | null;
+};
+
 export type VsPlanPreview = {
   fingerprint: string;
   planVersion: number;
@@ -126,6 +132,11 @@ export type VsPlanPreview = {
     /** `null` = free choice after clearing a prior planned rule (e.g. undecided). */
     after: ConductorRule | null;
     clearConductorName: string | null;
+  }>;
+  /** Full Mon–Sun train weeks affected by the paint, for before/after confirm UI. */
+  trainWeeks: Array<{
+    weekStart: string;
+    days: VsPlanPreviewWeekDay[];
   }>;
   protectedDates: string[];
   scope: string;

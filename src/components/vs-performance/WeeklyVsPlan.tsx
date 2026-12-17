@@ -5,6 +5,7 @@ import { Lock } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Dialog } from "@/components/ui/dialog";
+import { VsTrainWeekPreviewStrip } from "@/components/vs-performance/VsTrainWeekPreviewStrip";
 
 import {
   VS_DAY_POINTS,
@@ -41,6 +42,7 @@ const STRATEGY_KEYS: Record<VsDayStrategy, string> = {
   push: "plan.push",
   hard_save: "plan.hardSave",
   soft_save: "plan.softSave",
+  economic_victory: "plan.economicVictory",
   unrestricted: "plan.unrestricted",
 };
 
@@ -48,6 +50,7 @@ const STRATEGY_ORDER: VsDayStrategy[] = [
   "undecided",
   "push",
   "hard_save",
+  "economic_victory",
   "soft_save",
   "unrestricted",
 ];
@@ -173,9 +176,11 @@ export function WeeklyVsPlan({
   const hint =
     platform === "price_is_freight"
       ? t("plan.freightHint")
-      : platform === "strategic_victory"
-        ? t("plan.strategicHint")
-        : null;
+      : platform === "save_week"
+        ? t("plan.economicVictoryHint")
+        : platform === "strategic_victory"
+          ? t("plan.strategicHint")
+          : null;
 
   const days = useMemo(() => {
     if (editing && draft) return draft.days;
@@ -190,6 +195,10 @@ export function WeeklyVsPlan({
     );
     const scope = scopeForRule(rule);
     return scope != null ? `${label} ${scope}` : label;
+  }
+
+  function strategyLabel(strategy: VsDayStrategy): string {
+    return t(STRATEGY_KEYS[strategy]);
   }
 
   function startEdit() {
@@ -473,7 +482,7 @@ export function WeeklyVsPlan({
                   >
                     {STRATEGY_ORDER.map((s) => (
                       <option key={s} value={s}>
-                        {t(STRATEGY_KEYS[s])}
+                        {strategyLabel(s)}
                       </option>
                     ))}
                   </select>
@@ -500,7 +509,7 @@ export function WeeklyVsPlan({
                 </>
               ) : (
                 <span className="text-sm text-hq-fg">
-                  {t(STRATEGY_KEYS[day.strategy])}
+                  {strategyLabel(day.strategy)}
                 </span>
               )}
               {editing && editable && effective?.override ? (
@@ -516,7 +525,7 @@ export function WeeklyVsPlan({
                       }))
                     }
                   />
-                  {t("sync.after")}: {t(STRATEGY_KEYS[day.strategy])}
+                  {t("sync.after")}: {strategyLabel(day.strategy)}
                 </label>
               ) : null}
               <span className="ml-auto flex items-center gap-2 text-xs text-hq-fg-muted">
@@ -664,6 +673,24 @@ export function WeeklyVsPlan({
               {t("sync.preview")}
             </h4>
             <p className="mt-1 text-sm text-hq-fg-muted">{t("sync.body")}</p>
+            {(preview.trainWeeks ?? []).length > 0 ? (
+              <div className="mt-4 space-y-4" data-testid="vs-train-week-preview">
+                {preview.trainWeeks.map((week) => (
+                  <div key={week.weekStart} className="space-y-3">
+                    <VsTrainWeekPreviewStrip
+                      label={t("sync.weekBefore")}
+                      days={week.days}
+                      side="before"
+                    />
+                    <VsTrainWeekPreviewStrip
+                      label={t("sync.weekAfter")}
+                      days={week.days}
+                      side="after"
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : null}
             {preview.changes.length === 0 ? (
               <p className="mt-4 text-sm text-hq-fg-muted">
                 {t("sync.body")}
@@ -672,7 +699,7 @@ export function WeeklyVsPlan({
               <ol className="mt-4 space-y-2">
                 {preview.changes.map((change) => (
                   <li
-                    key={change.scoreDate}
+                    key={`${change.scoreDate}:${change.trainDate}`}
                     className="rounded-lg border border-hq-border p-3 text-sm"
                   >
                     <p className="font-medium text-hq-fg">
