@@ -149,7 +149,7 @@ describe("spinWheelDatesFromList", () => {
     },
   ];
 
-  it("skips past dates, locked days, and days that already have a conductor", () => {
+  it("skips locked days and days that already have a conductor, including past catch-up days", () => {
     expect(
       spinWheelDatesFromList({
         today: "2026-06-11",
@@ -159,10 +159,10 @@ describe("spinWheelDatesFromList", () => {
           { date: "2026-06-11", conductorMemberId: "member-1" },
         ],
       }),
-    ).toEqual([]);
+    ).toEqual(["2026-06-10"]);
   });
 
-  it("returns wheel-eligible future dates from the explicit selection", () => {
+  it("returns wheel-eligible dates from the explicit selection", () => {
     expect(
       spinWheelDatesFromList({
         today: "2026-06-10",

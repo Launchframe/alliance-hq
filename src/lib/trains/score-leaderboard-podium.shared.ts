@@ -31,7 +31,10 @@ function nativeKindForRule(
 ): ScoreLeaderboardKind | null {
   if (!rule) return null;
   if (conductorRuleUsesPriceIsFreightRoll(rule)) return "tpif";
-  if (rule.kind === "vs_top_n") return "vs_push";
+  // Economic Victory draws from the same prior-day VS board as Top VS.
+  if (rule.kind === "vs_top_n" || rule.kind === "economic_victory") {
+    return "vs_push";
+  }
   if (rule.kind === "vr_top_n") return "vr_push";
   if (rule.kind === "donations_top" || rule.kind === "donations_top_n") {
     return "donations";

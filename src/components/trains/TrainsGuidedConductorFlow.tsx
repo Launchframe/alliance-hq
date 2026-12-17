@@ -406,7 +406,9 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : null;
 
   const showSecondaryPickConductor =
-    canManualPick && conductorAction?.onClick !== onPickConductorManual;
+    canManualPick &&
+    conductorAction != null &&
+    conductorAction.onClick !== onPickConductorManual;
 
   const vipAction: PrimaryAction = canSpinVipWheel
     ? { label: t("steps.vip.spin"), onClick: onRollVip }
@@ -415,7 +417,9 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : null;
 
   const showSecondaryPickVip =
-    canManualPickVip && vipAction?.onClick !== onPickVipManual;
+    canManualPickVip &&
+    vipAction != null &&
+    vipAction.onClick !== onPickVipManual;
 
   const prerequisitesStatus = stepStatus(
     "prerequisites",
@@ -793,6 +797,27 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                     })}
                   </p>
                 )
+              ) : null}
+              {vsDataStatus?.required &&
+              !vsDataStatus.ready &&
+              vsDataStatus.kind === "prior_day_vs" ? (
+                <div
+                  className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2"
+                  data-testid="trains-guided-missing-scores"
+                >
+                  <p className="text-sm text-hq-fg">
+                    {t("steps.prerequisites.bodyMissing")}
+                  </p>
+                  {scoreUpload ?? (
+                    <Link
+                      href={videoUploadHref ?? DEFAULT_VIDEO_UPLOAD_HREF}
+                      data-testid="trains-guided-missing-scores-upload"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-400 sm:w-auto"
+                    >
+                      {t("steps.prerequisites.uploadLink")}
+                    </Link>
+                  )}
+                </div>
               ) : null}
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 {conductorAction ? (

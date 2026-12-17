@@ -9,10 +9,8 @@ import {
 describe("train service day guards", () => {
   const today = "2026-06-15";
 
-  it("assertRollAllowed rejects past dates", () => {
-    expect(() => assertRollAllowed("2026-06-14", today)).toThrow(
-      TrainPastDateError,
-    );
+  it("assertRollAllowed allows past unlocked catch-up rolls", () => {
+    expect(() => assertRollAllowed("2026-06-14", today)).not.toThrow();
     expect(() => assertRollAllowed(today, today)).not.toThrow();
   });
 

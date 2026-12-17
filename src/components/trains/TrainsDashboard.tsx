@@ -3286,10 +3286,8 @@ export function TrainsDashboard({
       selectedDate === data.today ? data.rosterDataStatus?.required : false,
     rosterDataReady:
       selectedDate === data.today ? data.rosterDataStatus?.ready : true,
-    vsDataRequired:
-      selectedDate === data.today ? data.vsDataStatus?.required : false,
-    vsDataReady:
-      selectedDate === data.today ? data.vsDataStatus?.ready : true,
+    vsDataRequired: Boolean(vsDataStatusForSelectedDay?.required),
+    vsDataReady: vsDataStatusForSelectedDay?.ready ?? true,
     conductorManualPickAvailable: canPickConductor,
   });
   const showConductorCard =
@@ -3430,16 +3428,14 @@ export function TrainsDashboard({
       buildTrainsGuidedVideoUploadHref({
         trainDate: selectedDate,
         scoreDate: selectedDayScoreStats?.scoreDate,
-        vsDataStatus:
-          selectedDate === data.today ? data.vsDataStatus : null,
+        vsDataStatus: vsDataStatusForSelectedDay,
         leadDays: data.trainConductorLeadTimeDays,
         returnTo: true,
       }),
     [
       selectedDate,
       selectedDayScoreStats?.scoreDate,
-      data.today,
-      data.vsDataStatus,
+      vsDataStatusForSelectedDay,
       data.trainConductorLeadTimeDays,
     ],
   );
@@ -3963,9 +3959,7 @@ export function TrainsDashboard({
                         : { ready: null, eventId: null })
                     : null
                 }
-                vsDataStatus={
-                  selectedDate === data.today ? data.vsDataStatus : null
-                }
+                vsDataStatus={vsDataStatusForSelectedDay}
                 conductorMinimumsDataStatus={conductorMinimumsDataStatus}
                 conductorMinimumsUploadHref={conductorMinimumsUploadHref}
                 scoreStats={selectedDayScoreStats}
@@ -4137,12 +4131,10 @@ export function TrainsDashboard({
                   )}
                 </div>
               ) : null}
-              {selectedDate === data.today &&
-              canSpinConductorWheel &&
-              !canPickConductor &&
-              data.vsDataStatus?.required &&
-              data.vsDataStatus.kind === "prior_day_vs" &&
-              !data.vsDataStatus.ready &&
+              {canSpinConductorWheel &&
+              vsDataStatusForSelectedDay?.required &&
+              vsDataStatusForSelectedDay.kind === "prior_day_vs" &&
+              !vsDataStatusForSelectedDay.ready &&
               !locked ? (
                 <div
                   className="flex flex-col gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/5 px-3 py-2.5"

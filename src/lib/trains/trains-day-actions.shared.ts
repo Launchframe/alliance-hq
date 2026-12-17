@@ -18,9 +18,13 @@ export function dayMechanismPickerTargetDate(selectedDate: string): string {
   return selectedDate;
 }
 
-/** Spin wheel, roll, pick top scorer — live ritual only. */
-export function canRollForDate(date: string, today: string): boolean {
-  return isCalendarDateOnOrAfter(date, today);
+/**
+ * Spin wheel, roll, pick top scorer.
+ * Unlocked past days stay rollable so officers can catch up after painting
+ * (or after a missed spin). Locked days are gated separately.
+ */
+export function canRollForDate(_date: string, _today: string): boolean {
+  return true;
 }
 
 /** Manual conductor/VIP pick — allowed on past and future ritual days. */
