@@ -108,6 +108,8 @@ import {
 import { isDedupeReport } from "@/lib/video/dedupe/merge-report.shared";
 import { maybeCompareDepositSlipFingerprintShadow } from "@/lib/banks/deposit-slip-ocr/deposit-slip-shadow-comparison.server";
 import { isDesertStormVideoTarget } from "@/lib/video/score-targets";
+import { readStormCategoryFromRawExtract } from "@/lib/video/desert-storm-category.shared";
+import { isStormTopCategory } from "@/lib/trains/storm-categories.shared";
 import { parseDesertStormMatchSubmitFields } from "@/lib/video/desert-storm-match-header.shared";
 import { updateAshedDesertStormMatch } from "@/lib/video/ashed-desert-storm-match.server";
 import { submitVsReview, vsEvidenceErrorResponse } from "@/lib/vs-scores/submit.server";
@@ -167,6 +169,7 @@ type SubmitBody = {
   opponentServer?: string;
   opponentTag?: string;
   opponentName?: string;
+  stormCategory?: "total" | "capture" | "gathering" | "kills";
   rows: SubmitRow[];
 };
 
@@ -1341,6 +1344,24 @@ export async function POST(request: Request, { params }: Props) {
         isDesertStormVideoTarget(scoreTargetId) ||
         scoreTargetId === "canyon-storm")
     ) {
+      let stormCategory = isStormTopCategory(body.stormCategory)
+        ? body.stormCategory
+        : null;
+      if (
+        !stormCategory &&
+        job.parseSessionId &&
+        (isDesertStormVideoTarget(scoreTargetId) ||
+          scoreTargetId === "canyon-storm")
+      ) {
+        const [parseSession] = await db
+          .select({ rawExtractJson: schema.parseSessions.rawExtractJson })
+          .from(schema.parseSessions)
+          .where(eq(schema.parseSessions.id, job.parseSessionId))
+          .limit(1);
+        stormCategory = readStormCategoryFromRawExtract(
+          parseSession?.rawExtractJson,
+        );
+      }
       try {
         const ledger = await commitScoreRowsToEventLedger({
           actor: {
@@ -1352,6 +1373,11 @@ export async function POST(request: Request, { params }: Props) {
           eventId: submitContext.hqEventId,
           boardKey: submitContext.boardKey ?? null,
           team: submitContext.team ?? null,
+          category:
+            isDesertStormVideoTarget(scoreTargetId) ||
+            scoreTargetId === "canyon-storm"
+              ? stormCategory
+              : null,
           scoreTargetId,
           rows: activeRows.map((row) => ({
             id: row.id,

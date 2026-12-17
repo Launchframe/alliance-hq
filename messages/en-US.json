@@ -4361,6 +4361,15 @@
       "targetVip": "VIP",
       "targetBoth": "Both",
       "conductorSection": "Conductor rule",
+      "ruleGroups": {
+        "vsSaveDays": "VS & Save Days",
+        "power": "Power",
+        "rankPools": "Rank pools",
+        "donations": "Donations",
+        "awards": "Awards",
+        "storm": "Storm",
+        "events": "Events"
+      },
       "vipSection": "VIP rule",
       "vipStepTitle": "VIP rule",
       "vipStepCancel": "Cancel — Free choice",
@@ -5166,11 +5175,13 @@
       "eventScores": "Event results",
       "donationsTopN": "Top donations",
       "thpWeekGain": "Highest THP gain",
+      "thpWeekPctGain": "THP % gain",
       "economicVictory": "Economic Victory",
       "recognition": "Recognition",
       "allianceStarMvp": "Alliance Star MVP",
       "stormAwardCapture": "Desert Storm capture points",
       "stormAwardMvp": "Storm MVP",
+      "stormTop": "Storm top board",
       "weekRoleBranch": "Push or Economy branch",
       "seasonPhaseBranch": "Season phase branch"
     },
@@ -5191,12 +5202,16 @@
       "donationsTopNPreviousWeek": "Raffle among the top {count} tech donors from last week.",
       "thp_week_gain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
       "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
+      "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
       "economic_victory": "Equal draw among members who hit their minimums and scored above the median score. If 80 members hit their minimums, then rank 40 and better are eligible with equal odds on the draw. Higher scores do not improve the odds of simply being better than rank 50.",
       "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
       "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
       "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
-      "storm_award": "Officer pick from the {event} {team} {role} result.",
-      "stormAward": "Officer pick from the {event} {team} {role} result."
+      "storm_award": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "stormAward": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "storm_top": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner.",
+      "stormTop": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner."
     },
     "mechanismsShort": {
       "vsHighScore": "VS D1",
@@ -5248,6 +5263,7 @@
     "topNScope": {
       "titleVs": "Top VS scope",
       "titleVr": "Top VR scope",
+      "titleThpPct": "THP % gain scope",
       "scopeLabel": "Top {count}",
       "back": "Back",
       "vrLocked": "Need {required} VR reports for Top {count} (have {have})"
@@ -5598,6 +5614,11 @@
     "teamLabel": "Team",
     "teamA": "Team A",
     "teamB": "Team B",
+    "stormCategoryLabel": "Score category",
+    "stormCategoryTotal": "Highest total",
+    "stormCategoryCapture": "Capture points",
+    "stormCategoryGathering": "Gathering points",
+    "stormCategoryKills": "Enemy kills",
     "opponentSection": "Opponent",
     "matchOutcomeLabel": "Outcome",
     "matchOutcomePending": "Pending",

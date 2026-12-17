@@ -15,8 +15,8 @@ import {
   type VipRule,
 } from "@/lib/trains/rules/catalog.shared";
 import {
-  DAY_RULE_PALETTE,
   RULE_PALETTE_SWATCHES,
+  dayRuleMenuSections,
   defaultScopeForPaletteId,
   paletteEntry,
   paletteEntryOpensEventPicker,
@@ -92,6 +92,7 @@ export function TrainRuleTemplateEditor({
   onSave,
 }: Props) {
   const t = useTranslations("settings.trainTemplates");
+  const tDayMenu = useTranslations("trains.dayTemplateMenu");
   const tRules = useTranslations("trains.rules");
   const tEventEvidence = useTranslations("eventEvidence");
   const tNav = useTranslations("nav");
@@ -269,8 +270,16 @@ export function TrainRuleTemplateEditor({
                         <p className="text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted">
                           {t("conductorLabel")}
                         </p>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {DAY_RULE_PALETTE.map((entry) => {
+                        <div className="mt-1.5 space-y-2">
+                          {dayRuleMenuSections().map((section) => (
+                            <div key={section.id ?? "ungrouped"}>
+                              {section.id ? (
+                                <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted">
+                                  {tDayMenu(`ruleGroups.${section.id}`)}
+                                </p>
+                              ) : null}
+                              <div className="flex flex-wrap gap-1.5">
+                          {section.entries.map((entry) => {
                             const selected = paletteId === entry.id;
                             return (
                               <button
@@ -317,6 +326,9 @@ export function TrainRuleTemplateEditor({
                               </button>
                             );
                           })}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
 

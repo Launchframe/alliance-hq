@@ -33,7 +33,7 @@ import {
   type VipRule,
 } from "@/lib/trains/rules/catalog.shared";
 import {
-  DAY_RULE_PALETTE,
+  dayRuleMenuSections,
   paletteEntryOpensEventPicker,
   paletteEntryRequiresScope,
   paletteIdForRule,
@@ -58,7 +58,10 @@ export type DayTemplatePaintSelection = {
 
 type MenuStep =
   | { kind: "conductor" }
-  | { kind: "conductor_scope"; board: "vs_top_n" | "vr_top_n" }
+  | {
+      kind: "conductor_scope";
+      board: "vs_top_n" | "vr_top_n" | "thp_week_pct_gain";
+    }
   | { kind: "vip"; conductorRule: ConductorRule | null }
   | { kind: "vip_scope"; conductorRule: ConductorRule | null }
   | { kind: "vip_vs_min"; conductorRule: ConductorRule | null };
@@ -311,7 +314,23 @@ export function DayTemplateContextMenu({
           </div>
           {step.kind === "conductor" ? (
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
-              {DAY_RULE_PALETTE.map((entry) => {
+              {dayRuleMenuSections().map((section) => (
+                <div
+                  key={section.id ?? "ungrouped"}
+                  role="group"
+                  aria-label={
+                    section.id ? t(`ruleGroups.${section.id}`) : undefined
+                  }
+                >
+                  {section.id ? (
+                    <p
+                      className="px-3 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted"
+                      data-testid={`trains-day-rule-group-${section.id}`}
+                    >
+                      {t(`ruleGroups.${section.id}`)}
+                    </p>
+                  ) : null}
+              {section.entries.map((entry) => {
                 const selected = paletteIdForRule(currentRule) === entry.id;
                 const currentScope = selected ? scopeForRule(currentRule) : null;
                 return (
@@ -325,7 +344,10 @@ export function DayTemplateContextMenu({
                       if (paletteEntryRequiresScope(entry.id)) {
                         setStep({
                           kind: "conductor_scope",
-                          board: entry.id as "vs_top_n" | "vr_top_n",
+                          board: entry.id as
+                            | "vs_top_n"
+                            | "vr_top_n"
+                            | "thp_week_pct_gain",
                         });
                         return;
                       }
@@ -360,6 +382,8 @@ export function DayTemplateContextMenu({
                   </button>
                 );
               })}
+                </div>
+              ))}
             </div>
           ) : step.kind === "vip" || step.kind === "vip_vs_min" ? (
             <>

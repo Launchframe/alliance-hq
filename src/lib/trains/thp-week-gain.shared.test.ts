@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   rankThpWeekGainBoard,
+  rankThpWeekPctGainBoard,
+  selectThpPctTopN,
   thpWeekGain,
+  thpWeekPctGain,
   topThpGainCandidates,
 } from "@/lib/trains/thp-week-gain.shared";
 
@@ -89,5 +92,73 @@ describe("topThpGainCandidates", () => {
         rankThpWeekGainBoard([entry("a", "Alpha", 0), entry("b", "Bravo", -5)]),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("thpWeekPctGain", () => {
+  it("is the relative gain when the baseline is positive", () => {
+    expect(thpWeekPctGain({ lastInWeek: 1_500, lastBefore: 1_000 })).toBe(0.5);
+  });
+
+  it("excludes a missing side, a non-positive baseline, and a non-positive gain", () => {
+    expect(thpWeekPctGain({ lastInWeek: 1_500 })).toBeNull();
+    expect(thpWeekPctGain({ lastInWeek: 100, lastBefore: 0 })).toBeNull();
+    expect(thpWeekPctGain({ lastInWeek: 900, lastBefore: 1_000 })).toBeNull();
+  });
+});
+
+describe("rankThpWeekPctGainBoard", () => {
+  it("ranks by percentage, then absolute gain, and leaves non-growers off", () => {
+    const board = rankThpWeekPctGainBoard([
+      {
+        memberId: "slow",
+        memberName: "Slow",
+        snapshots: { lastInWeek: 2_000, lastBefore: 1_000 },
+      },
+      {
+        memberId: "fast",
+        memberName: "Fast",
+        snapshots: { lastInWeek: 300, lastBefore: 100 },
+      },
+      {
+        memberId: "flat",
+        memberName: "Flat",
+        snapshots: { lastInWeek: 1_000, lastBefore: 1_000 },
+      },
+      {
+        memberId: "new",
+        memberName: "New",
+        snapshots: { lastInWeek: 9_000, lastBefore: 0 },
+      },
+    ]);
+    expect(board.map((row) => row.memberId)).toEqual(["fast", "slow"]);
+    expect(board[0]?.thpWeekPctGain).toBe(2);
+  });
+
+  it("takes the top slice and drops the conductor and time off", () => {
+    const board = rankThpWeekPctGainBoard([
+      {
+        memberId: "a",
+        memberName: "A",
+        snapshots: { lastInWeek: 400, lastBefore: 100 },
+      },
+      {
+        memberId: "b",
+        memberName: "B",
+        snapshots: { lastInWeek: 300, lastBefore: 100 },
+      },
+      {
+        memberId: "c",
+        memberName: "C",
+        snapshots: { lastInWeek: 200, lastBefore: 100 },
+      },
+    ]);
+    const { available } = selectThpPctTopN({
+      board,
+      topN: 3,
+      excludeMemberId: "a",
+      awayMemberIds: new Set(["c"]),
+    });
+    expect(available.map((row) => row.memberId)).toEqual(["b"]);
   });
 });

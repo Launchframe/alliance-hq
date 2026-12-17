@@ -4,6 +4,8 @@ import {
   type ConductorRule,
 } from "@/lib/trains/rules/catalog.shared";
 
+const THP_PCT_TOP_N_SCOPES = [1, 3, 5, 10] as const;
+
 /**
  * The day-rule palette officers paint from.
  *
@@ -31,10 +33,12 @@ export const DAY_RULE_PALETTE_IDS = [
   "donations_top",
   "donations_top_n",
   "thp_week_gain",
+  "thp_week_pct_gain",
   "recognition",
   "alliance_star_mvp",
   "storm_award",
   "economic_victory",
+  "storm_top",
   "event_top_x",
   "event_scores",
 ] as const;
@@ -87,6 +91,11 @@ export const DAY_RULE_PALETTE: readonly DayRulePaletteEntry[] = [
     rule: { kind: "donations_top_n", topN: 10, window: "previous_week" },
   },
   { id: "thp_week_gain", rule: { kind: "thp_week_gain" } },
+  {
+    id: "thp_week_pct_gain",
+    rule: null,
+    scopes: THP_PCT_TOP_N_SCOPES,
+  },
   { id: "recognition", rule: { kind: "recognition" } },
   { id: "alliance_star_mvp", rule: { kind: "alliance_star_mvp" } },
   {
@@ -99,8 +108,64 @@ export const DAY_RULE_PALETTE: readonly DayRulePaletteEntry[] = [
     },
   },
   { id: "economic_victory", rule: { kind: "economic_victory" } },
+  {
+    id: "storm_top",
+    rule: {
+      kind: "storm_top",
+      event: "desert_storm",
+      team: "A",
+      category: "total",
+      topN: 1,
+    },
+  },
   { id: "event_scores", rule: null, opensEventPicker: true },
 ];
+
+/**
+ * Officer-facing menu order. Hotkeys stay on `DAY_RULE_PALETTE` index, so
+ * this list may differ from that array. `null` is the ungrouped top row.
+ * Economic Victory is a VS-score raffle, so it sits with VS & Save Days.
+ */
+export const DAY_RULE_MENU_GROUPS = [
+  { id: null, ruleIds: ["free_choice"] },
+  {
+    id: "vsSaveDays",
+    ruleIds: ["vs_top_n", "pif_weekday", "economic_victory"],
+  },
+  {
+    id: "power",
+    ruleIds: ["thp_week_gain", "thp_week_pct_gain", "pif_heavy_hitter", "vr_top_n"],
+  },
+  {
+    id: "rankPools",
+    ruleIds: ["r4_rotation", "heavy_hitter_pool", "r3_lottery", "r3_award"],
+  },
+  { id: "donations", ruleIds: ["donations_top", "donations_top_n"] },
+  { id: "awards", ruleIds: ["alliance_star_mvp", "recognition"] },
+  { id: "storm", ruleIds: ["storm_award", "storm_top"] },
+  { id: "events", ruleIds: ["event_scores"] },
+] as const;
+
+export type DayRuleMenuGroupId = Exclude<
+  (typeof DAY_RULE_MENU_GROUPS)[number]["id"],
+  null
+>;
+
+export function dayRuleMenuSections(): Array<{
+  id: DayRuleMenuGroupId | null;
+  entries: DayRulePaletteEntry[];
+}> {
+  return DAY_RULE_MENU_GROUPS.map((group) => ({
+    id: group.id,
+    entries: group.ruleIds.map((id) => {
+      const entry = DAY_RULE_PALETTE.find((row) => row.id === id);
+      if (!entry) {
+        throw new Error(`day rule menu is missing palette entry ${id}`);
+      }
+      return entry;
+    }),
+  }));
+}
 
 export function paletteEntry(
   id: DayRulePaletteId,
@@ -126,6 +191,7 @@ export function defaultScopeForPaletteId(
 ): number | null {
   if (id === "vs_top_n") return 10;
   if (id === "vr_top_n") return 3;
+  if (id === "thp_week_pct_gain") return 1;
   return null;
 }
 
@@ -141,6 +207,10 @@ export function ruleForPaletteSelection(
   if (id === "vr_top_n") {
     const scope = VR_TOP_N_SCOPES.find((value) => value === topN);
     return scope ? { kind: "vr_top_n", topN: scope } : null;
+  }
+  if (id === "thp_week_pct_gain") {
+    const scope = THP_PCT_TOP_N_SCOPES.find((value) => value === topN);
+    return scope ? { kind: "thp_week_pct_gain", topN: scope } : null;
   }
   return paletteEntry(id)?.rule ?? null;
 }
@@ -170,6 +240,8 @@ export function paletteIdForRule(
       return "donations_top_n";
     case "thp_week_gain":
       return "thp_week_gain";
+    case "thp_week_pct_gain":
+      return "thp_week_pct_gain";
     case "economic_victory":
       return "economic_victory";
     case "recognition":
@@ -178,6 +250,8 @@ export function paletteIdForRule(
       return "alliance_star_mvp";
     case "storm_award":
       return "storm_award";
+    case "storm_top":
+      return "storm_top";
     case "week_role_branch":
     case "season_phase_branch":
       // Branches are template-only; paint UI shows free choice until resolved.
@@ -191,7 +265,11 @@ export function paletteIdForRule(
 
 /** Scope currently applied, for pre-selecting the scope list. */
 export function scopeForRule(rule: ConductorRule | null): number | null {
-  if (rule?.kind === "vs_top_n" || rule?.kind === "vr_top_n") {
+  if (
+    rule?.kind === "vs_top_n" ||
+    rule?.kind === "vr_top_n" ||
+    rule?.kind === "thp_week_pct_gain"
+  ) {
     return rule.topN;
   }
   return null;
@@ -223,6 +301,8 @@ export const RULE_CELL_STYLES: Record<DayRulePaletteId, string> = {
     "border-amber-400 bg-amber-400/15 text-amber-100 light:bg-amber-100 light:text-amber-800",
   thp_week_gain:
     "border-orange-500 bg-orange-500/15 text-orange-200 light:bg-orange-100 light:text-orange-800",
+  thp_week_pct_gain:
+    "border-orange-400 bg-orange-400/15 text-orange-100 light:bg-orange-50 light:text-orange-800",
   economic_victory:
     "border-lime-500 bg-lime-500/15 text-lime-200 light:bg-lime-100 light:text-lime-800",
   recognition:
@@ -231,6 +311,8 @@ export const RULE_CELL_STYLES: Record<DayRulePaletteId, string> = {
     "border-yellow-500 bg-yellow-500/15 text-yellow-100 light:bg-yellow-100 light:text-yellow-800",
   storm_award:
     "border-stone-500 bg-stone-500/15 text-stone-200 light:bg-stone-100 light:text-stone-800",
+  storm_top:
+    "border-stone-400 bg-stone-400/15 text-stone-100 light:bg-stone-50 light:text-stone-800",
   event_top_x:
     "border-pink-500 bg-pink-500/15 text-pink-200 light:bg-pink-100 light:text-pink-800",
   event_scores:
@@ -253,10 +335,12 @@ export const RULE_PALETTE_SWATCHES: Record<
   donations_top: { swatch: "bg-amber-500", ring: "ring-amber-500" },
   donations_top_n: { swatch: "bg-amber-400", ring: "ring-amber-400" },
   thp_week_gain: { swatch: "bg-orange-500", ring: "ring-orange-500" },
+  thp_week_pct_gain: { swatch: "bg-orange-400", ring: "ring-orange-400" },
   economic_victory: { swatch: "bg-lime-500", ring: "ring-lime-500" },
   recognition: { swatch: "bg-emerald-400", ring: "ring-emerald-400" },
   alliance_star_mvp: { swatch: "bg-yellow-500", ring: "ring-yellow-500" },
   storm_award: { swatch: "bg-stone-500", ring: "ring-stone-500" },
+  storm_top: { swatch: "bg-stone-400", ring: "ring-stone-400" },
   event_top_x: { swatch: "bg-pink-500", ring: "ring-pink-500" },
   event_scores: { swatch: "bg-rose-500", ring: "ring-rose-500" },
 };

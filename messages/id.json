@@ -7050,6 +7050,15 @@
     "dayTemplateMenu": {
       "ariaLabel": "Choose a rule for {date}",
       "conductorSection": "Conductor rule",
+      "ruleGroups": {
+        "vsSaveDays": "VS & Hari Save",
+        "power": "Kekuatan",
+        "rankPools": "Pool peringkat",
+        "donations": "Donasi",
+        "awards": "Penghargaan",
+        "storm": "Storm",
+        "events": "Acara"
+      },
       "dialogSubtitle": "This changes today's rule only — this week's template stays the same.",
       "holdHint": "Long press a day to change its rule.",
       "sourceDayWarning": "This rule reads from a VS break day, so its wheel will have no scores. You can still pick manually.",
@@ -7575,12 +7584,16 @@
       "donationsTopNPreviousWeek": "Raffle among the top {count} tech donors from last week.",
       "thp_week_gain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
       "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
+      "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
       "economic_victory": "Undian setara di antara anggota yang mencapai minimum dan mencetak skor di atas median. Jika 80 anggota mencapai minimum, peringkat 40 dan yang lebih baik ikut undian dengan peluang yang sama. Skor yang lebih tinggi tidak menambah peluang hanya karena lebih baik dari peringkat 50.",
       "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
       "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
       "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
-      "storm_award": "Officer pick from the {event} {team} {role} result.",
-      "stormAward": "Officer pick from the {event} {team} {role} result."
+      "storm_award": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "stormAward": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "storm_top": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner.",
+      "stormTop": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner."
     },
     "rules": {
       "donationsTop": "Top donor",
@@ -7605,11 +7618,13 @@
       "vsTopN": "Top VS",
       "donationsTopN": "Top donations",
       "thpWeekGain": "Highest THP gain",
+      "thpWeekPctGain": "THP % gain",
       "economicVictory": "Kemenangan ekonomi",
       "recognition": "Recognition",
       "allianceStarMvp": "Alliance Star MVP",
       "stormAwardCapture": "Desert Storm capture points",
       "stormAwardMvp": "Storm MVP",
+      "stormTop": "Storm top board",
       "weekRoleBranch": "Push or Economy branch",
       "seasonPhaseBranch": "Season phase branch"
     },
@@ -7835,6 +7850,7 @@
       "back": "Kembali",
       "scopeLabel": "Top {count}",
       "titleVr": "Top VR scope",
+      "titleThpPct": "THP % gain scope",
       "titleVs": "Top VS scope",
       "vrLocked": "Need {required} VR reports for Top {count} (have {have})"
     },
@@ -8636,6 +8652,11 @@
     "summary": "{matched} matched · {total} entries",
     "teamA": "Team A",
     "teamB": "Team B",
+    "stormCategoryLabel": "Score category",
+    "stormCategoryTotal": "Highest total",
+    "stormCategoryCapture": "Capture points",
+    "stormCategoryGathering": "Gathering points",
+    "stormCategoryKills": "Enemy kills",
     "teamLabel": "Team",
     "title": "Review extracted data",
     "unmatched": "Select member…",

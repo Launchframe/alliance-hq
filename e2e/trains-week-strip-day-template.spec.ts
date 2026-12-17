@@ -338,6 +338,47 @@ test.describe("Week strip day template menu", () => {
     // Week presets are not day rules — the day menu only offers rules.
     await expect(page.getByTestId("trains-day-rule-vs_push_week")).toHaveCount(0);
     await expect(page.getByTestId("trains-day-rule-price_is_right")).toHaveCount(0);
+    // Rules are grouped in the officer-approved order; hotkeys stay positional.
+    await expect
+      .poll(async () =>
+        menu.evaluateAll((roots) =>
+          Array.from(
+            roots[0]?.querySelectorAll<HTMLElement>(
+              '[data-testid^="trains-day-rule-group-"], [data-testid^="trains-day-rule-"][role="menuitemradio"]',
+            ) ?? [],
+          ).map((el) =>
+            (el.getAttribute("data-testid") ?? "").replace("trains-day-rule-", ""),
+          ),
+        ),
+      )
+      .toEqual([
+        "free_choice",
+        "group-vsSaveDays",
+        "vs_top_n",
+        "pif_weekday",
+        "economic_victory",
+        "group-power",
+        "thp_week_gain",
+        "thp_week_pct_gain",
+        "pif_heavy_hitter",
+        "vr_top_n",
+        "group-rankPools",
+        "r4_rotation",
+        "heavy_hitter_pool",
+        "r3_lottery",
+        "r3_award",
+        "group-donations",
+        "donations_top",
+        "donations_top_n",
+        "group-awards",
+        "alliance_star_mvp",
+        "recognition",
+        "group-storm",
+        "storm_award",
+        "storm_top",
+        "group-events",
+        "event_scores",
+      ]);
     // Initial focus lands on the checked template, else the first item.
     await expect
       .poll(async () =>
@@ -621,15 +662,18 @@ test.describe("Week strip day template menu", () => {
     await page.goto("/trains");
     await waitForWeekScheduleInteractive(page, fixture.today);
 
-    let corner = { x: 12, y: 12 };
+    let corner = { x: 16, y: 16 };
     await expect(async () => {
       const day = weekDayLocator(page, fixture.today);
       await expect(day).toBeVisible();
       const box = await day.boundingBox();
       expect(box).not.toBeNull();
+      // Stay inside the hit target: a 4px corner miss is easy on a short
+      // viewport once the day-rule palette grows. Bottom-right of the cell
+      // is still enough to require clamp.
       corner = {
-        x: Math.max(4, box!.width - 4),
-        y: Math.max(4, box!.height - 4),
+        x: Math.max(16, box!.width - 16),
+        y: Math.max(16, box!.height - 16),
       };
     }).toPass({ timeout: 15_000 });
     await openDayTemplateMenu(page, fixture.today, corner);

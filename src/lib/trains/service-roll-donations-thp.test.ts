@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   recordDaySpinExclusion: vi.fn(),
   loadDonationBoardForTrainDate: vi.fn(),
   loadThpWeekGainBoardForTrainDate: vi.fn(),
+  loadThpWeekPctGainBoardForTrainDate: vi.fn(),
+  loadStormCategoryBoard: vi.fn(),
   previousWeekRole: { value: null as TrainWeekRole | null },
   seasonPhase: { value: "season" as TrainSeasonPhase },
 }));
@@ -69,6 +71,11 @@ vi.mock("@/lib/trains/donation-board.server", () => ({
 
 vi.mock("@/lib/trains/thp-week-gain.server", () => ({
   loadThpWeekGainBoardForTrainDate: mocks.loadThpWeekGainBoardForTrainDate,
+  loadThpWeekPctGainBoardForTrainDate: mocks.loadThpWeekPctGainBoardForTrainDate,
+}));
+
+vi.mock("@/lib/trains/storm-boards.server", () => ({
+  loadStormCategoryBoard: mocks.loadStormCategoryBoard,
 }));
 
 // Same unwrapping as the real module, with the DB-backed context controlled
@@ -319,6 +326,88 @@ describe("rollForConductor THP week gain", () => {
       rollForConductor({ allianceId: "a1", date: DATE }),
     ).rejects.toMatchObject({
       details: { code: "NO_WHEEL_CANDIDATES", candidateKind: "thp" },
+    });
+  });
+});
+
+describe("rollForConductor THP percentage gain", () => {
+  it("assigns the highest percentage gainer when the scope is 1", async () => {
+    paint({ kind: "thp_week_pct_gain", topN: 1 });
+    mocks.loadThpWeekPctGainBoardForTrainDate.mockResolvedValue({
+      range: { startDate: "2099-06-08", endDate: "2099-06-14" },
+      board: [
+        { memberId: "fast", memberName: "Fast", thpWeekPctGain: 2 },
+        { memberId: "slow", memberName: "Slow", thpWeekPctGain: 0.2 },
+      ],
+    });
+
+    const result = await rollForConductor({ allianceId: "a1", date: DATE });
+
+    expect(result).toMatchObject({ memberId: "fast", isAutomatic: true });
+    expect(mocks.loadThpWeekGainBoardForTrainDate).not.toHaveBeenCalled();
+  });
+
+  it("raffles a wider percentage scope", async () => {
+    paint({ kind: "thp_week_pct_gain", topN: 3 });
+    mocks.loadThpWeekPctGainBoardForTrainDate.mockResolvedValue({
+      range: { startDate: "2099-06-08", endDate: "2099-06-14" },
+      board: [
+        { memberId: "a", memberName: "A", thpWeekPctGain: 3 },
+        { memberId: "b", memberName: "B", thpWeekPctGain: 2 },
+        { memberId: "c", memberName: "C", thpWeekPctGain: 1 },
+      ],
+    });
+
+    const result = await rollForConductor({ allianceId: "a1", date: DATE });
+
+    expect(result.isAutomatic).toBe(false);
+    expect(result.wheelCandidates?.map((row) => row.memberId)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+});
+
+describe("rollForConductor storm top board", () => {
+  it("assigns the top category score for the team", async () => {
+    paint({
+      kind: "storm_top",
+      event: "desert_storm",
+      team: "A",
+      category: "capture",
+      topN: 1,
+    });
+    mocks.loadStormCategoryBoard.mockResolvedValue([
+      { memberId: "cap", memberName: "Cap", eventScore: "50" },
+      { memberId: "other", memberName: "Other", eventScore: "10" },
+    ]);
+
+    const result = await rollForConductor({ allianceId: "a1", date: DATE });
+
+    expect(mocks.loadStormCategoryBoard).toHaveBeenCalledWith({
+      allianceId: "a1",
+      event: "desert_storm",
+      team: "A",
+      category: "capture",
+    });
+    expect(result).toMatchObject({ memberId: "cap", isAutomatic: true });
+  });
+
+  it("asks for a manual vouch when the category board is empty", async () => {
+    paint({
+      kind: "storm_top",
+      event: "canyon_storm",
+      team: "B",
+      category: "kills",
+      topN: 1,
+    });
+    mocks.loadStormCategoryBoard.mockResolvedValue([]);
+
+    await expect(
+      rollForConductor({ allianceId: "a1", date: DATE }),
+    ).rejects.toMatchObject({
+      details: { code: "NO_WHEEL_CANDIDATES", candidateKind: "event" },
     });
   });
 });

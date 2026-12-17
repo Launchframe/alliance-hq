@@ -456,6 +456,9 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [hqEventId, setHqEventId] = useState("");
   const [boardKey, setBoardKey] = useState("");
   const [team, setTeam] = useState<"A" | "B">("A");
+  const [stormCategory, setStormCategory] = useState<
+    "total" | "capture" | "gathering" | "kills"
+  >("total");
   const [matchOutcome, setMatchOutcome] =
     useState<DesertStormMatchOutcome>("pending");
   const [opponentServer, setOpponentServer] = useState("");
@@ -1043,6 +1046,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               theirsTotal?: number | null;
               filledFromOcr?: boolean;
             };
+            stormCategory?: "total" | "capture" | "gathering" | "kills" | null;
           };
           detectedBankContext?: DetectedBankContext | null;
           dedupeReport?: unknown;
@@ -1183,6 +1187,14 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         setMatchOursTotal(ocrHeader.oursTotal);
         setMatchTheirsTotal(ocrHeader.theirsTotal);
         setMatchFilledFromOcr(ocrHeader.filledFromOcr);
+        if (
+          data.parseSession?.stormCategory === "capture" ||
+          data.parseSession?.stormCategory === "gathering" ||
+          data.parseSession?.stormCategory === "kills" ||
+          data.parseSession?.stormCategory === "total"
+        ) {
+          setStormCategory(data.parseSession.stormCategory);
+        }
         if (restored.form) {
           setEventId(restored.form.eventId);
           setHqEventId(restored.form.hqEventId);
@@ -2825,6 +2837,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           hqEventId: scoreTargetMeta?.usesHqEvents ? hqEventId : undefined,
           boardKey: needsBoardPicker ? boardKey : undefined,
           team: scoreTargetMeta?.showTeamSelector ? team : undefined,
+          stormCategory:
+            scoreTargetMeta?.id === "desert-storm" ||
+            scoreTargetMeta?.id === "canyon-storm"
+              ? stormCategory
+              : undefined,
           matchOutcome: scoreTargetMeta?.showMatchOutcome
             ? matchOutcome
             : undefined,
@@ -3570,6 +3587,32 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 if (next !== "A" && next !== "B") return;
                 markDraftDirty();
                 setTeam(next);
+              }}
+            />
+          ) : null}
+          {scoreTargetMeta?.id === "desert-storm" ||
+          scoreTargetMeta?.id === "canyon-storm" ? (
+            <ReviewSegmentedToggle
+              size="sm"
+              ariaLabel={t("stormCategoryLabel")}
+              value={stormCategory}
+              options={[
+                { value: "total", label: t("stormCategoryTotal") },
+                { value: "capture", label: t("stormCategoryCapture") },
+                { value: "gathering", label: t("stormCategoryGathering") },
+                { value: "kills", label: t("stormCategoryKills") },
+              ]}
+              onChange={(next) => {
+                if (
+                  next !== "total" &&
+                  next !== "capture" &&
+                  next !== "gathering" &&
+                  next !== "kills"
+                ) {
+                  return;
+                }
+                markDraftDirty();
+                setStormCategory(next);
               }}
             />
           ) : null}

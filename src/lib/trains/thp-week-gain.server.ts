@@ -11,6 +11,8 @@ import {
 } from "@/lib/trains/previous-week.shared";
 import {
   rankThpWeekGainBoard,
+  rankThpWeekPctGainBoard,
+  type ThpWeekEntry,
   type ThpWeekSnapshots,
 } from "@/lib/trains/thp-week-gain.shared";
 import type { RollCandidate } from "@/lib/trains/types";
@@ -36,10 +38,10 @@ export type ThpWeekGainBoard = {
  * alliance's `commander_alliance_memberships`, so only the active roster can
  * appear.
  */
-export async function loadThpWeekGainBoardForTrainDate(input: {
+async function loadThpWeekEntries(input: {
   allianceId: string;
   trainDate: string;
-}): Promise<ThpWeekGainBoard> {
+}): Promise<{ range: CalendarDateRange; entries: ThpWeekEntry[] }> {
   const range = previousWeekRangeForTrainDate(input.trainDate);
   const { start, endExclusive } = serverDateRangeInstants(range);
   const db = getDb();
@@ -70,7 +72,7 @@ export async function loadThpWeekGainBoardForTrainDate(input: {
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  if (rosterCommanderIds.length === 0) return { range, board: [] };
+  if (rosterCommanderIds.length === 0) return { range, entries: [] };
 
   const events = schema.commanderThpEvents;
   const lastrankBase = and(
@@ -105,22 +107,37 @@ export async function loadThpWeekGainBoardForTrainDate(input: {
 
   const inWeek = new Map(inWeekRows.map((row) => [row.commanderId, row.total]));
   const before = new Map(beforeRows.map((row) => [row.commanderId, row.total]));
-  const board = rankThpWeekGainBoard(
-    activeMembers.map((member) => {
-      const commanderId = commanderIdByMember.get(member.ashedMemberId);
-      const snapshots: Partial<ThpWeekSnapshots> | null = commanderId
-        ? {
-            lastInWeek: inWeek.get(commanderId),
-            lastBefore: before.get(commanderId),
-          }
-        : null;
-      return {
-        memberId: member.ashedMemberId,
-        memberName: member.currentName,
-        snapshots,
-      };
-    }),
-  );
+  const entries: ThpWeekEntry[] = activeMembers.map((member) => {
+    const commanderId = commanderIdByMember.get(member.ashedMemberId);
+    const snapshots: Partial<ThpWeekSnapshots> | null = commanderId
+      ? {
+          lastInWeek: inWeek.get(commanderId),
+          lastBefore: before.get(commanderId),
+        }
+      : null;
+    return {
+      memberId: member.ashedMemberId,
+      memberName: member.currentName,
+      snapshots,
+    };
+  });
 
-  return { range, board };
+  return { range, entries };
+}
+
+export async function loadThpWeekGainBoardForTrainDate(input: {
+  allianceId: string;
+  trainDate: string;
+}): Promise<ThpWeekGainBoard> {
+  const { range, entries } = await loadThpWeekEntries(input);
+  return { range, board: rankThpWeekGainBoard(entries) };
+}
+
+/** Same snapshots as absolute gain, ranked by percentage growth. */
+export async function loadThpWeekPctGainBoardForTrainDate(input: {
+  allianceId: string;
+  trainDate: string;
+}): Promise<ThpWeekGainBoard> {
+  const { range, entries } = await loadThpWeekEntries(input);
+  return { range, board: rankThpWeekPctGainBoard(entries) };
 }

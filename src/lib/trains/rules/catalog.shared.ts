@@ -9,6 +9,7 @@ import {
   VR_TOP_N_SCOPES,
   VS_TOP_N_SCOPES,
 } from "@/lib/trains/conductor-top-n.shared";
+import { STORM_TOP_CATEGORIES } from "@/lib/trains/storm-categories.shared";
 
 /**
  * Typed conductor / VIP rules.
@@ -29,10 +30,12 @@ export const CONDUCTOR_RULE_KINDS = [
   "donations_top",
   "donations_top_n",
   "thp_week_gain",
+  "thp_week_pct_gain",
   "economic_victory",
   "recognition",
   "alliance_star_mvp",
   "storm_award",
+  "storm_top",
   "week_role_branch",
   "season_phase_branch",
   "event_top_x",
@@ -199,6 +202,25 @@ const stormAwardRuleShape = z.object({
   role: z.enum(STORM_AWARD_ROLES),
 });
 
+const thpWeekPctGainRuleShape = z.object({
+  kind: z.literal("thp_week_pct_gain"),
+  topN: z.union([
+    z.literal(1),
+    z.literal(3),
+    z.literal(5),
+    z.literal(10),
+  ]),
+});
+
+/** Scored storm category board. Top 1 assigns automatically. */
+const stormTopRuleShape = z.object({
+  kind: z.literal("storm_top"),
+  event: z.enum(STORM_AWARD_EVENTS),
+  team: z.enum(STORM_AWARD_TEAMS),
+  category: z.enum(STORM_TOP_CATEGORIES),
+  topN: z.literal(1),
+});
+
 const vsTopNConductorShape = z.object({
   kind: z.literal("vs_top_n"),
   topN: z.union([
@@ -239,10 +261,12 @@ const leafConductorRuleSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("donations_top") }),
   donationsTopNRuleShape,
   z.object({ kind: z.literal("thp_week_gain") }),
+  thpWeekPctGainRuleShape,
   z.object({ kind: z.literal("economic_victory") }),
   z.object({ kind: z.literal("recognition") }),
   z.object({ kind: z.literal("alliance_star_mvp") }),
   stormAwardRuleShape,
+  stormTopRuleShape,
   eventTopXConductorShape,
   eventScoresRuleShape,
 ]);
@@ -296,6 +320,8 @@ const leafVipRuleSchema = z.discriminatedUnion("kind", [
     minScore: z.number().int().positive().max(VIP_VS_MIN_SCORE_MAX),
   }),
   stormAwardRuleShape,
+  stormTopRuleShape,
+  thpWeekPctGainRuleShape,
   z.object({ kind: z.literal("recognition") }),
   z.object({
     kind: z.literal("event_top_x"),
@@ -405,6 +431,8 @@ export function conductorRuleIdentity(rule: ConductorRule | null): string {
       return `donations_top_n:${rule.topN}:${rule.window}`;
     case "thp_week_gain":
       return "thp_week_gain";
+    case "thp_week_pct_gain":
+      return `thp_week_pct_gain:${rule.topN}`;
     case "economic_victory":
       return "economic_victory";
     case "recognition":
@@ -413,6 +441,8 @@ export function conductorRuleIdentity(rule: ConductorRule | null): string {
       return "alliance_star_mvp";
     case "storm_award":
       return `storm_award:${rule.event}:${rule.team}:${rule.role}`;
+    case "storm_top":
+      return `storm_top:${rule.event}:${rule.team}:${rule.category}:${rule.topN}`;
     case "week_role_branch":
       return `week_role_branch:push=${conductorRuleIdentity(rule.push)}:economy=${conductorRuleIdentity(rule.economy)}`;
     case "season_phase_branch":
@@ -459,6 +489,12 @@ export function vipRuleIdentity(rule: VipRule | null): string {
   }
   if (rule.kind === "storm_award") {
     return `storm_award:${rule.event}:${rule.team}:${rule.role}`;
+  }
+  if (rule.kind === "storm_top") {
+    return `storm_top:${rule.event}:${rule.team}:${rule.category}:${rule.topN}`;
+  }
+  if (rule.kind === "thp_week_pct_gain") {
+    return `thp_week_pct_gain:${rule.topN}`;
   }
   if (rule.kind === "season_phase_branch") {
     return `season_phase_branch:season=${vipRuleIdentity(rule.season)}:off=${vipRuleIdentity(rule.offSeason)}`;
@@ -514,6 +550,8 @@ export function conductorRuleLabelKey(rule: ConductorRule | null): string {
       return "donationsTopN";
     case "thp_week_gain":
       return "thpWeekGain";
+    case "thp_week_pct_gain":
+      return "thpWeekPctGain";
     case "economic_victory":
       return "economicVictory";
     case "recognition":
@@ -522,6 +560,8 @@ export function conductorRuleLabelKey(rule: ConductorRule | null): string {
       return "allianceStarMvp";
     case "storm_award":
       return rule.role === "capture" ? "stormAwardCapture" : "stormAwardMvp";
+    case "storm_top":
+      return "stormTop";
     case "week_role_branch":
       return "weekRoleBranch";
     case "season_phase_branch":
@@ -546,6 +586,10 @@ export function vipRuleLabelKey(rule: VipRule | null): string {
       return "vipVsMinScore";
     case "storm_award":
       return rule.role === "capture" ? "stormAwardCapture" : "stormAwardMvp";
+    case "storm_top":
+      return "stormTop";
+    case "thp_week_pct_gain":
+      return "thpWeekPctGain";
     case "recognition":
       return "recognition";
     case "season_phase_branch":
