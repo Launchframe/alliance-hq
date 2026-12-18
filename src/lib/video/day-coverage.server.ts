@@ -34,6 +34,7 @@ function linkForJob(job: { id: string; status: string }, videoAvailable: boolean
     jobId: job.id,
     href: dayCoverageJobHref(job.status, job.id),
     videoAvailable,
+    status: job.status,
   };
 }
 

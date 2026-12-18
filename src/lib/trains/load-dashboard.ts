@@ -48,6 +48,11 @@ import {
 import { getPoolSummary } from "@/lib/trains/pool";
 import { loadAllianceTrackDepartMinutes } from "@/lib/trains/alliance-track-depart.server";
 import {
+  toTrainsPendingVsVideo,
+  type TrainsPendingVsVideo,
+} from "@/lib/trains/pending-vs-video-cta.shared";
+import { findDayCoverage } from "@/lib/video/day-coverage.server";
+import {
   DEFAULT_TRAIN_TRACK,
   defaultTrackDepartMinutes,
   parseTrainTrack,
@@ -270,6 +275,11 @@ export type TrainsDashboardPayload = {
   todayScoreStats: TrainDayScoreStats | null;
   /** Per-date score stats for the loaded train week (week view tiles). */
   weekDayScoreStats: Record<string, TrainDayScoreStats | null>;
+  /**
+   * Pending VS video jobs keyed by score recorded date (not train date).
+   * Used to prefer Finalize / View video job over Upload on missing scores.
+   */
+  pendingVsVideoByScoreDate: Record<string, TrainsPendingVsVideo>;
   /** Non-blocking roster readiness for today's conductor actions. */
   rosterDataStatus: TrainsRosterDataStatus | null;
   /** Season VR reporters with highest_base_vr > 0 — Top VR scope locks. */
@@ -311,6 +321,7 @@ const EMPTY_DASHBOARD_FIELDS: Pick<
   | "vsDataStatus"
   | "todayScoreStats"
   | "weekDayScoreStats"
+  | "pendingVsVideoByScoreDate"
   | "rosterDataStatus"
   | "vrReporterCount"
   | "pools"
@@ -337,6 +348,7 @@ const EMPTY_DASHBOARD_FIELDS: Pick<
   vsDataStatus: null,
   todayScoreStats: null,
   weekDayScoreStats: {},
+  pendingVsVideoByScoreDate: {},
   rosterDataStatus: null,
   vrReporterCount: 0,
   pools: {},
@@ -568,6 +580,33 @@ export async function loadTrainsDashboard(
   const vsDataStatus = todayScoreStats
     ? trainDayScoreStatsToVsDataStatus(todayScoreStats)
     : null;
+  const scoreDatesForCoverage = [
+    ...new Set(
+      Object.values(weekDayScoreStats)
+        .map((stats) => stats?.scoreDate)
+        .filter((date): date is string => Boolean(date)),
+    ),
+  ];
+  const coverageByDate =
+    scoreDatesForCoverage.length > 0
+      ? await findDayCoverage({
+          allianceId,
+          scoreTarget: "vs-performance",
+          recordedDates: scoreDatesForCoverage,
+        })
+      : {};
+  const pendingVsVideoByScoreDate: Record<string, TrainsPendingVsVideo> = {};
+  for (const scoreDate of scoreDatesForCoverage) {
+    const pending = coverageByDate[scoreDate]?.pending;
+    if (!pending?.jobId || !pending.status) continue;
+    const mapped = toTrainsPendingVsVideo({
+      scoreDate,
+      jobId: pending.jobId,
+      status: pending.status,
+      href: pending.href,
+    });
+    if (mapped) pendingVsVideoByScoreDate[scoreDate] = mapped;
+  }
   const memberInviteProfiles = await memberInviteProfilesPromise;
   const bothTracks = await loadWeekSchedulePage(sessionId, weekStart, track);
 
@@ -611,6 +650,7 @@ export async function loadTrainsDashboard(
     vsDataStatus,
     todayScoreStats,
     weekDayScoreStats,
+    pendingVsVideoByScoreDate,
     rosterDataStatus,
     vrReporterCount,
     pools,
