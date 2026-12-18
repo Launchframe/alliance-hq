@@ -173,9 +173,17 @@ function fieldScore(values: readonly string[] | undefined): string | null {
     ? [ranked[0]!, ranked[1]!]
     : [ranked[1]!, ranked[0]!];
   const extra = longer[0].length - shorter[0].length;
-  if (longer[0].endsWith(shorter[0]) && extra > 0 && extra <= 2) {
-    const shorterWasClipped = shorter[1].clipped === shorter[1].count;
-    return shorterWasClipped ? longer[0] : shorter[0];
+  if (extra > 0 && extra <= 2) {
+    // Leading digit dropped (crop often prefixes junk): prefer the longer
+    // reading only when the shorter crop was clipped.
+    if (longer[0].endsWith(shorter[0])) {
+      const shorterWasClipped = shorter[1].clipped === shorter[1].count;
+      return shorterWasClipped ? longer[0] : shorter[0];
+    }
+    // Trailing digit dropped: keep the longer shared-prefix reading.
+    if (longer[0].startsWith(shorter[0])) {
+      return longer[0];
+    }
   }
   if (ranked[0]![1].count > ranked[1]![1].count) return ranked[0]![0];
   return null;
