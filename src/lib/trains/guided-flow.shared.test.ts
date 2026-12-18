@@ -9,7 +9,6 @@ import {
 
 const base: GuidedFlowInput = {
   hasConductor: true,
-  vipNeeded: true,
   hasVip: true,
   locked: true,
 };
@@ -26,17 +25,34 @@ describe("currentGuidedStep", () => {
     ).toBe("conductor");
   });
 
-  it("returns lock when conductor assigned but unlocked", () => {
+  it("returns vip when conductor assigned, VIP needed, and VIP missing (before lock)", () => {
     expect(
       currentGuidedStep({
         ...base,
         hasVip: false,
         locked: false,
       }),
+    ).toBe("vip");
+  });
+
+  it("returns lock when conductor and VIP are pending but unlocked", () => {
+    expect(
+      currentGuidedStep({
+        ...base,
+        hasVip: true,
+        locked: false,
+      }),
     ).toBe("lock");
   });
 
-  it("returns vip when locked and VIP needed but missing", () => {
+  it("still asks for a VIP record when the day has no selection rule", () => {
+    expect(
+      currentGuidedStep({
+        ...base,
+        hasVip: false,
+        locked: false,
+      }),
+    ).toBe("vip");
     expect(
       currentGuidedStep({
         ...base,
@@ -44,25 +60,6 @@ describe("currentGuidedStep", () => {
         locked: true,
       }),
     ).toBe("vip");
-  });
-
-  it("skips vip when vipNeeded is false after lock", () => {
-    expect(
-      currentGuidedStep({
-        ...base,
-        vipNeeded: false,
-        hasVip: false,
-        locked: false,
-      }),
-    ).toBe("lock");
-    expect(
-      currentGuidedStep({
-        ...base,
-        vipNeeded: false,
-        hasVip: false,
-        locked: true,
-      }),
-    ).toBe("done");
   });
 
   it("returns done when locked and VIP complete", () => {
@@ -168,7 +165,16 @@ describe("currentGuidedStep", () => {
     ).toBe("conductor");
   });
 
-  it("returns vip when locked with missing VIP even if scores are missing", () => {
+  it("returns vip with missing VIP once scores are ready or the day is locked", () => {
+    expect(
+      currentGuidedStep({
+        ...base,
+        hasVip: false,
+        locked: false,
+        vsDataRequired: true,
+        vsDataReady: true,
+      }),
+    ).toBe("vip");
     expect(
       currentGuidedStep({
         ...base,

@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { getEffectiveSeasonForAlliance } from "@/lib/game-season/sync";
 import { getServerCalendarDate } from "@/lib/trains/game-time";
 import { parseConductorHistoryQueryParams } from "@/lib/trains/conductor-history-query.shared";
 import { resolveTrainRequestContext } from "@/lib/trains/api-context";
-import { listLockedConductorHistory } from "@/lib/trains/repository";
+import {
+  getMemberTrainDutyStats,
+  listLockedConductorHistory,
+} from "@/lib/trains/repository";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 import { requireApiSession } from "@/lib/session";
 import { requireSessionPermission } from "@/lib/rbac/require-permission";
 
@@ -24,24 +27,29 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const query = parseConductorHistoryQueryParams(url.searchParams);
-  const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
-    .seasonKey;
   const maxDate = getServerCalendarDate();
 
   const { rows, total } = await listLockedConductorHistory({
     allianceId: ctx.allianceId,
-    seasonKey,
     maxDate,
     ...query,
   });
+
+  const memberStats = query.memberId
+    ? await getMemberTrainDutyStats(ctx.allianceId, query.memberId, {
+        maxDate,
+      })
+    : null;
 
   return NextResponse.json({
     total,
     offset: query.offset,
     limit: query.limit,
+    memberStats,
     records: rows.map((row) => ({
       id: row.id,
       date: row.date,
+      track: parseTrainTrack(row.track),
       conductorMemberId: row.conductorMemberId,
       conductorMemberName: row.conductorMemberName,
       vipMemberId: row.vipMemberId,

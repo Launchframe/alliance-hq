@@ -184,15 +184,23 @@ async function openDayTemplateMenu(
   position?: { x: number; y: number },
 ) {
   await waitForWeekScheduleInteractive(page, date);
-  const day = weekDayLocator(page, date);
-  await expect(day).toBeVisible();
-  await day.scrollIntoViewIfNeeded();
-  const box = await day.boundingBox();
-  expect(box).not.toBeNull();
-  const clientX = box!.x + (position?.x ?? Math.min(12, box!.width / 2));
-  const clientY = box!.y + (position?.y ?? Math.min(12, box!.height / 2));
-  await page.mouse.click(clientX, clientY, { button: "right" });
-  await expect(page.getByTestId("trains-day-template-menu")).toBeVisible();
+  // The week grid replaces day buttons while the schedule settles, so a single
+  // scroll can land on a detached node. Retry the coordinate click. Locator
+  // clicks fail at the cell corner, where the grid paints over the button.
+  await expect(async () => {
+    const menu = page.getByTestId("trains-day-template-menu");
+    if (await menu.isVisible()) return;
+    const day = weekDayLocator(page, date);
+    await day.scrollIntoViewIfNeeded({ timeout: 2_000 });
+    const box = await day.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(
+      box!.x + (position?.x ?? Math.min(12, box!.width / 2)),
+      box!.y + (position?.y ?? Math.min(12, box!.height / 2)),
+      { button: "right" },
+    );
+    await expect(menu).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 /**
@@ -232,6 +240,22 @@ async function selectDayRule(page: Page, paletteId: string) {
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
     el.click();
   });
+}
+
+/** Finish the long-press VIP step with Free choice (Cancel). */
+async function finishVipStepFreeChoice(page: Page) {
+  const menu = page.getByTestId("trains-day-template-menu");
+  await expect(menu).toHaveAttribute("data-step", "vip");
+  await page.getByTestId("trains-day-vip-cancel-free-choice").click();
+  await expect(menu).toHaveCount(0);
+}
+
+/** Finish the long-press VIP step by picking a concrete VIP rule. */
+async function finishVipStepWithRule(page: Page, vipIdentity: string) {
+  const menu = page.getByTestId("trains-day-template-menu");
+  await expect(menu).toHaveAttribute("data-step", "vip");
+  await page.getByTestId(`trains-day-vip-${vipIdentity}`).click();
+  await expect(menu).toHaveCount(0);
 }
 
 type WeekDayConfigPayload = {
@@ -314,6 +338,47 @@ test.describe("Week strip day template menu", () => {
     // Week presets are not day rules — the day menu only offers rules.
     await expect(page.getByTestId("trains-day-rule-vs_push_week")).toHaveCount(0);
     await expect(page.getByTestId("trains-day-rule-price_is_right")).toHaveCount(0);
+    // Rules are grouped in the officer-approved order; hotkeys stay positional.
+    await expect
+      .poll(async () =>
+        menu.evaluateAll((roots) =>
+          Array.from(
+            roots[0]?.querySelectorAll<HTMLElement>(
+              '[data-testid^="trains-day-rule-group-"], [data-testid^="trains-day-rule-"][role="menuitemradio"]',
+            ) ?? [],
+          ).map((el) =>
+            (el.getAttribute("data-testid") ?? "").replace("trains-day-rule-", ""),
+          ),
+        ),
+      )
+      .toEqual([
+        "free_choice",
+        "group-vsSaveDays",
+        "vs_top_n",
+        "pif_weekday",
+        "economic_victory",
+        "group-power",
+        "thp_week_gain",
+        "thp_week_pct_gain",
+        "pif_heavy_hitter",
+        "vr_top_n",
+        "group-rankPools",
+        "r4_rotation",
+        "heavy_hitter_pool",
+        "r3_lottery",
+        "r3_award",
+        "group-donations",
+        "donations_top",
+        "donations_top_n",
+        "group-awards",
+        "alliance_star_mvp",
+        "recognition",
+        "group-storm",
+        "storm_award",
+        "storm_top",
+        "group-events",
+        "event_scores",
+      ]);
     // Initial focus lands on the checked template, else the first item.
     await expect
       .poll(async () =>
@@ -349,7 +414,7 @@ test.describe("Week strip day template menu", () => {
 
     await openDayTemplateMenu(page, paintDate);
     await selectDayRule(page, "r3_lottery");
-    await expect(page.getByTestId("trains-day-template-menu")).toHaveCount(0);
+    await finishVipStepFreeChoice(page);
 
     await expect
       .poll(async () =>
@@ -392,7 +457,7 @@ test.describe("Week strip day template menu", () => {
 
     await openDayTemplateMenu(page, paintDate);
     await selectDayRule(page, "r4_rotation");
-    await expect(page.getByTestId("trains-day-template-menu")).toHaveCount(0);
+    await finishVipStepFreeChoice(page);
 
     await expect
       .poll(async () =>
@@ -427,7 +492,7 @@ test.describe("Week strip day template menu", () => {
     await selectDayRule(page, "vs_top_n");
     await expect(page.getByTestId("trains-topn-scope-picker")).toBeVisible();
     await page.getByTestId("trains-topn-scope-vs-5").click();
-    await expect(page.getByTestId("trains-day-template-menu")).toHaveCount(0);
+    await finishVipStepFreeChoice(page);
 
     // The scope is part of the painted rule — Top VS can never land without one.
     await expect
@@ -437,7 +502,7 @@ test.describe("Week strip day template menu", () => {
       .toBe("vs_top_n:5");
   });
 
-  test("conductor-only paint preserves the day's event VIP", async ({
+  test("long-press VIP cancel paints Free choice VIP", async ({
     page,
     request,
   }) => {
@@ -451,7 +516,7 @@ test.describe("Week strip day template menu", () => {
       },
       data: {
         dates: [paintDate],
-        vipRule: { kind: "event_top_x", eventKey: "capitol_war", topN: 10 },
+        vipRule: { kind: "donations_second" },
       },
     });
     expect(seedVip.ok(), await seedVip.text()).toBeTruthy();
@@ -462,7 +527,7 @@ test.describe("Week strip day template menu", () => {
 
     await openDayTemplateMenu(page, paintDate);
     await selectDayRule(page, "r3_lottery");
-    await expect(page.getByTestId("trains-day-template-menu")).toHaveCount(0);
+    await finishVipStepFreeChoice(page);
 
     await expect
       .poll(async () =>
@@ -476,7 +541,38 @@ test.describe("Week strip day template menu", () => {
       )
       .toEqual({
         conductor: "rank_pool:r3:wheel",
-        vip: "event_top_x:capitol_war:10",
+        vip: "free_choice",
+      });
+  });
+
+  test("long-press advances to VIP and can paint both rules", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await setupPersistedTrainsWeek(request);
+    const paintDate = pickPaintDateInWeek(fixture);
+
+    await page.context().addCookies(fixture.cookies);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/trains");
+
+    await openDayTemplateMenu(page, paintDate);
+    await selectDayRule(page, "r3_lottery");
+    await finishVipStepWithRule(page, "donations_second");
+
+    await expect
+      .poll(async () =>
+        (
+          await readWeekDayConfigs(
+            request,
+            fixture.cookieHeader,
+            fixture.weekStart,
+          )
+        ).get(paintDate),
+      )
+      .toEqual({
+        conductor: "rank_pool:r3:wheel",
+        vip: "donations_second",
       });
   });
 
@@ -566,13 +662,21 @@ test.describe("Week strip day template menu", () => {
     await page.goto("/trains");
     await waitForWeekScheduleInteractive(page, fixture.today);
 
-    const day = weekDayLocator(page, fixture.today);
-    const box = await day.boundingBox();
-    expect(box).not.toBeNull();
-    await openDayTemplateMenu(page, fixture.today, {
-      x: Math.max(4, box!.width - 4),
-      y: Math.max(4, box!.height - 4),
-    });
+    let corner = { x: 16, y: 16 };
+    await expect(async () => {
+      const day = weekDayLocator(page, fixture.today);
+      await expect(day).toBeVisible();
+      const box = await day.boundingBox();
+      expect(box).not.toBeNull();
+      // Stay inside the hit target: a 4px corner miss is easy on a short
+      // viewport once the day-rule palette grows. Bottom-right of the cell
+      // is still enough to require clamp.
+      corner = {
+        x: Math.max(16, box!.width - 16),
+        y: Math.max(16, box!.height - 16),
+      };
+    }).toPass({ timeout: 15_000 });
+    await openDayTemplateMenu(page, fixture.today, corner);
 
     const menu = page.getByTestId("trains-day-template-menu");
     const pad = 8;
@@ -631,6 +735,7 @@ test.describe("Week strip day template menu", () => {
 
     await openDayTemplateMenu(page, pastDate);
     await selectDayRule(page, "r3_lottery");
+    await finishVipStepFreeChoice(page);
     await expect(page.getByRole("dialog", { name: /paint past train days/i })).toBeVisible();
     await page.getByTestId("trains-past-paint-confirm").click();
     await expect(page.getByRole("dialog", { name: /paint past train days/i })).toHaveCount(0);
@@ -640,5 +745,76 @@ test.describe("Week strip day template menu", () => {
         readDayRule(request, fixture.cookieHeader, fixture.weekStart, pastDate),
       )
       .toBe("rank_pool:r3:wheel");
+  });
+
+  test("month view drafts a palette paint until save", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await setupPersistedTrainsWeek(request);
+    const paintDate = pickPaintDateInWeek(fixture);
+    const before = await readDayRule(
+      request,
+      fixture.cookieHeader,
+      fixture.weekStart,
+      paintDate,
+    );
+
+    await page.context().addCookies(fixture.cookies);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/trains");
+    await page.getByRole("tab", { name: /^month$/i }).click();
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+
+    await page.getByTestId("trains-month-toolbar-palette").click();
+    await page.getByTestId("trains-month-paint-r3_lottery").click();
+    await page
+      .locator(`#hq-app-shell button[data-paint-date="${paintDate}"]`)
+      .first()
+      .click();
+
+    await expect(page.getByTestId("trains-month-toolbar-save")).toBeVisible();
+    expect(
+      await readDayRule(
+        request,
+        fixture.cookieHeader,
+        fixture.weekStart,
+        paintDate,
+      ),
+    ).toBe(before);
+
+    await page.getByTestId("trains-month-toolbar-save").click();
+    await expect
+      .poll(async () =>
+        readDayRule(request, fixture.cookieHeader, fixture.weekStart, paintDate),
+      )
+      .toBe("rank_pool:r3:wheel");
+  });
+
+  test("week chart stacks both tracks and the switcher changes the ritual", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await setupPersistedTrainsWeek(request);
+    await page.context().addCookies(fixture.cookies);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/trains?track=1");
+
+    const shell = page.locator("#hq-app-shell");
+    await expect(shell.getByTestId("trains-track-switch")).toHaveValue("1");
+    await expect(shell.getByTestId("trains-week-track-1")).toBeVisible();
+    await expect(shell.getByTestId("trains-week-track-2")).toBeVisible();
+
+    const trackSwitch = shell.getByTestId("trains-track-switch");
+    // The select is in the server HTML before hydration. A change made in
+    // that window is discarded when React takes over, so retry until the
+    // track navigation sticks.
+    await expect(async () => {
+      if ((await trackSwitch.inputValue()) !== "2") {
+        await trackSwitch.selectOption("2");
+      }
+      await expect(page).toHaveURL(/track=2/, { timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(trackSwitch).toHaveValue("2");
   });
 });

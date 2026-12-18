@@ -25,12 +25,17 @@ import { isVrTopScopeUnlocked } from "@/lib/trains/conductor-top-n.shared";
 import { resolveVsBoardForTrainDate } from "@/lib/trains/vs-score-scope.shared";
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
 import { conductorRulePoolType } from "@/lib/trains/rules/derive.shared";
+import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import {
   buildPriceIsRightWeightedCandidates,
   loadPriceIsRightTicketSettings,
   loadTrainEconomyThreshold,
 } from "@/lib/trains/train-economy-threshold.server";
 import { priceIsRightWeightingActive } from "@/lib/trains/train-price-is-right-tickets.shared";
+import {
+  ECONOMIC_VICTORY_BOARD_LIMIT,
+  selectEconomicVictoryPool,
+} from "@/lib/trains/economic-victory.shared";
 import { classifyVsDataNeed } from "@/lib/trains/vs-data-status.shared";
 import {
   fetchAlliancePriorDayVsScoresByMember,
@@ -85,6 +90,28 @@ async function eligibleCountForDay(
       input.leadDays ?? 0,
     );
     return { eligibleCount: top.filter((member) => !awayMemberIds.has(member.memberId)).length, topN: topBoard.topN };
+  }
+
+  if (rule?.kind === "economic_victory") {
+    const economy = await loadTrainEconomyThreshold(input.allianceId, false);
+    const board = await fetchAllianceVsTopScorersForTrainDate(
+      input.allianceId,
+      input.trainDate,
+      ECONOMIC_VICTORY_BOARD_LIMIT,
+      input.leadDays ?? 0,
+    );
+    const selected = selectEconomicVictoryPool(
+      board.map((candidate) => ({
+        memberId: candidate.memberId,
+        score: candidate.priorDayVsScore ?? 0,
+      })),
+      economy.thresholdPoints,
+    );
+    const pool =
+      selected.status === "ok"
+        ? selected.pool.filter((member) => !awayMemberIds.has(member.memberId))
+        : [];
+    return { eligibleCount: pool.length };
   }
 
   if (rule?.kind === "vr_top_n") {
@@ -155,7 +182,7 @@ export async function loadTrainDayScoreStats(
   input: DayScoreStatsInput,
 ): Promise<TrainDayScoreStats | null> {
   const leadDays = input.leadDays ?? 0;
-  const scoreDayRule =
+  const paintedScoreDayRule =
     input.seasonKey != null
       ? await resolveScoreDayRuleForTrainDate({
           allianceId: input.allianceId,
@@ -165,8 +192,32 @@ export async function loadTrainDayScoreStats(
           scoreDayRule: input.scoreDayRule,
         })
       : (input.scoreDayRule ?? null);
+  const [trainBranches, scoreBranches] = await Promise.all([
+    resolveRuleBranchesForDate({
+      allianceId: input.allianceId,
+      date: input.trainDate,
+      conductorRule: input.rule,
+      vipRule: null,
+    }),
+    paintedScoreDayRule
+      ? resolveRuleBranchesForDate({
+          allianceId: input.allianceId,
+          date: scoreSourceContextForTrainDate(input.trainDate, leadDays)
+            .scoreDate,
+          conductorRule: paintedScoreDayRule,
+          vipRule: null,
+        })
+      : Promise.resolve({
+          conductorRule: null as ConductorRule | null,
+          vipRule: null,
+          conductorBranchUnresolved: false,
+        }),
+  ]);
+  const rule = trainBranches.conductorRule;
+  const scoreDayRule = scoreBranches.conductorRule;
+  const resolvedInput = { ...input, rule };
   const need = classifyVsDataNeed({
-    rule: input.rule,
+    rule,
     trainDate: input.trainDate,
     leadDays,
     scoreDayRule,
@@ -178,13 +229,15 @@ export async function loadTrainDayScoreStats(
 
   if (need.kind === "vr") {
     try {
-      const topN =
-        input.rule?.kind === "vr_top_n" ? input.rule.topN : undefined;
+      const topN = rule?.kind === "vr_top_n" ? rule.topN : undefined;
       const scorers = await fetchNativeVrTopScorers(
         input.allianceId,
         VR_STATUS_LIMIT,
       );
-      const { eligibleCount } = await eligibleCountForDay(input, new Map());
+      const { eligibleCount } = await eligibleCountForDay(
+        resolvedInput,
+        new Map(),
+      );
       return buildTrainDayScoreStats({
         kind: "vr",
         required: true,
@@ -212,7 +265,10 @@ export async function loadTrainDayScoreStats(
       scoreDate,
       input.vsScoresByRecordedDate,
     );
-    const { eligibleCount, topN } = await eligibleCountForDay(input, scores);
+    const { eligibleCount, topN } = await eligibleCountForDay(
+      resolvedInput,
+      scores,
+    );
     return buildTrainDayScoreStats({
       kind: "prior_day_vs",
       required: need.required,

@@ -15,6 +15,7 @@ import {
 import {
   getCurrentPoolGeneration,
   listPoolEntriesInGeneration,
+  movePoolSelectionForDate,
   releasePoolSelectionForDate,
   resolvePoolGenerationForDate,
 } from "@/lib/trains/pool";
@@ -23,10 +24,13 @@ import {
   memberIdsEligibleForPoolType,
 } from "@/lib/trains/rank-history";
 import type { PoolType } from "@/lib/trains/types";
+import { normalizeTrainRecognitionNote } from "@/lib/trains/recognition-commendation.shared";
 import {
   getConductorRecord,
   upsertConductorDraft,
+  upsertTrainRecognitionCommendation,
 } from "@/lib/trains/repository";
+import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import { ensureConductorPoolSeeded } from "@/lib/trains/service";
 import { conductorRulePoolType } from "@/lib/trains/rules/derive.shared";
 import {
@@ -49,8 +53,14 @@ export async function applyManualConductorDraft(input: {
   allowEligibilityOverride?: boolean;
   /** @deprecated alias of allowEligibilityOverride */
   allowSameGenerationReuse?: boolean;
+  /**
+   * Optional officer note stored on the Recognition commendation when the
+   * day's rule is Recognition. Ignored for every other rule.
+   */
+  recognitionNote?: string | null;
   hqUserId?: string | null;
   sessionId?: string | null;
+  track?: import("@/lib/trains/track.shared").TrainTrack;
 }): Promise<typeof import("@/lib/db/schema").trainConductorRecords.$inferSelect> {
   const seasonKey = (await getEffectiveSeasonForAlliance(input.allianceId))
     .seasonKey;
@@ -58,6 +68,8 @@ export async function applyManualConductorDraft(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    undefined,
+    input.track,
   );
   if (existing?.lockedAt) {
     throw new Error("Conductor is already locked for this day.");
@@ -67,8 +79,18 @@ export async function applyManualConductorDraft(input: {
     input.allianceId,
     input.date,
     seasonKey,
+    { track: input.track },
   );
-  const rule = dayConfig.conductorRule;
+  // Week-role / season-phase branches resolve to the leaf that governs pool
+  // handling and the legacy mechanism. An unresolved branch (unmarked previous
+  // week) leaves `rule` null: a manual pick is exactly what that day wants.
+  const { conductorRule: rule } = await resolveRuleBranchesForDate({
+    allianceId: input.allianceId,
+    date: input.date,
+    track: input.track,
+    conductorRule: dayConfig.conductorRule,
+    vipRule: null,
+  });
   const mechanism = encodeLegacyConductorMechanism(rule);
 
   // Price Is Freight draws with replacement, so a manual pick there must not
@@ -86,23 +108,31 @@ export async function applyManualConductorDraft(input: {
     : null;
   const overrideConfirmed = officerConfirmedManualPickOverride(input);
 
-  if (poolType === "r3" || poolType === "r4_plus") {
+  // Depleting R3/R4+ pools and Recognition (R3 award) share the same rank band.
+  const rankGatePool: "r3" | "r4_plus" | null =
+    poolType === "r3" || poolType === "r4_plus"
+      ? poolType
+      : rule?.kind === "recognition"
+        ? "r3"
+        : null;
+  if (rankGatePool) {
     const eligible = await memberIdsEligibleForPoolType(
       input.allianceId,
-      poolType,
+      rankGatePool,
       input.date,
       [input.memberId],
     );
     if (!eligible.has(input.memberId) && !overrideConfirmed) {
       throw new ManualPickEligibilityError(
         "rank_ineligible",
-        rankIneligibleManualPickMessage(poolType),
+        rankIneligibleManualPickMessage(rankGatePool),
       );
     }
   }
   const priorConductorMemberId = existing?.conductorMemberId ?? null;
   const replacingSameMember = priorConductorMemberId === input.memberId;
   let claimPool = false;
+  let transferredPoolStamp = false;
   let poolClaimGeneration: number | undefined;
   if (poolType) {
     if (!replacingSameMember) {
@@ -165,9 +195,45 @@ export async function applyManualConductorDraft(input: {
           } else if (gate.ok) {
             claimPool = true;
             poolClaimGeneration = dateGeneration;
+          } else if (
+            overrideConfirmed &&
+            gate.reason === "already_awarded"
+          ) {
+            // Already spent this generation on another date: move the stamp
+            // so one generation turn cannot cover two conductor days.
+            const livePool =
+              dateGeneration === currentGeneration
+                ? datePool
+                : await listPoolEntriesInGeneration(
+                    input.allianceId,
+                    poolType,
+                    currentGeneration,
+                  );
+            const stamped =
+              livePool.find(
+                (row) =>
+                  row.memberId === input.memberId &&
+                  row.selectedForDate != null &&
+                  row.selectedForDate !== input.date,
+              ) ??
+              datePool.find(
+                (row) =>
+                  row.memberId === input.memberId &&
+                  row.selectedForDate != null &&
+                  row.selectedForDate !== input.date,
+              );
+            if (stamped?.selectedForDate) {
+              await movePoolSelectionForDate(
+                input.allianceId,
+                input.memberId,
+                stamped.selectedForDate,
+                input.date,
+                input.track,
+              );
+              transferredPoolStamp = true;
+            }
           } else if (overrideConfirmed) {
-            // No live slot and not unselected for this date: draft without
-            // inserting a spent/missing member onto the wheel.
+            // Not in this generation: draft without inserting them onto the wheel.
           } else {
             throw new ManualPickEligibilityError(
               gate.reason,
@@ -180,7 +246,10 @@ export async function applyManualConductorDraft(input: {
   }
 
   const eligibilityOverridden =
-    overrideConfirmed && !replacingSameMember && !claimPool;
+    overrideConfirmed &&
+    !replacingSameMember &&
+    !claimPool &&
+    !transferredPoolStamp;
   const overrideAt = eligibilityOverridden ? new Date() : null;
   const overrideBy = eligibilityOverridden
     ? (input.hqUserId?.trim() || null)
@@ -197,15 +266,31 @@ export async function applyManualConductorDraft(input: {
     conductorRankEventId: rankEvent?.id ?? null,
     conductorMechanism: mechanism,
     vipMechanism: encodeLegacyVipMechanism(dayConfig.vipRule) ?? null,
-    // Snapshot today's rule so GET /schedule does not treat a successful
-    // pick as a ghost leftover from the previous paint.
-    conductorRule: rule,
+    // Snapshot today's painted rule so GET /schedule does not treat a
+    // successful pick as a ghost leftover from the previous paint.
+    conductorRule: dayConfig.conductorRule,
     vipRule: dayConfig.vipRule,
     dayConfigId: dayConfig.dayConfigId,
     conductorEligibilityOverridden: eligibilityOverridden ? 1 : 0,
     conductorEligibilityOverriddenAt: overrideAt,
     conductorEligibilityOverriddenByHqUserId: overrideBy,
+    track: input.track,
   });
+
+  const awardedRecognition = rule?.kind === "recognition";
+  if (awardedRecognition) {
+    await upsertTrainRecognitionCommendation({
+      allianceId: input.allianceId,
+      recordId: record.id,
+      ashedMemberId: input.memberId,
+      memberName: input.memberName,
+      recordedDate: input.date,
+      // A new conductor must not inherit the previous person's note.
+      notes:
+        normalizeTrainRecognitionNote(input.recognitionNote) ??
+        (replacingSameMember ? undefined : null),
+    });
+  }
 
   if (eligibilityOverridden) {
     await writeTrainsOfficerAudit({
@@ -226,6 +311,7 @@ export async function applyManualConductorDraft(input: {
           priorConductorMemberId && priorConductorMemberId !== input.memberId,
         ),
         source: "manual",
+        ...(awardedRecognition ? { recognition: true } : {}),
       },
     });
   } else {
@@ -250,6 +336,7 @@ export async function applyManualConductorDraft(input: {
           priorConductorMemberId && priorConductorMemberId !== input.memberId,
         ),
         source: "manual",
+        ...(awardedRecognition ? { recognition: true } : {}),
       },
     });
   }

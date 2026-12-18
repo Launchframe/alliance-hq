@@ -89,6 +89,7 @@ export async function rollEventForTrain(
     expectedEligibilityFingerprint: string;
     acknowledgePollFallback?: boolean;
     seasonKey?: string | null;
+    track?: import("@/lib/trains/track.shared").TrainTrack;
   },
 ): Promise<RollEventForTrainResult> {
   const requestId = input.requestId?.trim();
@@ -171,6 +172,7 @@ export async function rollEventForTrain(
       seasonKey,
       db: tx,
       forUpdate: true,
+      track: input.track,
     });
 
     const eligibility = preview.eligibility;
@@ -208,13 +210,13 @@ export async function rollEventForTrain(
       );
     }
 
-    // VIP draws require a locked conductor; the pure eligibility already
+    // VIP draws need a conductor (pending or locked). Eligibility already
     // excluded the conductor from candidates.
-    const record = await getConductorRecord(actor.allianceId, input.date, seasonKey, tx);
-    if (input.role === "vip" && (!record?.lockedAt || !record.conductorMemberId)) {
+    const record = await getConductorRecord(actor.allianceId, input.date, seasonKey, tx, input.track);
+    if (input.role === "vip" && !record?.conductorMemberId) {
       throwEventDraw(
         "EVENT_NOT_SELECTED",
-        "Lock the conductor before spinning VIP.",
+        "Select a conductor before spinning VIP.",
       );
     }
     if (input.role === "conductor" && record?.lockedAt) {
@@ -254,6 +256,7 @@ export async function rollEventForTrain(
         id: nanoid(),
         allianceId: actor.allianceId,
         date: input.date,
+        track: input.track,
         role: input.role,
         requestId,
         requestSignature: signature,
@@ -278,21 +281,28 @@ export async function rollEventForTrain(
       date: input.date,
       memberId: winnerId,
       memberName: winnerName,
+      track: input.track,
       tx,
     });
 
     if (input.role === "vip") {
-      await assignVipOnLockedConductor({
+      const vipWrite = {
         allianceId: actor.allianceId,
         date: input.date,
         seasonKey,
         vipMemberId: winnerId,
         vipMemberName: winnerName,
-        vipMechanism: "event_scores",
+        vipMechanism: "event_scores" as const,
         vipRule: rule,
         vipEventDrawId: draw.id,
+        track: input.track,
         tx,
-      });
+      };
+      if (record?.lockedAt) {
+        await assignVipOnLockedConductor(vipWrite);
+      } else {
+        await upsertConductorDraft(vipWrite);
+      }
     } else {
       await upsertConductorDraft({
         allianceId: actor.allianceId,
@@ -303,6 +313,7 @@ export async function rollEventForTrain(
         conductorMechanism: "event_scores",
         conductorRule: rule,
         conductorEventDrawId: draw.id,
+        track: input.track,
         tx,
       });
     }

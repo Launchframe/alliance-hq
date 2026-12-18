@@ -25,8 +25,8 @@ import {
 import {
   videoQueueFileIdentity,
   videoQueueFrameProgress,
-  videoQueueTargetLabelKey,
 } from "@/lib/video/video-queue-display.shared";
+import { JobScoreTargetControl } from "@/components/video/JobScoreTargetControl";
 
 type Props = {
   initialJobs: AllianceQueueJob[];
@@ -258,12 +258,6 @@ export function VideoQueueClient({
     return tReview(videoJobFailureReviewMessageKey(classification));
   }
 
-  function targetLabel(scoreTarget: string | null | undefined): string {
-    const key = videoQueueTargetLabelKey(scoreTarget);
-    if (!key) return scoreTarget ?? "—";
-    return t(`targets.${key}` as `targets.${typeof key}`);
-  }
-
   const emptyMessage = t("empty");
 
   return (
@@ -349,7 +343,19 @@ export function VideoQueueClient({
               {job.enqueuedBy ?? "—"}
             </RecordDetailField>
             <RecordDetailField label={t("table.target")}>
-              {targetLabel(job.scoreTarget)}
+              <JobScoreTargetControl
+                jobId={job.id}
+                scoreTarget={job.scoreTarget}
+                status={job.status}
+                labels="queue"
+                onChanged={(next) =>
+                  setJobs((rows) =>
+                    rows.map((row) =>
+                      row.id === job.id ? { ...row, scoreTarget: next } : row,
+                    ),
+                  )
+                }
+              />
             </RecordDetailField>
             <RecordDetailField label={t("table.file")}>
               <span className="wrap-break-word">
@@ -422,8 +428,22 @@ export function VideoQueueClient({
                     >
                       {job.enqueuedBy ?? "—"}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2">
-                      {targetLabel(job.scoreTarget)}
+                    <td className="min-w-[14rem] px-4 py-2">
+                      <JobScoreTargetControl
+                        jobId={job.id}
+                        scoreTarget={job.scoreTarget}
+                        status={job.status}
+                        labels="queue"
+                        onChanged={(next) =>
+                          setJobs((rows) =>
+                            rows.map((row) =>
+                              row.id === job.id
+                                ? { ...row, scoreTarget: next }
+                                : row,
+                            ),
+                          )
+                        }
+                      />
                     </td>
                     <td className="max-w-[11rem] px-4 py-2 text-xs font-normal leading-snug wrap-break-word">
                       {videoQueueFileIdentity(job)}
@@ -615,6 +635,15 @@ function JobActions({
   tAdminJobs: ReturnType<typeof useTranslations>;
 }) {
   const stage = videoJobLifecycleStage(job.status);
+  const needsDay = job.scoreTarget === "vs-performance" && job.status === "pending_approval" && !job.recordedDate;
+  const chooseDay = needsDay ? (
+    <Link
+      href={`/tools/video-upload?scoreTarget=vs-performance&batchJobs=${job.id}`}
+      className={QUEUE_ACTION_LINK_CLASS}
+    >
+      {tUpload("batch.chooseDay")}
+    </Link>
+  ) : null;
   const inspect = canProcess ? (
     <JobInspectLink jobId={job.id} label={tAdminJobs("inspect")} />
   ) : null;
@@ -633,7 +662,8 @@ function JobActions({
   if (stage === "needs_approval" && canProcess) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        {canApproveDirectly ? (
+        {chooseDay}
+        {needsDay ? null : canApproveDirectly ? (
           <button
             type="button"
             disabled={acting}
@@ -738,9 +768,10 @@ function JobActions({
     );
   }
 
-  if (inspect) {
+  if (chooseDay || inspect) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
+        {chooseDay}
         {inspect}
       </div>
     );

@@ -7,6 +7,7 @@ import { getConductorStats } from "@/lib/trains/repository";
 import { confirmConductorMinimumOverride } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ const bodySchema = z.object({
   memberName: z.string().trim().min(1),
   mechanism: z.enum(CONDUCTOR_MECHANISMS),
   overrideReason: z.string().trim().max(500).optional(),
+  track: z.union([z.literal(1), z.literal(2)]).optional(),
 });
 
 import { withTrainCoverage } from "@/lib/time-off/train-coverage-route.server";
@@ -48,6 +50,7 @@ async function post(request: Request) {
       overrideReason: parsed.data.overrideReason,
       sessionId: session.id,
       hqUserId: session.hqUserId,
+      track: parseTrainTrack(parsed.data.track),
     });
 
     const stats = await getConductorStats(ctx.allianceId, result.memberId, {

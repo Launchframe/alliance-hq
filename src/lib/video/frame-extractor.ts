@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import ffmpegStatic from "ffmpeg-static";
 
 import { openingMenuProbeTimestamps } from "@/lib/video/opening-menu-probe.shared";
+import { medianFrameTimestampSeconds } from "@/lib/video/vs-week-batch.shared";
 import { logPipelineStep } from "@/lib/video/pipeline-step-log";
 import type { ExtractionConfig } from "@/lib/video/pass-definitions";
 import {
@@ -112,6 +113,74 @@ export async function probeVideoDurationSeconds(
 ): Promise<number | null> {
   const probe = await probeVideoWithFfmpeg(videoPath);
   return probe.durationSeconds;
+}
+
+export type MedianFrameJpeg = {
+  jpeg: Buffer;
+  frameIndex: number;
+  timestampSeconds: number;
+  totalFrames: number;
+};
+
+/** One JPEG at `floor(totalFrames / 2)`, using duration × fps as the frame count. */
+export async function extractMedianFrameJpeg(
+  videoPath: string,
+): Promise<MedianFrameJpeg | null> {
+  if (!(await ffmpegAvailable())) return null;
+  const probe = await probeVideoWithFfmpeg(videoPath);
+  const median = medianFrameTimestampSeconds(probe.durationSeconds, probe.frameRateFps);
+  if (!median) return null;
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hq-median-frame-"));
+  const outputPath = path.join(tmpDir, "median.jpg");
+  try {
+    await extractFrameAt(
+      resolveFfmpegBinary(),
+      videoPath,
+      outputPath,
+      median.timestampSeconds,
+    );
+    const jpeg = await fs.readFile(outputPath);
+    if (jpeg.length === 0) return null;
+    return {
+      jpeg,
+      frameIndex: median.frameIndex,
+      timestampSeconds: median.timestampSeconds,
+      totalFrames: median.totalFrames,
+    };
+  } catch {
+    return null;
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
+/** Top quarter of a JPEG, scaled to a card-width strip. The VS day tabs sit in that band. */
+export async function cropJpegTopQuarter(jpeg: Buffer): Promise<Buffer | null> {
+  if (!(await ffmpegAvailable())) return null;
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hq-frame-crop-"));
+  const inputPath = path.join(tmpDir, "frame.jpg");
+  const outputPath = path.join(tmpDir, "top.jpg");
+  try {
+    await fs.writeFile(inputPath, jpeg);
+    await execFileAsync(resolveFfmpegBinary(), [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-nostdin",
+      "-y",
+      "-i",
+      inputPath,
+      "-vf",
+      "crop=iw:ih/4:0:0,scale=480:-2",
+      outputPath,
+    ], { maxBuffer: 5 * 1024 * 1024 });
+    const cropped = await fs.readFile(outputPath);
+    return cropped.length > 0 ? cropped : null;
+  } catch {
+    return null;
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 }
 
 export type FrameExtractMode = "scene" | "fps";

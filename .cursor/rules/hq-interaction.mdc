@@ -1,0 +1,33 @@
+---
+description: Interaction rules for HQ UI — no native dialogs, one-click reversible actions, aligned list controls
+globs:
+  - src/components/**/*.tsx
+  - src/app/**/*.tsx
+alwaysApply: false
+---
+
+# HQ interaction
+
+## No native browser dialogs
+
+Never call `window.alert`, `window.confirm`, or `window.prompt`. They break the theme, block the page, and cannot be translated. `src/lib/feedback/no-native-browser-dialogs.test.ts` fails the build when `src/` uses them.
+
+Show errors beside the control that failed ([client-api-error-surfacing.mdc](./client-api-error-surfacing.mdc)). Destructive actions that cannot be undone use an in-app dialog, not the browser.
+
+## Reversible actions are one click
+
+If the officer can undo the action from the resulting screen, do not ask first.
+
+- **Skip** moves the member to the Skipped list. Undo is Unskip there.
+- **Pause** stays on that list until Resume.
+- Bulk undo uses the same list. It does not confirm.
+
+A confirm is for something the product cannot put back.
+
+## Lists keep a straight action column
+
+In a repeating row (eligibility, roster, skipped members), every row’s actions occupy the same width.
+
+- Use a fixed-size icon button with a tooltip and `aria-label`. Do not put the person’s name, or any other variable text, on the button.
+- Skip is a forward icon. Pause is the pause icon. Resume is the play icon.
+- A shared text action such as Pick may stay, as long as that label is identical on every row and the icon buttons beside it stay the same size.

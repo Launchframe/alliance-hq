@@ -12,7 +12,20 @@ export type ConductorWheelSharePreview = {
   blob: Blob;
   url: string;
   filename: string;
+  companion?: {
+    blob: Blob;
+    url: string;
+    filename: string;
+  } | null;
 };
+
+export function releaseConductorWheelSharePreview(
+  preview: ConductorWheelSharePreview | null,
+): void {
+  if (!preview) return;
+  URL.revokeObjectURL(preview.url);
+  if (preview.companion) URL.revokeObjectURL(preview.companion.url);
+}
 
 type Props = {
   open: boolean;
@@ -78,6 +91,14 @@ export function ConductorWheelSharePreviewDialog({
     downloadConductorWheelSharePng(preview.blob, preview.filename);
   }, [preview]);
 
+  const handleDownloadCompanion = useCallback(() => {
+    if (!preview?.companion) return;
+    downloadConductorWheelSharePng(
+      preview.companion.blob,
+      preview.companion.filename,
+    );
+  }, [preview]);
+
   if (!open || !preview) return null;
 
   return (
@@ -90,7 +111,7 @@ export function ConductorWheelSharePreviewDialog({
       onClick={handleClose}
     >
       <div
-        className="flex w-full max-w-md flex-col rounded-2xl border border-hq-border bg-hq-surface p-5 shadow-2xl"
+        className={`flex w-full flex-col rounded-2xl border border-hq-border bg-hq-surface p-5 shadow-2xl ${preview.companion ? "max-w-5xl" : "max-w-md"}`}
         onClick={(event) => event.stopPropagation()}
       >
         <h2
@@ -99,13 +120,25 @@ export function ConductorWheelSharePreviewDialog({
         >
           {t("share.previewTitle")}
         </h2>
-        <div className="mt-4 overflow-hidden rounded-xl border border-hq-border bg-hq-canvas">
-          {/* eslint-disable-next-line @next/next/no-img-element -- blob preview URL */}
-          <img
-            src={preview.url}
-            alt={t("share.previewTitle")}
-            className="mx-auto max-h-[min(60vh,720px)] w-full object-contain"
-          />
+        <div className={`mt-4 grid gap-3 ${preview.companion ? "sm:grid-cols-2" : ""}`}>
+          <div className="overflow-hidden rounded-xl border border-hq-border bg-hq-canvas">
+            {/* eslint-disable-next-line @next/next/no-img-element -- blob preview URL */}
+            <img
+              src={preview.url}
+              alt={t("share.previewTitle")}
+              className="mx-auto max-h-[min(60vh,720px)] w-full object-contain"
+            />
+          </div>
+          {preview.companion ? (
+            <div className="overflow-hidden rounded-xl border border-hq-border bg-hq-canvas">
+              {/* eslint-disable-next-line @next/next/no-img-element -- blob preview URL */}
+              <img
+                src={preview.companion.url}
+                alt={t("share.reportTitle")}
+                className="mx-auto max-h-[min(60vh,720px)] w-full object-contain"
+              />
+            </div>
+          ) : null}
         </div>
         {copyError ? (
           <p className="mt-3 text-center text-sm text-hq-danger" role="alert">
@@ -124,6 +157,16 @@ export function ConductorWheelSharePreviewDialog({
             >
               {t("share.closePreview")}
             </button>
+          {preview.companion ? (
+            <button
+              type="button"
+              data-testid="trains-wheel-share-download-report"
+              onClick={handleDownloadCompanion}
+              className="rounded-lg border border-hq-border px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-canvas"
+            >
+              {t("share.reportDownload")}
+            </button>
+          ) : null}
           <button
             type="button"
             data-testid="trains-wheel-share-download"

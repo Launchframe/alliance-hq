@@ -127,6 +127,8 @@ test.describe("Trains welcome tour", () => {
     await expect(tourDialog).toBeVisible({ timeout: 15_000 });
 
     await tourDialog.getByRole("button", { name: /next/i }).click();
+    await expect(tourDialog).toContainText(/two separate tracks/i);
+    await tourDialog.getByRole("button", { name: /next/i }).click();
     await expect(tourDialog).toContainText(/economy week/i);
     await expect(
       tourDialog.getByRole("button", { name: /^next/i }),

@@ -65,6 +65,8 @@ export function planCurrentGenerationRankEligibilitySync(input: {
   poolType: RankEligibilityPoolType;
   entries: readonly RankPoolEntrySnapshot[];
   members: readonly RankPoolMemberSnapshot[];
+  /** Stay out of this generation and are not re-added while the skip holds. */
+  permanentSkipMemberIds?: ReadonlySet<string>;
 }): RankPoolEligibilityPlan {
   if (input.entries.length === 0) {
     return {
@@ -74,6 +76,7 @@ export function planCurrentGenerationRankEligibilitySync(input: {
     };
   }
 
+  const permanentSkipMemberIds = input.permanentSkipMemberIds ?? new Set<string>();
   const memberById = new Map(
     input.members.map((member) => [member.memberId, member]),
   );
@@ -90,7 +93,9 @@ export function planCurrentGenerationRankEligibilitySync(input: {
     if (isSelected(entry)) continue;
     const member = memberById.get(entry.memberId);
     const eligible =
-      member != null && isRankEligibleForPool(input.poolType, member.rank);
+      member != null &&
+      isRankEligibleForPool(input.poolType, member.rank) &&
+      !permanentSkipMemberIds.has(entry.memberId);
     if (!eligible) {
       unselectedEntryIdsToRemove.push(entry.id);
       continue;
@@ -113,6 +118,7 @@ export function planCurrentGenerationRankEligibilitySync(input: {
   if (generationStillOpen) {
     for (const member of input.members) {
       if (!isRankEligibleForPool(input.poolType, member.rank)) continue;
+      if (permanentSkipMemberIds.has(member.memberId)) continue;
       if (selectedMemberIds.has(member.memberId)) continue;
       if (remainingUnselectedMemberIds.has(member.memberId)) continue;
       membersToAdd.push(member);

@@ -55,11 +55,15 @@ export function shouldShowWheelBlockedManualPick(
 
 export type WheelBlockedReseedLabelKey =
   | "wheelBlocked.buildEligibilityAndRespin"
-  | "wheelBlocked.startNewRotationAndRespin";
+  | "wheelBlocked.startNewRotationAndRespin"
+  | "wheelBlocked.skipLastAndRespin";
 
 export function wheelBlockedReseedLabelKey(
   details: TrainRollErrorDetails,
 ): WheelBlockedReseedLabelKey {
+  if (details.spinBlockReason === "spin_again_last_remaining") {
+    return "wheelBlocked.skipLastAndRespin";
+  }
   if (details.code === "POOL_EMPTY") {
     return "wheelBlocked.buildEligibilityAndRespin";
   }

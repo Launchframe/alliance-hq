@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { nanoid } from "nanoid";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+import { getServerCalendarDate } from "../src/lib/trains/game-time";
 import {
   createAuthenticatedHqSession,
   createAllianceMembership,
@@ -90,8 +91,9 @@ async function gotoTrains(page: Page, fixture: Fixture, path = "/trains") {
   await page.goto(path);
 }
 
+/** Game-server calendar day (UTC−2) — matches the trains hub selected date. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getServerCalendarDate();
 }
 
 /**
@@ -114,12 +116,17 @@ async function waitForTrainsReady(page: Page) {
 
 /** Real right-click at viewport coords so the context menu position is valid. */
 async function openDayContextMenu(page: Page, date: string) {
-  const day = weekDayLocator(page, date);
-  await expect(day).toBeVisible({ timeout: 15_000 });
-  await day.scrollIntoViewIfNeeded();
-  const box = await day.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.click(box!.x + 12, box!.y + 12, { button: "right" });
+  // The week grid replaces day buttons while the schedule settles. Retry the
+  // coordinate click when that node detaches. Do not wait for the menu here:
+  // a member session right-clicks and the menu stays closed.
+  await expect(async () => {
+    const day = weekDayLocator(page, date);
+    await expect(day).toBeVisible({ timeout: 2_000 });
+    await day.scrollIntoViewIfNeeded({ timeout: 2_000 });
+    const box = await day.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(box!.x + 12, box!.y + 12, { button: "right" });
+  }).toPass({ timeout: 15_000 });
 }
 
 /** Open the DayMechanismPickerDialog via the guided flow's Change link. */
@@ -346,7 +353,7 @@ test("guided flow gates an unbound event_scores day with Configure", async ({
 }) => {
   const fixture = await setupAlliance(request);
   const sql = getE2eSql();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   await paintDayRule(sql, {
     allianceId: fixture.allianceId,
     date: today,
@@ -400,7 +407,7 @@ test("event-eligibility preview lists ready leaderboard candidates", async ({
       "Content-Type": "application/json",
     },
     data: {
-      date: new Date().toISOString().slice(0, 10),
+      date: todayIso(),
       role: "conductor",
       rule: warzoneConductorRule(event.id),
     },

@@ -19,13 +19,19 @@ import { RulePaletteBadge } from "@/components/trains/TemplatePaletteBadge";
 import { TopNScopePicker } from "@/components/trains/TopNScopePicker";
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
 import {
-  DAY_RULE_PALETTE,
   RULE_PALETTE_SWATCHES,
+  dayRuleMenuSections,
   paletteEntryOpensEventPicker,
   paletteEntryRequiresScope,
   ruleForPaletteSelection,
   type DayRulePaletteId,
 } from "@/lib/trains/rules/palette.shared";
+
+export type MonthPaintBrush = {
+  paletteId: DayRulePaletteId;
+  /** Null is Free choice — a real rule, not an empty brush. */
+  rule: ConductorRule | null;
+};
 
 type Props = {
   selectedDates: string[];
@@ -33,7 +39,6 @@ type Props = {
   today: string;
   hasConductor: boolean;
   locked: boolean;
-  vipNeeded: boolean;
   canUnlock: boolean;
   canShareImage: boolean;
   canSpinSelected: boolean;
@@ -41,7 +46,11 @@ type Props = {
   ruleLabels: Record<DayRulePaletteId, string>;
   vrReporterCount: number;
   busy?: boolean;
-  onPaint: (dates: string[], rule: ConductorRule | null) => void;
+  brush: MonthPaintBrush | null;
+  onBrushChange: (brush: MonthPaintBrush | null) => void;
+  draftCount: number;
+  onSaveDraft: () => void;
+  onDiscardDraft: () => void;
   /** Event results opens the shared event rule picker for the focus date. */
   onConfigureEvent?: (focusDate: string) => void;
   onSpinSelected: () => void;
@@ -96,7 +105,6 @@ export function TrainMonthToolbar({
   today,
   hasConductor,
   locked,
-  vipNeeded,
   canUnlock,
   canShareImage,
   canSpinSelected,
@@ -104,7 +112,11 @@ export function TrainMonthToolbar({
   ruleLabels,
   vrReporterCount,
   busy = false,
-  onPaint,
+  brush,
+  onBrushChange,
+  draftCount,
+  onSaveDraft,
+  onDiscardDraft,
   onConfigureEvent,
   onSpinSelected,
   onManualPick,
@@ -116,19 +128,18 @@ export function TrainMonthToolbar({
   onViewPool,
 }: Props) {
   const t = useTranslations("trains.monthToolbar");
+  const tDayMenu = useTranslations("trains.dayTemplateMenu");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pendingScopeBoard, setPendingScopeBoard] = useState<
     "vs_top_n" | "vr_top_n" | null
   >(null);
-  const [activePaletteId, setActivePaletteId] =
-    useState<DayRulePaletteId | null>(null);
+  const activePaletteId = brush?.paletteId ?? null;
 
   const selectedCount = selectedDates.length;
-  const hasSelection = selectedCount > 0;
   const singleDay = selectedCount === 1;
 
   const canManualPick = singleDay && !locked;
-  const canManualPickVip = singleDay && locked && vipNeeded;
+  const canManualPickVip = singleDay && hasConductor;
   const canClearPending = singleDay && hasConductor && !locked;
   const canLockUnlock =
     singleDay &&
@@ -138,30 +149,36 @@ export function TrainMonthToolbar({
   const canPool = singleDay;
 
   function handlePaletteClick(paletteId: DayRulePaletteId) {
-    if (!hasSelection) return;
-    // Scoped boards must pick a scope first — painting Top VS from the
-    // toolbar can never fall back to a default scope.
+    // Scoped boards must pick a scope first — the brush can never be a
+    // Top VS / Top VR rule without one.
     if (paletteEntryRequiresScope(paletteId)) {
       setPendingScopeBoard(paletteId as "vs_top_n" | "vr_top_n");
       return;
     }
     if (paletteEntryOpensEventPicker(paletteId)) {
-      setActivePaletteId(paletteId);
       setPaletteOpen(false);
       setPendingScopeBoard(null);
       onConfigureEvent?.(focusDate);
       return;
     }
-    setActivePaletteId(paletteId);
-    onPaint(selectedDates, ruleForPaletteSelection(paletteId));
+    if (brush?.paletteId === paletteId) {
+      onBrushChange(null);
+    } else {
+      onBrushChange({
+        paletteId,
+        rule: ruleForPaletteSelection(paletteId),
+      });
+    }
     setPaletteOpen(false);
     setPendingScopeBoard(null);
   }
 
   function handleScopeSelect(topN: number) {
-    if (!pendingScopeBoard || !hasSelection) return;
-    setActivePaletteId(pendingScopeBoard);
-    onPaint(selectedDates, ruleForPaletteSelection(pendingScopeBoard, topN));
+    if (!pendingScopeBoard) return;
+    onBrushChange({
+      paletteId: pendingScopeBoard,
+      rule: ruleForPaletteSelection(pendingScopeBoard, topN),
+    });
     setPendingScopeBoard(null);
     setPaletteOpen(false);
   }
@@ -171,14 +188,45 @@ export function TrainMonthToolbar({
       className="rounded-xl border border-hq-border bg-hq-surface/60 p-3 shadow-sm"
       data-testid="trains-month-toolbar"
     >
-      <p className="text-xs font-medium text-hq-fg-muted">{t("title")}</p>
-      <p className="mt-0.5 text-[10px] text-hq-fg-subtle">{t("hint")}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-hq-fg-muted">{t("title")}</p>
+          <p className="mt-0.5 text-[10px] text-hq-fg-subtle">{t("hint")}</p>
+        </div>
+        {draftCount > 0 ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              className="text-[10px] font-medium text-hq-fg-muted"
+              data-testid="trains-month-toolbar-draft-count"
+            >
+              {t("draftCount", { count: draftCount })}
+            </span>
+            <button
+              type="button"
+              data-testid="trains-month-toolbar-discard"
+              disabled={busy}
+              onClick={onDiscardDraft}
+              className="rounded-md border border-hq-border px-2 py-1 text-[11px] font-medium text-hq-fg hover:bg-hq-canvas disabled:opacity-40"
+            >
+              {t("discard")}
+            </button>
+            <button
+              type="button"
+              data-testid="trains-month-toolbar-save"
+              disabled={busy}
+              onClick={onSaveDraft}
+              className="rounded-md bg-hq-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40"
+            >
+              {t("save")}
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <div className="relative flex items-center gap-1">
           <ToolbarIconButton
             label={t("palette")}
-            disabled={!hasSelection}
             busy={busy}
             active={paletteOpen || activePaletteId != null}
             testId="trains-month-toolbar-palette"
@@ -292,26 +340,40 @@ export function TrainMonthToolbar({
         </ToolbarIconButton>
       </div>
 
-      {paletteOpen && hasSelection ? (
+      {paletteOpen ? (
         <div
-          className="mt-2 flex flex-wrap gap-1.5"
+          className="mt-2 space-y-2"
           data-testid="trains-month-toolbar-palette-menu"
         >
-          {DAY_RULE_PALETTE.map((entry) => {
-            const palette = RULE_PALETTE_SWATCHES[entry.id];
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                data-testid={`trains-month-paint-${entry.id}`}
-                onClick={() => handlePaletteClick(entry.id)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors border-hq-border text-hq-fg hover:bg-hq-canvas hover:ring-1 ${palette.ring}`}
-              >
-                <RulePaletteBadge paletteId={entry.id} shape="square" />
-                {ruleLabels[entry.id] ?? entry.id}
-              </button>
-            );
-          })}
+          {dayRuleMenuSections().map((section) => (
+            <div key={section.id ?? "ungrouped"}>
+              {section.id ? (
+                <p
+                  className="mb-1 text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted"
+                  data-testid={`trains-month-rule-group-${section.id}`}
+                >
+                  {tDayMenu(`ruleGroups.${section.id}`)}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-1.5">
+                {section.entries.map((entry) => {
+                  const palette = RULE_PALETTE_SWATCHES[entry.id];
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      data-testid={`trains-month-paint-${entry.id}`}
+                      onClick={() => handlePaletteClick(entry.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors border-hq-border text-hq-fg hover:bg-hq-canvas hover:ring-1 ${palette.ring}`}
+                    >
+                      <RulePaletteBadge paletteId={entry.id} shape="square" />
+                      {ruleLabels[entry.id] ?? entry.id}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       ) : null}
 

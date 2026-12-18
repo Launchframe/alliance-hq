@@ -5,6 +5,7 @@ import { resolveTrainRequestContext } from "@/lib/trains/api-context";
 import { swapConductors } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ async function post(request: Request) {
   const body = (await request.json()) as {
     dateA?: string;
     dateB?: string;
+    track?: unknown;
   };
   const dateA = body.dateA?.trim();
   const dateB = body.dateB?.trim();
@@ -42,6 +44,7 @@ async function post(request: Request) {
       allianceId: ctx.allianceId,
       dateA,
       dateB,
+      track: parseTrainTrack(body.track),
     });
     await writeTrainsOfficerAudit({
       sessionId: session.id,

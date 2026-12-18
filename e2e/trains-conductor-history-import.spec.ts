@@ -143,8 +143,9 @@ test.describe("Conductor history import", () => {
 
     await page.context().addCookies(fixture.cookies);
     await page.goto("/trains");
-    await page.getByTestId("trains-history-import-open").scrollIntoViewIfNeeded();
-    await page.getByTestId("trains-history-import-open").click();
+    const historyImport = page.getByTestId("trains-history-import-open");
+    await expect(historyImport).toBeVisible();
+    await historyImport.click();
     await expect(page).toHaveURL(/\/trains\/history-import/);
 
     await page.getByTestId("trains-history-import-paste").fill(

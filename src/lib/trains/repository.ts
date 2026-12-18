@@ -16,13 +16,43 @@ import {
   encodeLegacyConductorMechanism,
   encodeLegacyVipMechanism,
 } from "@/lib/trains/rules/encode.shared";
+import {
+  TRAIN_RECOGNITION_COMMENDATION_TYPE,
+  trainRecognitionCommendationId,
+} from "@/lib/trains/recognition-commendation.shared";
+import {
+  weekRoleForPresetKey,
+  type TrainWeekRole,
+} from "@/lib/trains/rules/resolve.shared";
 import { scheduleWeekStart } from "@/lib/trains/train-week-calendar.shared";
+import {
+  DEFAULT_TRAIN_TRACK,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
 import type { DayConfigInput } from "@/lib/trains/types";
 
 const TRAIN_CAR_COUNT = 5;
 const SLOTS_PER_CAR = 6;
 
 export type TrainsDb = ReturnType<typeof getDb> | AvailabilityTransaction;
+
+/**
+ * Week role a template stamps on its week: `push` for competition / VS push
+ * presets, `economy` for save / economy presets, `null` for everything else
+ * (custom, alliance-authored copies, no template).
+ */
+async function weekRoleForTemplateId(
+  db: TrainsDb,
+  templateId: string | null,
+): Promise<TrainWeekRole | null> {
+  if (!templateId) return null;
+  const [row] = await db
+    .select({ presetKey: schema.trainRuleTemplates.presetKey })
+    .from(schema.trainRuleTemplates)
+    .where(eq(schema.trainRuleTemplates.id, templateId))
+    .limit(1);
+  return weekRoleForPresetKey(row?.presetKey);
+}
 
 export async function withTrainScheduleWriteLock<T>(
   allianceId: string,
@@ -53,9 +83,10 @@ export async function getWeekSchedule(
   allianceId: string,
   weekStart: string,
   seasonKey?: string | null,
-  options?: { db?: TrainsDb; updateSeason?: boolean },
+  options?: { db?: TrainsDb; updateSeason?: boolean; track?: TrainTrack },
 ): Promise<(typeof schema.trainWeekSchedules.$inferSelect) | null> {
   const db = options?.db ?? getDb();
+  const track = options?.track ?? DEFAULT_TRAIN_TRACK;
   const [row] = await db
     .select()
     .from(schema.trainWeekSchedules)
@@ -66,6 +97,7 @@ export async function getWeekSchedule(
           schema.trainWeekSchedules.weekStart,
           scheduleWeekStart(weekStart),
         ),
+        eq(schema.trainWeekSchedules.track, track),
       ),
     )
     .limit(1);
@@ -94,6 +126,7 @@ export async function deleteWeekScheduleAndDayConfigs(
   weekStart: string,
   weekEnd: string,
   db?: AvailabilityTransaction,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<{ deletedSchedule: boolean; deletedDayConfigs: number }> {
   return withTrainScheduleWriteLock(allianceId, db, async (tx) => {
   const deletedDayConfigs = await tx
@@ -101,6 +134,7 @@ export async function deleteWeekScheduleAndDayConfigs(
     .where(
       and(
         eq(schema.trainDayConfigs.allianceId, allianceId),
+        eq(schema.trainDayConfigs.track, track),
         gte(schema.trainDayConfigs.date, weekStart),
         lte(schema.trainDayConfigs.date, weekEnd),
       ),
@@ -116,6 +150,7 @@ export async function deleteWeekScheduleAndDayConfigs(
           schema.trainWeekSchedules.weekStart,
           scheduleWeekStart(weekStart),
         ),
+        eq(schema.trainWeekSchedules.track, track),
       ),
     )
     .returning({ id: schema.trainWeekSchedules.id });
@@ -135,15 +170,33 @@ export async function upsertWeekSchedule(input: {
   seasonKey?: string | null;
   notes?: string | null;
   isPivot?: boolean;
+  /**
+   * Week role for next week's `week_role_branch` rules. Omit to stamp it from
+   * the applied preset (`weekRoleForPresetKey`) when the template changes and
+   * keep the stored value otherwise; pass `null` to clear it.
+   */
+  weekRole?: TrainWeekRole | null;
+  track?: TrainTrack;
   db?: AvailabilityTransaction;
 }): Promise<(typeof schema.trainWeekSchedules.$inferSelect)> {
   return withTrainScheduleWriteLock(input.allianceId, input.db, async (tx) => {
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   const existing = await getWeekSchedule(
     input.allianceId,
     input.weekStart,
     input.seasonKey,
-    { db: tx },
+    { db: tx, track },
   );
+
+  // A changed (or first) template re-stamps the role from its preset key; an
+  // unchanged template keeps whatever is stored, including a manual value.
+  const templateChanged = !existing || existing.templateId !== input.templateId;
+  const weekRole: TrainWeekRole | null | undefined =
+    input.weekRole !== undefined
+      ? input.weekRole
+      : templateChanged
+        ? await weekRoleForTemplateId(tx, input.templateId)
+        : undefined;
 
   if (existing) {
     await tx
@@ -152,11 +205,16 @@ export async function upsertWeekSchedule(input: {
         templateId: input.templateId,
         notes: input.notes ?? null,
         isPivot: input.isPivot ? 1 : 0,
+        ...(weekRole !== undefined ? { weekRole } : {}),
         ...(input.seasonKey ? { seasonKey: input.seasonKey } : {}),
         updatedAt: new Date(),
       })
       .where(eq(schema.trainWeekSchedules.id, existing.id));
-    return { ...existing, templateId: input.templateId };
+    return {
+      ...existing,
+      templateId: input.templateId,
+      ...(weekRole !== undefined ? { weekRole } : {}),
+    };
   }
 
   const id = nanoid();
@@ -164,10 +222,12 @@ export async function upsertWeekSchedule(input: {
     id,
     allianceId: input.allianceId,
     weekStart: scheduleWeekStart(input.weekStart),
+    track,
     seasonKey: input.seasonKey ?? null,
     templateId: input.templateId,
     notes: input.notes ?? null,
     isPivot: input.isPivot ? 1 : 0,
+    weekRole: weekRole ?? null,
   });
 
   const [row] = await tx
@@ -184,6 +244,7 @@ export async function replaceDayConfigs(
   weekScheduleId: string,
   configs: DayConfigInput[],
   db?: AvailabilityTransaction,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<void> {
   return withTrainScheduleWriteLock(allianceId, db, async (tx) => {
   for (const config of configs) {
@@ -194,6 +255,7 @@ export async function replaceDayConfigs(
         weekScheduleId,
         allianceId,
         date: config.date,
+        track,
         conductorRule: config.conductorRule,
         vipRule: config.vipRule,
         sourceTemplateId: config.sourceTemplateId ?? null,
@@ -202,6 +264,7 @@ export async function replaceDayConfigs(
         target: [
           schema.trainDayConfigs.allianceId,
           schema.trainDayConfigs.date,
+          schema.trainDayConfigs.track,
         ],
         set: {
           weekScheduleId,
@@ -218,6 +281,7 @@ export async function replaceDayConfigs(
 export async function getDayConfig(
   allianceId: string,
   date: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<(typeof schema.trainDayConfigs.$inferSelect) | null> {
   const db = getDb();
   const [row] = await db
@@ -227,6 +291,7 @@ export async function getDayConfig(
       and(
         eq(schema.trainDayConfigs.allianceId, allianceId),
         eq(schema.trainDayConfigs.date, date),
+        eq(schema.trainDayConfigs.track, track),
       ),
     )
     .limit(1);
@@ -238,8 +303,9 @@ export async function listDayConfigsForWeek(
   weekStart: string,
   weekEnd: string,
   db: TrainsDb = getDb(),
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<Array<(typeof schema.trainDayConfigs.$inferSelect)>> {
-  return listDayConfigsInRange(allianceId, weekStart, weekEnd, db);
+  return listDayConfigsInRange(allianceId, weekStart, weekEnd, db, track);
 }
 
 export async function listDayConfigsInRange(
@@ -247,6 +313,7 @@ export async function listDayConfigsInRange(
   rangeStart: string,
   rangeEnd: string,
   db: TrainsDb = getDb(),
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<Array<(typeof schema.trainDayConfigs.$inferSelect)>> {
   return db
     .select()
@@ -254,6 +321,7 @@ export async function listDayConfigsInRange(
     .where(
       and(
         eq(schema.trainDayConfigs.allianceId, allianceId),
+        eq(schema.trainDayConfigs.track, track),
         gte(schema.trainDayConfigs.date, rangeStart),
         lte(schema.trainDayConfigs.date, rangeEnd),
       ),
@@ -267,6 +335,7 @@ export async function upsertDayConfigOverride(
   config: DayConfigInput,
   isOverride: boolean,
   db?: AvailabilityTransaction,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<void> {
   return withTrainScheduleWriteLock(allianceId, db, async (tx) => {
   await tx
@@ -276,6 +345,7 @@ export async function upsertDayConfigOverride(
       weekScheduleId,
       allianceId,
       date: config.date,
+      track,
       conductorRule: config.conductorRule,
       vipRule: config.vipRule,
       sourceTemplateId: config.sourceTemplateId ?? null,
@@ -285,6 +355,7 @@ export async function upsertDayConfigOverride(
       target: [
         schema.trainDayConfigs.allianceId,
         schema.trainDayConfigs.date,
+        schema.trainDayConfigs.track,
       ],
       set: {
         weekScheduleId,
@@ -302,8 +373,9 @@ export async function getConductorRecord(
   date: string,
   seasonKey?: string | null,
   db: TrainsDb = getDb(),
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<(typeof schema.trainConductorRecords.$inferSelect) | null> {
-  // One row per alliance+date; seasonKey is metadata updated on upsert, not a lookup filter.
+  // One row per alliance+date+track; seasonKey is metadata, not a lookup filter.
   void seasonKey;
   const [row] = await db
     .select()
@@ -312,6 +384,7 @@ export async function getConductorRecord(
       and(
         eq(schema.trainConductorRecords.allianceId, allianceId),
         eq(schema.trainConductorRecords.date, date),
+        eq(schema.trainConductorRecords.track, track),
       ),
     )
     .limit(1);
@@ -326,6 +399,7 @@ export async function listConductorRecordsForWeek(
   weekEnd: string,
   seasonKey?: string | null,
   db: TrainsDb = getDb(),
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<Array<(typeof schema.trainConductorRecords.$inferSelect)>> {
   return listConductorRecordsInRange(
     allianceId,
@@ -333,6 +407,7 @@ export async function listConductorRecordsForWeek(
     weekEnd,
     seasonKey,
     db,
+    track,
   );
 }
 
@@ -342,6 +417,7 @@ export async function listConductorRecordsInRange(
   rangeEnd: string,
   seasonKey?: string | null,
   db: TrainsDb = getDb(),
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<Array<(typeof schema.trainConductorRecords.$inferSelect)>> {
   const rows = await db
     .select()
@@ -349,6 +425,7 @@ export async function listConductorRecordsInRange(
     .where(
       and(
         eq(schema.trainConductorRecords.allianceId, allianceId),
+        eq(schema.trainConductorRecords.track, track),
         gte(schema.trainConductorRecords.date, rangeStart),
         lte(schema.trainConductorRecords.date, rangeEnd),
       ),
@@ -361,8 +438,12 @@ export async function listConductorRecordsInRange(
 
 export type LockedConductorHistoryQuery = {
   allianceId: string;
-  seasonKey?: string | null;
-  /** Inclusive upper bound — typically server today. Excludes future-locked rows. */
+  /**
+   * Inclusive upper bound — typically server today. Excludes future-locked rows.
+   * Season is intentionally omitted: locked conductor history is a permanent
+   * alliance audit trail across seasons. Current-season VR belongs only to
+   * Top VR / VR-board selection rules.
+   */
   maxDate: string;
   dateFrom?: string;
   dateTo?: string;
@@ -382,14 +463,6 @@ function lockedConductorHistoryWhere(
     lte(schema.trainConductorRecords.date, input.maxDate),
   ];
 
-  if (input.seasonKey) {
-    conditions.push(
-      or(
-        isNull(schema.trainConductorRecords.seasonKey),
-        eq(schema.trainConductorRecords.seasonKey, input.seasonKey),
-      )!,
-    );
-  }
   if (input.dateFrom) {
     conditions.push(gte(schema.trainConductorRecords.date, input.dateFrom));
   }
@@ -478,13 +551,15 @@ export async function upsertConductorDraft(input: {
   conductorEligibilityOverriddenByHqUserId?: string | null;
   conductorEventDrawId?: string | null;
   vipEventDrawId?: string | null;
+  track?: TrainTrack;
   /** Caller-owned transaction; when set the caller holds the schedule lock. */
   tx?: AvailabilityTransaction;
 }): Promise<(typeof schema.trainConductorRecords.$inferSelect)> {
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   const run = async (db: AvailabilityTransaction) => {
   if (!input.tx) await lockAllianceAvailability(db, input.allianceId);
   const [snapshot] = await db.select({ row: schema.trainConductorRecords, version: sql<string>`${schema.trainConductorRecords}.xmin::text` })
-    .from(schema.trainConductorRecords).where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), eq(schema.trainConductorRecords.date, input.date))).for("update");
+    .from(schema.trainConductorRecords).where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), eq(schema.trainConductorRecords.date, input.date), eq(schema.trainConductorRecords.track, track))).for("update");
   const existing = snapshot?.row;
   if (input.automaticDuty && existing) {
     const conflicts = await findCoverageConflicts(db, input.allianceId, trainCoverageDuties(existing, snapshot!.version));
@@ -509,7 +584,7 @@ export async function upsertConductorDraft(input: {
         input.poolClaim as import("@/lib/trains/types").PoolType,
         input.date,
       ));
-    const [claimed] = await db.update(schema.conductorPoolEntries).set({ selectedAt: new Date(), selectedForDate: input.date })
+    const [claimed] = await db.update(schema.conductorPoolEntries).set({ selectedAt: new Date(), selectedForDate: input.date, selectedForTrack: track })
       .where(and(eq(schema.conductorPoolEntries.allianceId, input.allianceId), eq(schema.conductorPoolEntries.poolType, input.poolClaim), eq(schema.conductorPoolEntries.memberId, input.conductorMemberId), isNull(schema.conductorPoolEntries.selectedAt),
         eq(schema.conductorPoolEntries.generation, generation))).returning({ id: schema.conductorPoolEntries.id });
     if (!claimed) throw new Error("This member was already selected from the current pool generation.");
@@ -518,6 +593,11 @@ export async function upsertConductorDraft(input: {
   if (existing) {
     const nextConductorMemberId =
       input.conductorMemberId ?? existing.conductorMemberId;
+    const nextVipMemberId =
+      input.vipMemberId !== undefined
+        ? input.vipMemberId
+        : existing.vipMemberId;
+    const assigningVip = Boolean(nextVipMemberId);
     const updated = await db
       .update(schema.trainConductorRecords)
       .set({
@@ -527,9 +607,10 @@ export async function upsertConductorDraft(input: {
           input.conductorMemberName ?? existing.conductorMemberName,
         conductorRankEventId:
           input.conductorRankEventId ?? existing.conductorRankEventId,
-        vipMemberId: input.vipMemberId ?? existing.vipMemberId,
+        vipMemberId: nextVipMemberId,
         vipMemberName: input.vipMemberName ?? existing.vipMemberName,
         vipRankEventId: input.vipRankEventId ?? existing.vipRankEventId,
+        ...(assigningVip ? { noVip: 0 } : {}),
         conductorMechanism:
           input.conductorMechanism ?? existing.conductorMechanism,
         vipMechanism: input.vipMechanism ?? existing.vipMechanism,
@@ -601,6 +682,7 @@ export async function upsertConductorDraft(input: {
         input.date,
         displacedMemberId,
         db,
+        track,
       );
     }
 
@@ -609,6 +691,9 @@ export async function upsertConductorDraft(input: {
       .from(schema.trainConductorRecords)
       .where(eq(schema.trainConductorRecords.id, existing.id))
       .limit(1);
+    if (assigningVip) {
+      await expungeTrainNoVipViolation(db, existing.id);
+    }
     await recordAppliedTrainCoverage(db, input.allianceId, existing.id);
     return row!;
   }
@@ -618,6 +703,7 @@ export async function upsertConductorDraft(input: {
     id,
     allianceId: input.allianceId,
     date: input.date,
+    track,
     seasonKey: input.seasonKey ?? null,
     conductorMemberId: input.conductorMemberId ?? null,
     conductorMemberName: input.conductorMemberName ?? null,
@@ -657,10 +743,11 @@ export async function clearConductorAssignment(
   allianceId: string,
   date: string,
   seasonKey?: string | null,
-  options?: { releasePool?: boolean; db?: AvailabilityTransaction },
+  options?: { releasePool?: boolean; db?: AvailabilityTransaction; track?: TrainTrack },
 ): Promise<(typeof schema.trainConductorRecords.$inferSelect) | null> {
+  const track = options?.track ?? DEFAULT_TRAIN_TRACK;
   return withTrainScheduleWriteLock(allianceId, options?.db, async (db) => {
-  const existing = await getConductorRecord(allianceId, date, seasonKey, db);
+  const existing = await getConductorRecord(allianceId, date, seasonKey, db, track);
   if (!existing) return null;
   if (existing.lockedAt) {
     throw new Error("Conductor is already locked for this day.");
@@ -689,6 +776,7 @@ export async function clearConductorAssignment(
       vipMemberName: null,
       vipRankEventId: null,
       guardianIsVip: 0,
+      noVip: 0,
       vipMechanism: encodeLegacyVipMechanism(vipRule),
       updatedAt: new Date(),
     })
@@ -704,8 +792,11 @@ export async function clearConductorAssignment(
     throw new Error("Conductor is already locked for this day.");
   }
 
+  await expungeTrainNoVipViolation(db, existing.id);
+  await removeTrainRecognitionCommendation(db, existing.id);
+
   if (memberIdToRelease) {
-    await releasePoolSelectionForDate(allianceId, date, memberIdToRelease, db);
+    await releasePoolSelectionForDate(allianceId, date, memberIdToRelease, db, track);
   }
 
   return cleared[0] ?? null;
@@ -723,14 +814,17 @@ export async function restampConductorRules(input: {
   conductorRule: ConductorRule | null;
   vipRule: VipRule | null;
   dayConfigId?: string | null;
+  track?: TrainTrack;
   db?: AvailabilityTransaction;
 }): Promise<(typeof schema.trainConductorRecords.$inferSelect) | null> {
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   return withTrainScheduleWriteLock(input.allianceId, input.db, async (db) => {
   const existing = await getConductorRecord(
     input.allianceId,
     input.date,
     input.seasonKey,
     db,
+    track,
   );
   if (!existing) return null;
   await db
@@ -758,8 +852,8 @@ export async function restampConductorRules(input: {
 }
 
 /**
- * Assign or replace VIP on a locked conductor day. Draft upserts reject
- * locked rows; VIP boarding happens after lock/spawn.
+ * Assign or replace VIP on a locked conductor day. Unlocked pending VIP
+ * uses `upsertConductorDraft` instead; this path boards VIP after lock/spawn.
  */
 export async function assignVipOnLockedConductor(input: {
   allianceId: string;
@@ -774,13 +868,15 @@ export async function assignVipOnLockedConductor(input: {
   guardianIsVip?: number | null;
   automaticDuty?: boolean;
   vipEventDrawId?: string | null;
+  track?: TrainTrack;
   /** Caller-owned transaction; when set the caller holds the schedule lock. */
   tx?: AvailabilityTransaction;
 }): Promise<(typeof schema.trainConductorRecords.$inferSelect)> {
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   const run = async (db: AvailabilityTransaction) => {
   if (!input.tx) await lockAllianceAvailability(db, input.allianceId);
   const [snapshot] = await db.select({ row: schema.trainConductorRecords, version: sql<string>`${schema.trainConductorRecords}.xmin::text` })
-    .from(schema.trainConductorRecords).where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), eq(schema.trainConductorRecords.date, input.date))).for("update");
+    .from(schema.trainConductorRecords).where(and(eq(schema.trainConductorRecords.allianceId, input.allianceId), eq(schema.trainConductorRecords.date, input.date), eq(schema.trainConductorRecords.track, track))).for("update");
   const existing = snapshot?.row;
   if (!existing?.lockedAt) {
     throw new Error("Lock the conductor before assigning VIP.");
@@ -799,6 +895,7 @@ export async function assignVipOnLockedConductor(input: {
     .set({
       vipMemberId: input.vipMemberId,
       vipMemberName: input.vipMemberName,
+      noVip: 0,
       vipRankEventId: input.vipRankEventId ?? null,
       vipMechanism: input.vipMechanism ?? existing.vipMechanism,
       vipRule: input.vipRule !== undefined ? input.vipRule : existing.vipRule,
@@ -825,10 +922,154 @@ export async function assignVipOnLockedConductor(input: {
     throw new Error("Lock the conductor before assigning VIP.");
   }
 
+  await expungeTrainNoVipViolation(db, existing.id);
   await recordAppliedTrainCoverage(db, input.allianceId, existing.id);
   return updated[0]!;
   };
   return input.tx ? run(input.tx) : getDb().transaction(run);
+}
+
+/** Stable member-violation id for "this train departed with no VIP". */
+export function trainNoVipViolationId(recordId: string): string {
+  return `train-no-vip:${recordId}`;
+}
+
+async function expungeTrainNoVipViolation(
+  db: AvailabilityTransaction,
+  recordId: string,
+): Promise<void> {
+  await db
+    .update(schema.memberViolations)
+    .set({ expungedAt: new Date(), updatedAt: new Date() })
+    .where(eq(schema.memberViolations.id, trainNoVipViolationId(recordId)));
+}
+
+/**
+ * Record (or move) the commendation for a Recognition conductor. One row per
+ * conductor record, so re-picking the day updates it in place. `notes`:
+ * `undefined` keeps the stored note, `null` clears it.
+ */
+export async function upsertTrainRecognitionCommendation(input: {
+  allianceId: string;
+  recordId: string;
+  ashedMemberId: string;
+  memberName: string;
+  recordedDate: string;
+  notes?: string | null;
+  db?: TrainsDb;
+}): Promise<void> {
+  const db = input.db ?? getDb();
+  const memberName = input.memberName.trim() || input.ashedMemberId;
+  await db
+    .insert(schema.memberCommendations)
+    .values({
+      id: trainRecognitionCommendationId(input.recordId),
+      allianceId: input.allianceId,
+      ashedMemberId: input.ashedMemberId,
+      memberName,
+      commendationType: TRAIN_RECOGNITION_COMMENDATION_TYPE,
+      notes: input.notes ?? null,
+      recordedDate: input.recordedDate,
+    })
+    .onConflictDoUpdate({
+      target: schema.memberCommendations.id,
+      set: {
+        ashedMemberId: input.ashedMemberId,
+        memberName,
+        recordedDate: input.recordedDate,
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        updatedAt: new Date(),
+      },
+    });
+}
+
+/**
+ * Drop the Recognition commendation tied to a conductor record. Commendations
+ * have no expunge state, and this row only exists because of the assignment, so
+ * clearing the conductor removes it.
+ */
+export async function removeTrainRecognitionCommendation(
+  db: TrainsDb,
+  recordId: string,
+): Promise<void> {
+  await db
+    .delete(schema.memberCommendations)
+    .where(
+      eq(
+        schema.memberCommendations.id,
+        trainRecognitionCommendationId(recordId),
+      ),
+    );
+}
+
+/**
+ * Record that this train has no VIP. Clears any assigned VIP member and
+ * files a violation against the conductor (a wasted VIP seat).
+ */
+export async function markConductorNoVip(input: {
+  allianceId: string;
+  date: string;
+  seasonKey?: string | null;
+  track?: TrainTrack;
+}): Promise<(typeof schema.trainConductorRecords.$inferSelect)> {
+  return getDb().transaction(async (db) => {
+    await lockAllianceAvailability(db, input.allianceId);
+    const existing = await getConductorRecord(
+      input.allianceId,
+      input.date,
+      input.seasonKey,
+      db,
+      input.track,
+    );
+    if (!existing?.conductorMemberId) {
+      throw new Error("No conductor set for this day.");
+    }
+
+    const [updated] = await db
+      .update(schema.trainConductorRecords)
+      .set({
+        vipMemberId: null,
+        vipMemberName: null,
+        vipRankEventId: null,
+        guardianIsVip: 0,
+        noVip: 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.trainConductorRecords.id, existing.id))
+      .returning();
+
+    if (!updated) {
+      throw new Error("No conductor set for this day.");
+    }
+
+    const violationId = trainNoVipViolationId(existing.id);
+    await db
+      .insert(schema.memberViolations)
+      .values({
+        id: violationId,
+        allianceId: input.allianceId,
+        ashedMemberId: existing.conductorMemberId,
+        memberName: existing.conductorMemberName?.trim() || existing.conductorMemberId,
+        violationType: "train_no_vip",
+        notes: null,
+        recordedDate: input.date,
+        expungedAt: null,
+      })
+      .onConflictDoUpdate({
+        target: schema.memberViolations.id,
+        set: {
+          ashedMemberId: existing.conductorMemberId,
+          memberName:
+            existing.conductorMemberName?.trim() || existing.conductorMemberId,
+          recordedDate: input.date,
+          expungedAt: null,
+          updatedAt: new Date(),
+        },
+      });
+
+    await recordAppliedTrainCoverage(db, input.allianceId, existing.id);
+    return updated;
+  });
 }
 
 export async function clearVipAssignment(
@@ -836,9 +1077,10 @@ export async function clearVipAssignment(
   date: string,
   seasonKey?: string | null,
   db?: AvailabilityTransaction,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<(typeof schema.trainConductorRecords.$inferSelect) | null> {
   return withTrainScheduleWriteLock(allianceId, db, async (db) => {
-  const existing = await getConductorRecord(allianceId, date, seasonKey, db);
+  const existing = await getConductorRecord(allianceId, date, seasonKey, db, track);
   if (!existing) return null;
   if (existing.lockedAt) {
     throw new Error("Conductor is already locked for this day.");
@@ -852,6 +1094,7 @@ export async function clearVipAssignment(
       vipMemberId: null,
       vipMemberName: null,
       vipRankEventId: null,
+      noVip: 0,
       updatedAt: new Date(),
     })
     .where(
@@ -866,8 +1109,10 @@ export async function clearVipAssignment(
     throw new Error("Conductor is already locked for this day.");
   }
 
+  await expungeTrainNoVipViolation(db, existing.id);
+
   if (vipToRelease) {
-    await releasePoolSelectionForDate(allianceId, date, vipToRelease, db);
+    await releasePoolSelectionForDate(allianceId, date, vipToRelease, db, track);
   }
 
   return cleared[0] ?? null;
@@ -895,11 +1140,13 @@ export async function swapConductorAssignmentsAtomic(input: {
   expectedMemberB: { id: string; name: string } | null;
   rankEventIdForA: string | null;
   rankEventIdForB: string | null;
+  track?: TrainTrack;
 }): Promise<{
   recordA: typeof schema.trainConductorRecords.$inferSelect;
   recordB: typeof schema.trainConductorRecords.$inferSelect;
 }> {
   const db = getDb();
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
 
   return db.transaction(async (tx) => {
     const ensureRow = async (date: string) => {
@@ -910,6 +1157,7 @@ export async function swapConductorAssignmentsAtomic(input: {
           and(
             eq(schema.trainConductorRecords.allianceId, input.allianceId),
             eq(schema.trainConductorRecords.date, date),
+            eq(schema.trainConductorRecords.track, track),
           ),
         )
         .limit(1);
@@ -919,6 +1167,7 @@ export async function swapConductorAssignmentsAtomic(input: {
           id: nanoid(),
           allianceId: input.allianceId,
           date,
+          track,
           seasonKey: input.seasonKey,
         });
       } catch (error) {
@@ -941,6 +1190,7 @@ export async function swapConductorAssignmentsAtomic(input: {
       .where(
         and(
           eq(schema.trainConductorRecords.allianceId, input.allianceId),
+          eq(schema.trainConductorRecords.track, track),
           or(
             eq(schema.trainConductorRecords.date, input.dateA),
             eq(schema.trainConductorRecords.date, input.dateB),
@@ -995,7 +1245,9 @@ export async function swapConductorAssignmentsAtomic(input: {
           and(
             eq(schema.conductorPoolEntries.allianceId, input.allianceId),
             eq(schema.conductorPoolEntries.selectedForDate, fromDate),
+            eq(schema.conductorPoolEntries.selectedForTrack, track),
             eq(schema.conductorPoolEntries.memberId, memberId),
+            isNull(schema.conductorPoolEntries.skippedAt),
           ),
         );
     };
@@ -1006,12 +1258,15 @@ export async function swapConductorAssignmentsAtomic(input: {
         .set({
           selectedAt: null,
           selectedForDate: null,
+          selectedForTrack: null,
         })
         .where(
           and(
             eq(schema.conductorPoolEntries.allianceId, input.allianceId),
             eq(schema.conductorPoolEntries.selectedForDate, date),
+            eq(schema.conductorPoolEntries.selectedForTrack, track),
             eq(schema.conductorPoolEntries.memberId, memberId),
+            isNull(schema.conductorPoolEntries.skippedAt),
           ),
         );
     };
@@ -1424,6 +1679,60 @@ export async function getConductorStats(
   ).length;
 
   return { lastConductedDate, conductsThisYear };
+}
+
+export type MemberTrainDutyStats = {
+  allTimeConducted: number;
+  allTimeVip: number;
+  lastConductedDate: string | null;
+  lastVipDate: string | null;
+};
+
+/** Locked-day duty counts for history search (conductor + VIP). */
+export async function getMemberTrainDutyStats(
+  allianceId: string,
+  memberId: string,
+  options?: { maxDate?: string },
+): Promise<MemberTrainDutyStats> {
+  const db = getDb();
+  const maxDate = options?.maxDate ?? getServerCalendarDate();
+  const [row] = await db
+    .select({
+      allTimeConducted: sql<number>`count(*) filter (
+        where ${schema.trainConductorRecords.conductorMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )::int`,
+      allTimeVip: sql<number>`count(*) filter (
+        where ${schema.trainConductorRecords.vipMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )::int`,
+      lastConductedDate: sql<string | null>`max(${schema.trainConductorRecords.date}) filter (
+        where ${schema.trainConductorRecords.conductorMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )`,
+      lastVipDate: sql<string | null>`max(${schema.trainConductorRecords.date}) filter (
+        where ${schema.trainConductorRecords.vipMemberId} = ${memberId}
+          and ${schema.trainConductorRecords.lockedAt} is not null
+      )`,
+    })
+    .from(schema.trainConductorRecords)
+    .where(
+      and(
+        eq(schema.trainConductorRecords.allianceId, allianceId),
+        lte(schema.trainConductorRecords.date, maxDate),
+        or(
+          eq(schema.trainConductorRecords.conductorMemberId, memberId),
+          eq(schema.trainConductorRecords.vipMemberId, memberId),
+        ),
+      ),
+    );
+
+  return {
+    allTimeConducted: row?.allTimeConducted ?? 0,
+    allTimeVip: row?.allTimeVip ?? 0,
+    lastConductedDate: row?.lastConductedDate ?? null,
+    lastVipDate: row?.lastVipDate ?? null,
+  };
 }
 
 export type MemberLastLockedConductorSummary = {

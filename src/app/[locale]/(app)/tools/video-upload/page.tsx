@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { allianceScopedMetadata } from "@/lib/metadata/generate-page-metadata.server";
 import { getTranslations } from "next-intl/server";
 
@@ -19,10 +19,15 @@ import {
 import { resolveSurveyPlayerNameFromSources } from "@/lib/video/survey-player-name";
 import {
   deriveRejectedAt,
+  RECENT_UPLOAD_REVIEW_PREVIEW_LIMIT,
+  recentUploadSummaryFromAggregates,
   shouldShowRecentUploadJob,
+  type RecentUploadSummary,
 } from "@/lib/video/recent-upload-jobs.shared";
 import { isSurveyComplete, surveyRowToPayload } from "@/lib/video/survey";
 import { videoJobsOwnedByViewerInAllianceWhere } from "@/lib/video/video-job-ownership.server";
+import { OFFICER_CHAT_VIDEO_TARGET } from "@/lib/video/chat-video.shared";
+import { getScoreTarget } from "@/lib/video/score-targets";
 import {
   EVENT_TARGETS,
   type EventTarget,
@@ -135,30 +140,95 @@ export default async function VideoUploadPage({ searchParams }: Props) {
           seriesId: contextEvent.seriesId ?? null,
         }
       : null;
-  const [rows, memberName, canProcess, ashedConnection] = await Promise.all([
+  const historyWhere = and(
+    videoJobsOwnedByViewerInAllianceWhere(
+      session.id,
+      session.hqUserId,
+      session.currentAllianceId,
+    ),
+    ne(schema.videoJobs.status, "pending_upload"),
+    or(
+      eq(schema.videoJobs.passRole, "primary"),
+      isNull(schema.videoJobs.passRole),
+    ),
+    contextScoreTarget
+      ? or(
+          eq(schema.videoJobs.scoreTarget, contextScoreTarget),
+          and(
+            isNull(schema.videoJobs.scoreTarget),
+            eq(schema.videoJobs.category, contextScoreTarget),
+          ),
+        )
+      : undefined,
+  );
+  const lastUsedWhere = and(
+    videoJobsOwnedByViewerInAllianceWhere(
+      session.id,
+      session.hqUserId,
+      session.currentAllianceId,
+    ),
+    ne(schema.videoJobs.status, "pending_upload"),
+    or(
+      eq(schema.videoJobs.passRole, "primary"),
+      isNull(schema.videoJobs.passRole),
+    ),
+    or(
+      isNull(schema.videoJobs.scoreTarget),
+      ne(schema.videoJobs.scoreTarget, OFFICER_CHAT_VIDEO_TARGET),
+    ),
+  );
+  const [aggregateRows, pendingRows, reviewRows, lastUsedRows, memberName, canProcess, ashedConnection] = await Promise.all([
+    db
+      .select({
+        status: schema.videoJobs.status,
+        count: sql<number>`count(*)::int`,
+        lastUpdatedAt: sql<Date | string | null>`max(${schema.videoJobs.updatedAt})`,
+        unapprovedCount: sql<number>`count(*) filter (where ${schema.videoJobs.approvedAt} is null)::int`,
+      })
+      .from(schema.videoJobs)
+      .where(historyWhere)
+      .groupBy(schema.videoJobs.status),
     db
       .select()
       .from(schema.videoJobs)
-      .where(
-        and(
-          videoJobsOwnedByViewerInAllianceWhere(
-            session.id,
-            session.hqUserId,
-            session.currentAllianceId,
-          ),
-          ne(schema.videoJobs.status, "pending_upload"),
-          or(
-            eq(schema.videoJobs.passRole, "primary"),
-            isNull(schema.videoJobs.passRole),
-          ),
-        ),
-      )
+      .where(and(historyWhere, eq(schema.videoJobs.status, "pending_approval")))
       .orderBy(desc(schema.videoJobs.createdAt)),
+    db
+      .select()
+      .from(schema.videoJobs)
+      .where(and(historyWhere, eq(schema.videoJobs.status, "review")))
+      .orderBy(desc(schema.videoJobs.createdAt))
+      .limit(RECENT_UPLOAD_REVIEW_PREVIEW_LIMIT),
+    db
+      .select({
+        scoreTarget: schema.videoJobs.scoreTarget,
+        category: schema.videoJobs.category,
+      })
+      .from(schema.videoJobs)
+      .where(lastUsedWhere)
+      .orderBy(desc(schema.videoJobs.createdAt))
+      .limit(1),
     resolveSurveyMemberName(session.id, session.hqUserId),
     sessionCanProcessVideo(session.id),
     getAshedConnection(session.id),
   ]);
 
+  const lastUsedId =
+    lastUsedRows[0]?.scoreTarget ?? lastUsedRows[0]?.category ?? null;
+  const lastScoreTarget =
+    lastUsedId && getScoreTarget(lastUsedId)?.enabled ? lastUsedId : null;
+  const rows = [...pendingRows, ...reviewRows];
+  const uploadSummary: RecentUploadSummary = recentUploadSummaryFromAggregates(
+    aggregateRows.map((row) => ({
+      status: row.status,
+      count: Number(row.count),
+      lastUpdatedAt:
+        row.lastUpdatedAt == null
+          ? null
+          : new Date(row.lastUpdatedAt).toISOString(),
+      unapprovedCount: Number(row.unapprovedCount),
+    })),
+  );
   const jobIds = rows.map((job) => job.id);
   const surveyRows =
     jobIds.length > 0
@@ -241,8 +311,10 @@ export default async function VideoUploadPage({ searchParams }: Props) {
   return (
     <VideoUploadForm
       initialJobs={initialJobs}
+      uploadSummary={uploadSummary}
       memberName={memberName}
       contextScoreTarget={contextScoreTarget}
+      lastScoreTarget={lastScoreTarget}
       contextBankId={contextBankId}
       contextBoardKey={contextBoardKey}
       contextRecordedDate={contextRecordedDate}

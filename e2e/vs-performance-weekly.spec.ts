@@ -609,7 +609,7 @@ test.describe("VS weekly planner UI", () => {
     await sql`
       INSERT INTO train_week_schedules (id, alliance_id, week_start, is_pivot, created_at, updated_at)
       VALUES (${nanoid(16)}, ${scenario.allianceId}, ${pastWeek}, 0, ${new Date()}, ${new Date()})
-      ON CONFLICT (alliance_id, week_start) DO NOTHING
+      ON CONFLICT (alliance_id, week_start, track) DO NOTHING
     `;
     const [schedule] = await sql`
       SELECT id FROM train_week_schedules
@@ -620,7 +620,7 @@ test.describe("VS weekly planner UI", () => {
       await sql`
         INSERT INTO train_day_configs (id, week_schedule_id, alliance_id, date, conductor_rule, is_override, created_at)
         VALUES (${nanoid(16)}, ${schedule!.id}, ${scenario.allianceId}, ${trainDate}, ${sql.json({ kind: "price_is_freight", board: "weekday" })}, 0, ${new Date()})
-        ON CONFLICT (alliance_id, date) DO UPDATE SET conductor_rule = EXCLUDED.conductor_rule
+        ON CONFLICT (alliance_id, date, track) DO UPDATE SET conductor_rule = EXCLUDED.conductor_rule
       `;
     }
     for (let i = 0; i < 12; i += 1) {

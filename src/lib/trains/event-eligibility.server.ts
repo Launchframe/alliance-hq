@@ -57,6 +57,7 @@ import {
 } from "@/lib/trains/event-eligibility.shared";
 import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
 import { getConductorRecord, type TrainsDb } from "@/lib/trains/repository";
+import { DEFAULT_TRAIN_TRACK, type TrainTrack } from "@/lib/trains/track.shared";
 import type { EventScoresRule } from "@/lib/trains/rules/catalog.shared";
 import { loadTimeOffAvailability } from "@/lib/time-off/availability.server";
 
@@ -247,6 +248,7 @@ async function loadRosterContext(
   date: string,
   role: EventEligibilityRole,
   db?: TrainsDb,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<{
   activeMemberIds: string[];
   memberNames: Map<string, string>;
@@ -258,8 +260,8 @@ async function loadRosterContext(
     loadTimeOffAvailability(allianceId, date).catch(() => ({
       awayMemberIds: new Set<string>(),
     })),
-    listDaySpinExcludedMemberIds(allianceId, date, db),
-    getConductorRecord(allianceId, date, undefined, db),
+    listDaySpinExcludedMemberIds(allianceId, date, db, track),
+    getConductorRecord(allianceId, date, undefined, db, track),
   ]);
   const active = roster.filter((member) => member.status === "active");
   const exclusions: { memberId: string; reason: string }[] = [];
@@ -389,6 +391,7 @@ export async function previewEventEligibility(
     includeExcludedDetail?: boolean;
     db?: TrainsDb;
     forUpdate?: boolean;
+    track?: TrainTrack;
   },
 ): Promise<EventEligibilityPreview> {
   let rule = args.rule ?? null;
@@ -400,6 +403,7 @@ export async function previewEventEligibility(
       (await resolveTrainSeasonKey(actor.allianceId, args.db ?? getDb()));
     const dayConfig = await resolveRollDayConfig(actor.allianceId, args.date, seasonKey, {
       db: args.db,
+      track: args.track,
     });
     rule =
       (args.role === "vip" ? dayConfig.vipRule : dayConfig.conductorRule) as
@@ -455,6 +459,7 @@ export async function previewEventEligibility(
     args.date,
     args.role,
     args.db,
+    args.track,
   );
   const input = buildEligibilityInput({
     rule,

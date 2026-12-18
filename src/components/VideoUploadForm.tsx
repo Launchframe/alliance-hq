@@ -2,11 +2,14 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useShellNavigation } from "@/components/ashed-shell/useShellNavigation";
 import { Link, useRouter } from "@/i18n/navigation";
-import { FormattedDateTime } from "@/components/timezone/TimezoneProvider";
+import {
+  FormattedDateTime,
+  useFormatAccountDateTime,
+} from "@/components/timezone/TimezoneProvider";
 import { RosterAllianceBanner } from "@/components/video/RosterAllianceBanner";
 import { OcrAccuracyBadge } from "@/components/video/OcrAccuracyBadge";
 import { AppSelect } from "@/components/ui/AppSelect";
@@ -16,6 +19,13 @@ import { VideoProcessAfterUploadPanel } from "@/components/video/VideoProcessAft
 import { VideoAwaitingApprovalDialog } from "@/components/video/VideoAwaitingApprovalDialog";
 import { VideoHygieneCoachBanner } from "@/components/video/VideoHygieneCoachBanner";
 import { VsVideoScreenshotInput } from "@/components/video/VsVideoScreenshotInput";
+import { VsWeekBatchUpload } from "@/components/video/VsWeekBatchUpload";
+import { JobScoreTargetControl } from "@/components/video/JobScoreTargetControl";
+import {
+  DayCoverageNotice,
+  useDayCoverage,
+} from "@/components/video/DayCoverageNotice";
+import { dayCoverageHasNotice } from "@/lib/video/day-coverage.shared";
 import {
   clearPreferredDepositSlipBankId,
   readPreferredDepositSlipBankId,
@@ -59,7 +69,13 @@ import {
   listRecentVsPerformanceDates,
   type VsScorePeriod,
 } from "@/lib/video/vs-recorded-date.shared";
-import { partitionRecentUploadJobs } from "@/lib/video/recent-upload-jobs.shared";
+import {
+  emptyRecentUploadSummary,
+  partitionRecentUploadJobs,
+  RECENT_UPLOAD_REVIEW_PREVIEW_LIMIT,
+  type RecentUploadSummary,
+} from "@/lib/video/recent-upload-jobs.shared";
+import { videoJobsListHref } from "@/lib/video/admin-video-jobs-query.shared";
 import {
   isAllianceKillsVideoTarget,
   isBankDepositSlipHistoryTarget,
@@ -139,9 +155,12 @@ type ActiveSurvey = {
 
 type Props = {
   initialJobs: VideoJobRow[];
+  uploadSummary?: RecentUploadSummary;
   memberName?: string | null;
   /** When set (from event page link), pre-selects target and filters recent uploads. */
   contextScoreTarget?: string | null;
+  /** Most recent upload's leaderboard, used when no deep link selects one. */
+  lastScoreTarget?: string | null;
   /** Preferred bank for Deposit Slip History deep-links from bank management. */
   contextBankId?: string | null;
   /** Preferred seasonal board (e.g. kills) from deep-links. */
@@ -193,8 +212,10 @@ function statusLabel(
 
 function VideoUploadFormFields({
   initialJobs,
+  uploadSummary = emptyRecentUploadSummary(),
   memberName = null,
   contextScoreTarget = null,
+  lastScoreTarget = null,
   contextBankId = null,
   contextBoardKey = null,
   contextRecordedDate = null,
@@ -239,9 +260,24 @@ function VideoUploadFormFields({
     },
   ]);
   const [file, setFile] = useState<File | null>(null);
+  const batchJobIds = useMemo(
+    () =>
+      new URLSearchParams(searchParamsString)
+        .get("batchJobs")
+        ?.split(",")
+        .map((id) => id.trim())
+        .filter(Boolean) ?? [],
+    [searchParamsString],
+  );
+  const [weekBatch, setWeekBatch] = useState(batchJobIds.length > 0);
+  const [lastUsedScoreTarget, setLastUsedScoreTarget] = useState<string | null>(
+    lastScoreTarget,
+  );
   const [scoreTarget, setScoreTarget] = useState(
     contextScoreTarget ??
-      (contextEvent ? WARZONE_EVIDENCE_AUTO_TARGET : ""),
+      (contextEvent
+        ? WARZONE_EVIDENCE_AUTO_TARGET
+        : (lastScoreTarget ?? "")),
   );
   const [eventSelection, setEventSelection] = useState<EventSourceSelection>(
     () => ({
@@ -309,6 +345,7 @@ function VideoUploadFormFields({
       : defaultVsPerformanceRecordedDate("daily"),
   );
   const locale = useLocale();
+  const formatAccountDateTime = useFormatAccountDateTime();
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
   const screenshotTaskRef = useRef<Promise<void> | null>(null);
@@ -371,6 +408,13 @@ function VideoUploadFormFields({
           if (!data.scoreTargets?.length) return;
           setScoreTargets(data.scoreTargets);
           if (!contextScoreTarget) {
+            if (!lastScoreTarget) return;
+            const last = data.scoreTargets.find(
+              (row) => row.id === lastScoreTarget,
+            );
+            if (last?.leaderboardModel === "multi-board") {
+              setBoardKey(last.boardTypes?.[0] ?? "");
+            }
             return;
           }
           if (
@@ -392,7 +436,7 @@ function VideoUploadFormFields({
       )
       .catch(() => undefined)
       .finally(() => setUploadConfigLoading(false));
-  }, [contextScoreTarget, contextBoardKey]);
+  }, [contextScoreTarget, contextBoardKey, lastScoreTarget]);
 
   const selectedTarget = scoreTargets.find((t) => t.id === scoreTarget);
   const needsBoardPicker =
@@ -476,6 +520,24 @@ function VideoUploadFormFields({
     router.replace(qs ? `/tools/video-upload?${qs}` : "/tools/video-upload");
   }
 
+  const persistBatchJobsQuery = useCallback((jobIds: string[]) => {
+    if (embedded) return;
+    const next = jobIds.join(",");
+    const params = new URLSearchParams(searchParamsString);
+    const current = params.get("batchJobs") ?? "";
+    if (jobIds.length === 0) {
+      if (!params.has("batchJobs")) return;
+      params.delete("batchJobs");
+    } else if (current === next) {
+      return;
+    } else {
+      params.set("batchJobs", next);
+      if (!params.get("scoreTarget")) params.set("scoreTarget", "vs-performance");
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/tools/video-upload?${qs}` : "/tools/video-upload");
+  }, [embedded, router, searchParamsString]);
+
   function persistAwaitingJobQuery(jobId: string) {
     if (embedded) return;
     const params = new URLSearchParams(searchParamsString);
@@ -495,6 +557,7 @@ function VideoUploadFormFields({
   }
 
   async function handleEventSubmit() {
+    if (dayCoverageHasNotice(selectedDayCoverage)) return;
     if (!eventContext) {
       setError(tEvent("chooseEvent"));
       return;
@@ -576,6 +639,7 @@ function VideoUploadFormFields({
 
     setUploading(false);
     if (firstJobId) {
+      setLastUsedScoreTarget(scoreTarget);
       if (canProcess) {
         setProcessPromptJobId(firstJobId);
         persistProcessJobQuery(firstJobId);
@@ -602,6 +666,7 @@ function VideoUploadFormFields({
       setError(t("chooseFileFirst"));
       return;
     }
+    if (dayCoverageHasNotice(selectedDayCoverage)) return;
 
     if (!uploadConfig) {
       setError(tc("uploadFailed"));
@@ -706,6 +771,7 @@ function VideoUploadFormFields({
       // at approve time, so wait for any in-flight save before Process now.
       await surveySavePromiseRef.current;
 
+      setLastUsedScoreTarget(scoreTarget);
       if (canProcess) {
         setSuccess(null);
         setProcessPromptJobId(data.jobId);
@@ -796,10 +862,75 @@ function VideoUploadFormFields({
   }
 
   const showFileStep = Boolean(scoreTarget);
+  const dayCoverageSearch = !showFileStep
+    ? null
+    : isVsTarget && !weekBatch && vsDate
+      ? new URLSearchParams({
+          scoreTarget: "vs-performance",
+          recordedDate: vsDate,
+        }).toString()
+      : isEventTarget && eventContext
+        ? new URLSearchParams({
+            scoreTarget,
+            hqEventId: eventContext.eventId,
+            boardId: eventContext.boardId,
+          }).toString()
+        : null;
+  const dayCoverageByKey = useDayCoverage(dayCoverageSearch);
+  const selectedDayCoverage = isEventTarget
+    ? (dayCoverageByKey.event ?? null)
+    : vsDate
+      ? (dayCoverageByKey[vsDate] ?? null)
+      : null;
   const showUploadControls =
     Boolean(isEventTarget ? eventFiles.length > 0 : file) || uploading;
   const { awaitingApproval, other: otherRecentJobs } =
     partitionRecentUploadJobs(visibleJobs);
+  const reviewPreview = otherRecentJobs
+    .filter((job) => job.status === "review")
+    .slice(0, RECENT_UPLOAD_REVIEW_PREVIEW_LIMIT);
+  const reviewMoreCount = Math.max(0, uploadSummary.reviewCount - reviewPreview.length);
+  function videoJobsStatusHref(status: string): string {
+    return videoJobsListHref("/tools/video-jobs", {
+      status,
+      bucket: "",
+      rating: "",
+      passKey: "",
+    });
+  }
+  const historyLines = [
+    uploadSummary.completedCount > 0
+      ? {
+          status: "complete",
+          href: videoJobsStatusHref("complete"),
+          label: uploadSummary.lastCompletedAt
+            ? t("completedUploads", {
+                count: uploadSummary.completedCount,
+                date: formatAccountDateTime(uploadSummary.lastCompletedAt, {
+                  dateStyle: "medium",
+                }),
+              })
+            : t("completedUploadsCount", { count: uploadSummary.completedCount }),
+        }
+      : null,
+    uploadSummary.rejectedCount > 0
+      ? {
+          status: "discarded",
+          href: videoJobsStatusHref("discarded"),
+          label: t("rejectedUploads", { count: uploadSummary.rejectedCount }),
+        }
+      : null,
+    ...uploadSummary.other.map((row) => ({
+      status: row.status,
+      href: videoJobsStatusHref(row.status),
+      label: t("statusUploadCount", {
+        status: statusLabel(t, row.status),
+        count: row.count,
+      }),
+    })),
+  ].filter((line): line is { status: string; href: string; label: string } => line != null);
+  const hasUploadHistory =
+    uploadSummary.reviewCount > 0 || historyLines.length > 0;
   const awaitingJobs = awaitingApproval.filter(
     (job) => job.id !== activeProcessPromptJobId,
   );
@@ -823,8 +954,14 @@ function VideoUploadFormFields({
           <p className="break-all font-medium sm:truncate">
             {job.fileName ?? job.id}
           </p>
-          <p className="text-xs text-hq-fg-muted">
-            {job.scoreTarget ?? job.category} ·{" "}
+          <div className="mt-1 max-w-xs">
+            <JobScoreTargetControl
+              jobId={job.id}
+              scoreTarget={job.scoreTarget ?? job.category}
+              status={job.status}
+            />
+          </div>
+          <p className="mt-1 text-xs text-hq-fg-muted">
             {formatBytes(job.fileSizeBytes)}
           </p>
           <p className="mt-1 text-xs text-hq-fg-muted">
@@ -857,6 +994,16 @@ function VideoUploadFormFields({
           >
             {statusLabel(t, job.status)}
           </span>
+          {job.scoreTarget === "vs-performance" &&
+          job.status === "pending_approval" &&
+          !job.recordedDate ? (
+            <Link
+              href={`/tools/video-upload?scoreTarget=vs-performance&batchJobs=${job.id}`}
+              className="text-xs text-hq-accent hover:underline"
+            >
+              {t("batch.chooseDay")}
+            </Link>
+          ) : null}
           {job.status === "complete" ? (
             <Link
               href={`/tools/video-upload/${job.id}/event`}
@@ -869,6 +1016,10 @@ function VideoUploadFormFields({
       </li>
     );
   }
+
+  // The week batch has its own form. A real <form> here would nest it, which
+  // the HTML parser rejects and React reports as a hydration error.
+  const UploadShell = (weekBatch ? "div" : "form") as "form";
 
   return (
     <div
@@ -923,8 +1074,10 @@ function VideoUploadFormFields({
         </section>
       ) : null}
 
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
+      <UploadShell
+        {...(weekBatch
+          ? {}
+          : { onSubmit: (event: React.FormEvent<HTMLFormElement>) => void handleSubmit(event) })}
         className={
           embedded
             ? "min-w-0"
@@ -966,8 +1119,15 @@ function VideoUploadFormFields({
                   searchText: tNav(target.labelKey),
                   label: (
                     <span className="flex w-full min-w-0 items-center justify-between gap-2">
-                      <span className="min-w-0 truncate">
-                        {tNav(target.labelKey)}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 truncate">
+                          {tNav(target.labelKey)}
+                        </span>
+                        {target.id === lastUsedScoreTarget ? (
+                          <span className="inline-flex shrink-0 items-center rounded-full border border-hq-border bg-hq-surface px-1.5 py-0.5 text-[10px] font-medium leading-none text-hq-fg-muted">
+                            {t("scoreTargetLastBadge")}
+                          </span>
+                        ) : null}
                       </span>
                       <OcrAccuracyBadge
                         level={scoreTargetOcrAccuracy(target, ashedConnected)}
@@ -1047,7 +1207,27 @@ function VideoUploadFormFields({
           </label>
         ) : null}
 
-        {showFileStep && isEventTarget ? (
+        {showFileStep && isVsTarget && !embedded ? (
+          <button
+            type="button"
+            className="mt-4 rounded-md border border-hq-border px-3 py-1 text-sm text-hq-fg"
+            onClick={() => setWeekBatch((current) => !current)}
+          >
+            {t("batch.mode")}
+          </button>
+        ) : null}
+
+        {showFileStep && weekBatch && isVsTarget && !embedded ? (
+          <VsWeekBatchUpload
+            uploadConfig={uploadConfig}
+            canProcess={canProcess}
+            allianceTag={allianceTag}
+            initialJobIds={batchJobIds}
+            onPersistedJobIds={persistBatchJobsQuery}
+            disabled={uploading}
+            onEnqueued={() => setLastUsedScoreTarget("vs-performance")}
+          />
+        ) : showFileStep && isEventTarget ? (
         <div className="mt-4 block">
           <span className="mb-2 block text-sm text-hq-fg-muted">
             {t("fileLabel")}
@@ -1137,7 +1317,7 @@ function VideoUploadFormFields({
         </label>
         ) : null}
 
-        {showFileStep && isVsTarget && !embedded ? (
+        {showFileStep && isVsTarget && !embedded && !weekBatch ? (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-2 block text-sm text-hq-fg-muted">
@@ -1178,7 +1358,7 @@ function VideoUploadFormFields({
           </div>
         ) : null}
 
-        {showFileStep && isVsTarget ? (
+        {showFileStep && isVsTarget && !weekBatch ? (
           <VsVideoScreenshotInput
             file={screenshot}
             onChange={setScreenshot}
@@ -1200,7 +1380,16 @@ function VideoUploadFormFields({
           </p>
         ) : null}
 
-        {showUploadControls ? (
+        {showFileStep && !weekBatch && selectedDayCoverage ? (
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3"
+          >
+            <DayCoverageNotice coverage={selectedDayCoverage} />
+          </div>
+        ) : null}
+
+        {showUploadControls && !weekBatch ? (
           <>
         {file ? (
           <p className="mt-2 break-all text-sm">
@@ -1254,6 +1443,7 @@ function VideoUploadFormFields({
           disabled={
             uploading ||
             !uploadConfig ||
+            dayCoverageHasNotice(selectedDayCoverage) ||
             (isEventTarget
               ? eventFiles.length === 0 || !eventContext
               : !file || fileTooLarge)
@@ -1263,7 +1453,7 @@ function VideoUploadFormFields({
           {uploading ? t("uploading") : t("uploadButton")}
         </button>
           </>
-        ) : error || success ? (
+        ) : !weekBatch && (error || success) ? (
           <>
             {error ? <p className="mt-4 text-sm text-hq-danger">{error}</p> : null}
             {success && !activeProcessPromptJobId && !activeAwaitingPromptJobId ? (
@@ -1272,7 +1462,7 @@ function VideoUploadFormFields({
           </>
         ) : null}
         </fieldset>
-      </form>
+      </UploadShell>
 
       {activeProcessPromptJobId && canProcess && !activeSurvey ? (
         <VideoProcessAfterUploadPanel
@@ -1308,7 +1498,7 @@ function VideoUploadFormFields({
         />
       ) : null}
 
-      {!embedded && otherRecentJobs.length > 0 ? (
+      {!embedded && hasUploadHistory ? (
         <section className="min-w-0 rounded-xl border border-hq-border bg-hq-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-medium">
@@ -1325,9 +1515,38 @@ function VideoUploadFormFields({
               </Link>
             ) : null}
           </div>
-          <ul className="mt-3 space-y-2">
-            {otherRecentJobs.map((job) => renderRecentJobRow(job, false))}
-          </ul>
+          {uploadSummary.reviewCount > 0 ? (
+            <div className="mt-3">
+              <h3 className="text-sm font-medium text-hq-fg">
+                {t("readyToReviewHeading")}
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {reviewPreview.map((job) => renderRecentJobRow(job, false))}
+              </ul>
+              {reviewMoreCount > 0 ? (
+                <Link
+                  href={videoJobsStatusHref("review")}
+                  className="mt-2 inline-block text-sm text-hq-accent hover:underline"
+                >
+                  {t("andMoreUploads", { count: reviewMoreCount })}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+          {historyLines.length > 0 ? (
+            <ul className="mt-3 space-y-1 text-sm">
+              {historyLines.map((line) => (
+                <li key={line.status}>
+                  <Link
+                    href={line.href}
+                    className="text-hq-fg-muted hover:text-hq-accent hover:underline"
+                  >
+                    {line.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ) : null}
 

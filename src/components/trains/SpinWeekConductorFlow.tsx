@@ -19,6 +19,7 @@ import type {
   ConductorRule,
   VipRule,
 } from "@/lib/trains/rules/catalog.shared";
+import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
 import type { PoolRefreshedInfo, RollResult } from "@/lib/trains/types";
 import type { MemberQualificationPayload } from "@/lib/trains/train-conductor-minimums.shared";
 import {
@@ -123,6 +124,9 @@ export const SpinWeekConductorFlow = forwardRef<
     useState<MemberQualificationPayload | null>(null);
   const [wheelDayLabel, setWheelDayLabel] = useState<string | null>(null);
   const [wheelRoleLabel, setWheelRoleLabel] = useState<string | null>(null);
+  const [wheelReport, setWheelReport] = useState<EconomicVictoryReport | null>(
+    null,
+  );
   const [pendingEconomyConfirmDates, setPendingEconomyConfirmDates] = useState<
     string[] | null
   >(null);
@@ -228,6 +232,7 @@ export const SpinWeekConductorFlow = forwardRef<
 
     pendingRollRef.current = null;
     setWheelQualification(null);
+    setWheelReport(null);
 
     if (followUp && pending) {
       pendingRollRef.current = {
@@ -304,6 +309,7 @@ export const SpinWeekConductorFlow = forwardRef<
           );
           setWheelStats(body.stats ?? null);
           setWheelQualification(result.qualification ?? null);
+          setWheelReport(result.economicVictoryReport ?? null);
           setWheelDayLabel(spinWeekDayLabel(date));
           setWheelOpen(true);
 
@@ -426,6 +432,7 @@ export const SpinWeekConductorFlow = forwardRef<
         dayLabel={wheelDayLabel}
         rule={wheelRule}
         roleLabel={wheelRoleLabel}
+        report={wheelReport}
         speedMultiplier={wheelSpeedMultiplier}
         automated
         onAutomatedRevealComplete={handleAutomatedRevealComplete}

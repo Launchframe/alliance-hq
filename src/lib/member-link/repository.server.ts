@@ -256,6 +256,8 @@ export async function linkHqMember(input: {
   ashedMemberId: string;
   memberDisplayName?: string | null;
   gameUid: string;
+  /** Last War portrait from the lookup that authorized this link. */
+  gameAvatarUrl?: string | null;
 }): Promise<LinkHqMemberResult> {
   const db = getDb();
   const now = new Date();
@@ -350,6 +352,7 @@ export async function linkHqMember(input: {
           memberDisplayName: input.memberDisplayName,
           hqUserId: input.hqUserId,
           homeServerBeforeLink,
+          gameAvatarUrl: input.gameAvatarUrl,
         });
         await inheritHqMemberLinkToDiscordIfLinked({
           hqUserId: input.hqUserId,
@@ -394,6 +397,7 @@ export async function linkHqMember(input: {
         hqUserId: input.hqUserId,
         joinedAt: now,
         homeServerBeforeLink,
+        gameAvatarUrl: input.gameAvatarUrl,
       });
       await inheritHqMemberLinkToDiscordIfLinked({
         hqUserId: input.hqUserId,
@@ -493,20 +497,6 @@ export async function saveHqMemberLinkPending(
         updatedAt: new Date(),
       },
     });
-}
-
-export async function syncPrimaryGameUidFromHqMemberLink(
-  hqUserId: string,
-  gameUid: string,
-): Promise<void> {
-  const trimmed = gameUid.trim();
-  if (!trimmed) return;
-
-  const db = getDb();
-  await db
-    .update(schema.hqUsers)
-    .set({ primaryGameUid: trimmed, updatedAt: new Date() })
-    .where(eq(schema.hqUsers.id, hqUserId));
 }
 
 /**

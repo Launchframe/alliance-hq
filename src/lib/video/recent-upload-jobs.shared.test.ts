@@ -4,6 +4,7 @@ import {
   deriveApprovedAtFromLiveUpdate,
   deriveRejectedAt,
   partitionRecentUploadJobs,
+  recentUploadSummaryFromAggregates,
   shouldShowRecentUploadJob,
 } from "./recent-upload-jobs.shared";
 
@@ -53,6 +54,30 @@ describe("partitionRecentUploadJobs", () => {
       other: [
         { id: "b", status: "review" },
         { id: "d", status: "complete" },
+      ],
+    });
+  });
+});
+
+describe("recentUploadSummaryFromAggregates", () => {
+  it("keeps review, completed, and unapproved rejects, and lists the rest by status", () => {
+    expect(
+      recentUploadSummaryFromAggregates([
+        { status: "review", count: 8, lastUpdatedAt: "2026-12-02T00:00:00.000Z", unapprovedCount: 8 },
+        { status: "complete", count: 40, lastUpdatedAt: "2026-12-10T00:00:00.000Z", unapprovedCount: 0 },
+        { status: "discarded", count: 6, lastUpdatedAt: "2026-12-09T00:00:00.000Z", unapprovedCount: 4 },
+        { status: "pending_approval", count: 2, lastUpdatedAt: null, unapprovedCount: 2 },
+        { status: "failed", count: 1, lastUpdatedAt: null, unapprovedCount: 1 },
+        { status: "queued", count: 3, lastUpdatedAt: null, unapprovedCount: 3 },
+      ]),
+    ).toEqual({
+      reviewCount: 8,
+      completedCount: 40,
+      lastCompletedAt: "2026-12-10T00:00:00.000Z",
+      rejectedCount: 4,
+      other: [
+        { status: "queued", count: 3 },
+        { status: "failed", count: 1 },
       ],
     });
   });

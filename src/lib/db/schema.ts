@@ -601,11 +601,33 @@ export const alliances = pgTable("alliances", {
   ).$type<string[]>(),
   /** Train week start DOW in server calendar (0=Sun … 6=Sat; default Tue). */
   trainWeekStartDow: integer("train_week_start_dow").notNull().default(2),
+  /** Track 1 departure, minutes after midnight in server time. Default 00:00. */
+  trainTrack1DepartMinute: integer("train_track_1_depart_minute")
+    .notNull()
+    .default(0),
+  /** Track 2 departure, minutes after midnight in server time. Default 12:00. */
+  trainTrack2DepartMinute: integer("train_track_2_depart_minute")
+    .notNull()
+    .default(720),
   /**
    * Extra days between VS score day and train day (0 = T−1).
    * Clamped 0–7 in the settings API.
    */
   trainConductorLeadTimeDays: integer("train_conductor_lead_time_days")
+    .notNull()
+    .default(0),
+  /**
+   * Alliance season phase for `season_phase_branch` rules (Buster day etc.):
+   * `season` | `off_season`. Officer-managed; not derived from game season.
+   */
+  trainSeasonPhase: text("train_season_phase").notNull().default("season"),
+  /**
+   * When 1, track 1 prefers alternating Save week ↔ Competition week
+   * templates. Officers still apply the week; 0 leaves week choice manual.
+   */
+  trainTrack1SaveCompetitionAlternation: integer(
+    "train_track_1_save_competition_alternation",
+  )
     .notNull()
     .default(0),
   trainTopScoreMinRank: integer("train_top_score_min_rank").notNull().default(3),
@@ -901,6 +923,8 @@ export const hqUsers = pgTable("hq_users", {
   trainsSimpleModeEnabled: boolean("trains_simple_mode_enabled")
     .notNull()
     .default(true),
+  /** Officer override of the conductor + VIP invite. Null uses the locale default. */
+  trainsConductorInviteTemplate: text("trains_conductor_invite_template"),
   /** Offer to dual-write unmatched scoreboard OCR names as new roster members */
   offerScoreboardNewMembers: boolean("offer_scoreboard_new_members")
     .notNull()
@@ -923,8 +947,6 @@ export const hqUsers = pgTable("hq_users", {
   /** google | discord | lastwar */
   avatarSource: text("avatar_source"),
   avatarRefreshedAt: timestamp("avatar_refreshed_at", { withTimezone: true }),
-  /** Last War in-game UID when linked (Discord SSO bridge or future web link). */
-  primaryGameUid: text("primary_game_uid"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -1230,6 +1252,10 @@ export const videoJobs = pgTable("video_jobs", {
   team: text("team"),
   /** Calendar date scores were recorded for (YYYY-MM-DD). */
   recordedDate: text("recorded_date"),
+  /** Median-frame Daily Rank day probe for a week batch upload. */
+  vsDayProbe: jsonb("vs_day_probe").$type<
+    import("@/lib/video/vs-week-batch.shared").StoredVsDayProbe | null
+  >(),
   /** Alliance Star commendation (when enabled) */
   commendationId: text("commendation_id"),
   /** HQ native event occurrence */
@@ -2223,6 +2249,8 @@ export const trainEventDraws = pgTable(
     actorHqUserId: text("actor_hq_user_id").references(() => hqUsers.id, {
       onDelete: "set null",
     }),
+    /** 1 or 2. Existing draws stay on track 1. */
+    track: integer("track").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -2237,6 +2265,7 @@ export const trainEventDraws = pgTable(
       "train_event_draws_role_check",
       sql`${table.role} in ('conductor','vip')`,
     ),
+    check("train_event_draws_track_check", sql`${table.track} in (1, 2)`),
     uniqueIndex("train_event_draws_request_unique").on(
       table.allianceId,
       table.requestId,
@@ -3315,6 +3344,12 @@ export const commanders = pgTable(
     lastrankProfileImageUrl: text("lastrank_profile_image_url"),
     /** e.g. https://lastrank.fun/p/1314754 */
     lastrankProfileUrl: text("lastrank_profile_url"),
+    /** Last War in-game portrait URL from UID lookup. */
+    gameAvatarUrl: text("game_avatar_url"),
+    /** When gameAvatarUrl was last refreshed (including failed lookups). */
+    gameAvatarRefreshedAt: timestamp("game_avatar_refreshed_at", {
+      withTimezone: true,
+    }),
     profession: text("profession"),
     professionalLevel: integer("professional_level"),
     memberLevel: integer("member_level"),
@@ -4188,6 +4223,14 @@ export const trainWeekSchedules = pgTable(
     }),
     notes: text("notes"),
     isPivot: integer("is_pivot").notNull().default(0),
+    /**
+     * Week role stamped when a preset is applied: `push` (VS push /
+     * competition) or `economy` (save / economy). Null when unmarked.
+     * Read by `week_role_branch` rules on the following week.
+     */
+    weekRole: text("week_role").$type<"push" | "economy" | null>(),
+    /** 1 or 2. Each track keeps its own week template. */
+    track: integer("track").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -4196,9 +4239,18 @@ export const trainWeekSchedules = pgTable(
       .notNull(),
   },
   (table) => [
-    unique("train_week_schedules_alliance_week_unique").on(
+    unique("train_week_schedules_alliance_week_track_unique").on(
       table.allianceId,
       table.weekStart,
+      table.track,
+    ),
+    check(
+      "train_week_schedules_track_check",
+      sql`${table.track} in (1, 2)`,
+    ),
+    check(
+      "train_week_schedules_week_role_check",
+      sql`${table.weekRole} is null or ${table.weekRole} in ('push', 'economy')`,
     ),
   ],
 );
@@ -4225,15 +4277,19 @@ export const trainDayConfigs = pgTable(
       { onDelete: "set null" },
     ),
     isOverride: integer("is_override").notNull().default(0),
+    /** 1 or 2. Existing rows stay on track 1. */
+    track: integer("track").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
-    unique("train_day_configs_alliance_date_unique").on(
+    unique("train_day_configs_alliance_date_track_unique").on(
       table.allianceId,
       table.date,
+      table.track,
     ),
+    check("train_day_configs_track_check", sql`${table.track} in (1, 2)`),
   ],
 );
 
@@ -4245,6 +4301,8 @@ export const trainConductorRecords = pgTable(
       .notNull()
       .references(() => alliances.id, { onDelete: "cascade" }),
     date: text("date").notNull(),
+    /** 1 or 2. One conductor ritual per track per day. */
+    track: integer("track").notNull().default(1),
     seasonKey: text("season_key"),
     conductorMemberId: text("conductor_member_id"),
     conductorMemberName: text("conductor_member_name"),
@@ -4254,6 +4312,12 @@ export const trainConductorRecords = pgTable(
     ),
     vipMemberId: text("vip_member_id"),
     vipMemberName: text("vip_member_name"),
+    /**
+     * 1 when officers recorded that this train departed with no VIP.
+     * Distinct from a VIP selection rule: the seat is always recorded,
+     * either as a member or as this explicit absence.
+     */
+    noVip: integer("no_vip").notNull().default(0),
     vipRankEventId: text("vip_rank_event_id").references(
       () => memberAllianceRankEvents.id,
       { onDelete: "set null" },
@@ -4339,9 +4403,14 @@ export const trainConductorRecords = pgTable(
       .notNull(),
   },
   (table) => [
-    unique("train_conductor_records_alliance_date_unique").on(
+    unique("train_conductor_records_alliance_date_track_unique").on(
       table.allianceId,
       table.date,
+      table.track,
+    ),
+    check(
+      "train_conductor_records_track_check",
+      sql`${table.track} in (1, 2)`,
     ),
   ],
 );
@@ -4363,6 +4432,13 @@ export const conductorPoolEntries = pgTable(
     priorDayVsScore: integer("prior_day_vs_score"),
     selectedAt: timestamp("selected_at", { withTimezone: true }),
     selectedForDate: text("selected_for_date"),
+    /** Which train track consumed this generation slot. Null until claimed. */
+    selectedForTrack: integer("selected_for_track"),
+    /**
+     * Set when an officer forfeits this generation slot. The member stays
+     * out of the draw until unskipped or the next generation.
+     */
+    skippedAt: timestamp("skipped_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -4372,6 +4448,34 @@ export const conductorPoolEntries = pgTable(
       table.allianceId,
       table.poolType,
       table.generation,
+      table.memberId,
+    ),
+  ],
+);
+
+/**
+ * Members kept out of a depleting pool until an officer releases the skip.
+ * Survives generation reseeds. Scoped to one pool type, not every train rule.
+ */
+export const conductorPoolPermanentSkips = pgTable(
+  "conductor_pool_permanent_skips",
+  {
+    id: text("id").primaryKey(),
+    allianceId: text("alliance_id")
+      .notNull()
+      .references(() => alliances.id, { onDelete: "cascade" }),
+    poolType: text("pool_type").notNull(),
+    memberId: text("member_id").notNull(),
+    memberName: text("member_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdByHqUserId: text("created_by_hq_user_id"),
+  },
+  (table) => [
+    unique("conductor_pool_permanent_skips_unique").on(
+      table.allianceId,
+      table.poolType,
       table.memberId,
     ),
   ],
@@ -4391,6 +4495,8 @@ export const trainDaySpinExclusions = pgTable(
       .notNull()
       .references(() => alliances.id, { onDelete: "cascade" }),
     date: text("date").notNull(),
+    /** 1 or 2. A wheel exclusion on one train does not exclude the other. */
+    track: integer("track").notNull().default(1),
     memberId: text("member_id").notNull(),
     memberName: text("member_name").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -4401,11 +4507,17 @@ export const trainDaySpinExclusions = pgTable(
     unique("train_day_spin_exclusions_unique").on(
       table.allianceId,
       table.date,
+      table.track,
       table.memberId,
     ),
     index("train_day_spin_exclusions_alliance_date_idx").on(
       table.allianceId,
       table.date,
+      table.track,
+    ),
+    check(
+      "train_day_spin_exclusions_track_check",
+      sql`${table.track} in (1, 2)`,
     ),
   ],
 );

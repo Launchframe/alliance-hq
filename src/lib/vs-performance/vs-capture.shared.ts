@@ -145,11 +145,40 @@ function uniqueValue<T>(values: readonly T[]): T | null {
 }
 
 function parsedScore(text: string): string | null {
-  const value = text.trim();
+  const value = text.trim().replace(/^[^0-9]+/, "");
   if (!/^\d+$/.test(value) && !/^\d{1,3}(?:[, .\u00a0\u202f]\d{3})+$/.test(value)) return null;
   const digits = value.replace(/[, .\u00a0\u202f]/g, "");
   if (!/^\d{1,30}$/.test(digits)) return null;
   return BigInt(digits).toString();
+}
+
+/** Prefer the majority crop parse; resolve clipped OCR that dropped a leading digit. */
+function fieldScore(values: readonly string[] | undefined): string | null {
+  const scored = (values ?? []).flatMap((raw) => {
+    const trimmed = raw.trim();
+    const score = parsedScore(trimmed);
+    return score == null ? [] : [{ score, clipped: /^[^0-9]/.test(trimmed) }];
+  });
+  const counts = new Map<string, { count: number; clipped: number }>();
+  for (const item of scored) {
+    const current = counts.get(item.score) ?? { count: 0, clipped: 0 };
+    current.count += 1;
+    if (item.clipped) current.clipped += 1;
+    counts.set(item.score, current);
+  }
+  const ranked = [...counts.entries()].sort((a, b) => b[1].count - a[1].count || b[0].length - a[0].length);
+  if (ranked.length === 0) return null;
+  if (ranked.length === 1) return ranked[0]![0];
+  const [longer, shorter] = ranked[0]![0].length >= ranked[1]![0].length
+    ? [ranked[0]!, ranked[1]!]
+    : [ranked[1]!, ranked[0]!];
+  const extra = longer[0].length - shorter[0].length;
+  if (longer[0].endsWith(shorter[0]) && extra > 0 && extra <= 2) {
+    const shorterWasClipped = shorter[1].clipped === shorter[1].count;
+    return shorterWasClipped ? longer[0] : shorter[0];
+  }
+  if (ranked[0]![1].count > ranked[1]![1].count) return ranked[0]![0];
+  return null;
 }
 
 function preferScore(values: readonly string[]): string | null {
@@ -169,12 +198,9 @@ function preferScore(values: readonly string[]): string | null {
   return tied.every((value) => longest.startsWith(value)) ? longest : null;
 }
 
-/** Use the crop when it parsed. Only scan the page when the crop produced no number. */
+/** Use the crop when present. Only scan page text when the crop produced no candidates. */
 function scoreOrLines(field: readonly string[] | undefined, lines: readonly VsCaptureOcrLine[]): string | null {
-  const parsed = (field ?? []).map(parsedScore).filter((value): value is string => value !== null);
-  const chosen = preferScore(parsed);
-  if (chosen) return chosen;
-  if (parsed.length > 0) return null;
+  if ((field ?? []).length > 0) return fieldScore(field);
   return scoreFromLines(lines);
 }
 
@@ -219,7 +245,7 @@ export function normalizedVsCaptureTag(value: string): string {
 }
 
 function fieldTag(lines: readonly string[]): string | null {
-  const tags = lines.flatMap(line => [...line.matchAll(/\[([^\]\r\n]{1,24})\]/g)].map(match => match[1].trim())).filter(tag => !/^\d{12,16}$/.test(tag));
+  const tags = lines.flatMap(line => [...line.matchAll(/\[([^\]\r\n]{1,24})\]/g)].map(match => match[1].trim())).filter(tag => !/^\d{12,16}$/.test(tag) && tag.replace(/[^\p{L}\p{N}]/gu, "").length >= 2);
   return uniqueValue(tags);
 }
 

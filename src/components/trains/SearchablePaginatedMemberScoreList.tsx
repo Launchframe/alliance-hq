@@ -1,19 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
+import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import {
   filterMemberScoreRowsByName,
   paginateMemberScoreRows,
 } from "@/lib/trains/searchable-member-score-list.shared";
-import { formatPriceIsRightVsScore } from "@/lib/trains/train-price-is-right-tickets.shared";
+import { formatPriceIsRightVsScoreDelta } from "@/lib/trains/train-price-is-right-tickets.shared";
 
 export type MemberScoreListRow = {
   memberId: string;
   memberName: string;
   priorDayVsScore: number;
   isViewer?: boolean;
+  gameAvatarUrl?: string | null;
 };
 
 type Props = {
@@ -35,6 +37,7 @@ export function SearchablePaginatedMemberScoreList({
   pageSize = DEFAULT_PAGE_SIZE,
 }: Props) {
   const t = useTranslations("trains.priceIsRight.scoreList");
+  const locale = useLocale();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
 
@@ -94,10 +97,18 @@ export function SearchablePaginatedMemberScoreList({
                   }`}
                 >
                   <td className="px-3 py-2 font-medium text-hq-fg">
-                    {row.memberName}
+                    <span className="inline-flex items-center gap-2">
+                      <ProfileAvatar
+                        displayName={row.memberName}
+                        email={row.memberId}
+                        avatarUrl={row.gameAvatarUrl}
+                        size="xs"
+                      />
+                      {row.memberName}
+                    </span>
                   </td>
                   <td className="px-3 py-2 text-hq-fg-muted">
-                    {formatPriceIsRightVsScore(row.priorDayVsScore)}
+                    {formatPriceIsRightVsScoreDelta(row.priorDayVsScore, locale)}
                   </td>
                 </tr>
               ))
