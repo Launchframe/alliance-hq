@@ -205,7 +205,10 @@ function points(value: string): number | null {
 
 /** Screenshot review cannot be committed until OCR has a ready candidate. Video score save must continue without it. */
 export function vsVideoScreenshotMatchPending(response: VsVideoEvidenceResponse, form: VsVideoDraftForm): boolean {
-  return form.source === "screenshot" && (response.evidence.status !== "ready" || response.evidence.candidate == null);
+  if (response.evidence.fileName == null) return false;
+  // Failed OCR can fall back to a manual match entry; keep that path unblocked.
+  if (form.source === "manual" && response.evidence.status === "failed") return false;
+  return response.evidence.status !== "ready" || response.evidence.candidate == null;
 }
 
 export function buildVsVideoMatchSubmission(response: VsVideoEvidenceResponse, draft: VsVideoDraft, locale: string): VsVideoMatchSubmission | undefined {

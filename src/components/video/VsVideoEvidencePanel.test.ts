@@ -151,4 +151,12 @@ describe("VsVideoEvidencePanel capability gating", () => {
     expect(html).toContain("Advanced Options");
     expect(html).toContain('data-testid="vs-video-save-match"');
   });
+
+  it("shows match save controls while the job is still in review", () => {
+    const html = renderPanel(
+      response({ canAttach: true, canEditMatch: true }),
+      "review",
+    );
+    expect(html).toContain('data-testid="vs-video-save-match"');
+  });
 });

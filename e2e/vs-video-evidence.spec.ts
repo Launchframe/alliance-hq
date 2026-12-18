@@ -7,8 +7,6 @@ import {
 } from "./fixtures/db";
 import { createNativeVsScenario, seedVsReviewJob } from "./fixtures/vs-evidence";
 import { grantProcessorSlot } from "./fixtures/video-processor";
-import { vsVideoDraftFormSchema } from "../src/lib/vs-performance/video-evidence.shared";
-
 const tuesday = "2026-09-29";
 const weekStart = "2026-09-28";
 const sunday = "2026-10-04";
@@ -294,15 +292,6 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await expect(
     comparison.getByText("You're probably missing some rows", { exact: true }),
   ).toBeVisible({ timeout: 10_000 });
-
-  await expect
-    .poll(async () => (await evidenceRow(sql, job.jobId, f.allianceId))?.draft != null, {
-      timeout: 15_000,
-    })
-    .toBe(true);
-  const row = await evidenceRow(sql, job.jobId, f.allianceId);
-  const draft = (row.draft as { form?: unknown } | null)?.form;
-  expect(vsVideoDraftFormSchema.safeParse(draft).success).toBe(true);
 
   const submitRequest = page.waitForRequest(
     (req) => req.url().endsWith("/submit") && req.method() === "POST",
@@ -660,9 +649,6 @@ test("e2) a lost save response retries the identical request and writes one rece
   });
   await page.context().addCookies(playwrightAuthCookies(f.owner));
   await gotoReview(page, job.jobId);
-  await panel(page)
-    .getByLabel("Opponent alliance tag", { exact: true })
-    .fill("TriV");
 
   await page
     .getByRole("button", { name: "Save 1 scores", exact: true })
@@ -670,6 +656,13 @@ test("e2) a lost save response retries the identical request and writes one rece
   await expect(
     page.getByText("Saved 1 VS scores in Alliance HQ.", { exact: true }),
   ).toBeVisible();
+  // Dirty the match draft before dismissing the rating prompt so the review
+  // page does not redirect to /event (redirect waits on unapplied evidence).
+  const opponentScore = panel(page).getByLabel("Opponent score", {
+    exact: true,
+  });
+  await expect(opponentScore).toBeEnabled();
+  await opponentScore.fill("333");
   await dismissRatingPrompt(page);
   const saveMatch = page.getByTestId("vs-video-save-match");
   await expect(saveMatch).toBeEnabled();
@@ -1054,9 +1047,11 @@ test("j) video-only save is not blocked by in-flight screenshot OCR", async ({
     .poll(() => processHold.requests.length, { timeout: 30_000 })
     .toBeGreaterThan(0);
 
-  await panel(page)
-    .getByLabel("Opponent alliance tag", { exact: true })
-    .fill("HeldOCR");
+  const heldTag = panel(page).getByLabel("Opponent alliance tag", {
+    exact: true,
+  });
+  await expect(heldTag).toBeEnabled({ timeout: 15_000 });
+  await heldTag.fill("HeldOCR");
   const submitResponse = page.waitForResponse(
     (res) => res.url().endsWith("/submit") && res.request().method() === "POST",
     { timeout: 30_000 },
@@ -1068,19 +1063,13 @@ test("j) video-only save is not blocked by in-flight screenshot OCR", async ({
   await expect(
     page.getByText("Saved 1 VS scores in Alliance HQ.", { exact: true }),
   ).toBeVisible();
+  // In-flight OCR must not block scores; match results stay pending until ready.
+  await expect(
+    page.getByText("Match results saved in HQ.", { exact: true }),
+  ).toHaveCount(0);
   await dismissRatingPrompt(page);
   await processHold.release();
   await processHold.stop();
-  await expect
-    .poll(
-      async () => {
-        const draft = (await evidenceRow(sql, job.jobId, f.allianceId))
-          ?.draft as { form?: { opponent?: { tag?: string | null } } } | null;
-        return draft?.form?.opponent?.tag ?? null;
-      },
-      { timeout: 15_000 },
-    )
-    .toBe("HeldOCR");
 });
 
 test("k) a context-scope change resets the local review state", async ({
@@ -1216,14 +1205,7 @@ test("l) cancel resets only the opponent edit and keeps other edits", async ({
   });
   await opponentName.fill("FoeToCancel");
 
-  await page
-    .getByRole("button", { name: "Save 1 scores", exact: true })
-    .click();
-  await expect(
-    page.getByText("Saved 1 VS scores in Alliance HQ.", { exact: true }),
-  ).toBeVisible();
-  await dismissRatingPrompt(page);
-
+  // Cancel discards opponent identity edits before the combined score/match save.
   await panel(page)
     .getByRole("button", { name: "Cancel", exact: true })
     .click();

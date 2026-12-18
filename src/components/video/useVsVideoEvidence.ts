@@ -30,14 +30,18 @@ import {
 } from "@/lib/vs-performance/video-evidence.shared";
 
 function includeResultsForFreshSeed(response: VsVideoEvidenceResponse): boolean {
-  return response.draftIsOwn && response.evidence.fileName != null;
+  return (
+    response.canEditMatch &&
+    response.draftIsOwn &&
+    response.evidence.fileName != null
+  );
 }
 
 function includeResultsForDraft(
   response: VsVideoEvidenceResponse,
   stored: boolean | undefined,
 ): boolean {
-  if (!response.draftIsOwn) return false;
+  if (!response.canEditMatch || !response.draftIsOwn) return false;
   if (response.evidence.fileName != null) return true;
   return stored ?? false;
 }
@@ -802,18 +806,18 @@ export function useVsVideoEvidence(input: {
       }
       const snapshot = stateRef.current;
       const draftNow = formRef.current;
-      const ownEditor = snapshot?.draftIsOwn !== false && snapshot?.canEditMatch === true;
-      const manualEntry =
+      const ownEditor =
+        snapshot?.canEditMatch === true && snapshot.draftIsOwn === true;
+      // Identity-only edits stay draft-only; a typed opponent score or an
+      // attached screenshot is what auto-includes match results on score save.
+      const manualScoreEntry =
         draftNow?.source === "manual" &&
-        (draftNow.opponentScore.trim() !== "" ||
-          draftNow.opponent.tag != null ||
-          draftNow.opponent.name != null ||
-          draftNow.opponent.server != null);
+        draftNow.opponentScore.trim() !== "";
       const include =
         options?.forceInclude === true ||
         includeRef.current ||
         (ownEditor &&
-          (snapshot?.evidence.fileName != null || manualEntry === true));
+          (snapshot?.evidence.fileName != null || manualScoreEntry));
       const pendingScreenshot =
         include &&
         options?.forceInclude !== true &&

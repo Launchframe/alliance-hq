@@ -332,8 +332,22 @@ describe("vsVideoScreenshotMatchPending", () => {
       expect(vsVideoScreenshotMatchPending(response({ status, candidate: null }), form)).toBe(true);
     }
     expect(vsVideoScreenshotMatchPending(response({ status: "queued" }), form)).toBe(true);
+    // Pre-OCR uploads still seed source=manual — they must stay pending too.
+    expect(
+      vsVideoScreenshotMatchPending(
+        response({ status: "queued", candidate: null }),
+        { ...form, source: "manual" },
+      ),
+    ).toBe(true);
     expect(
       vsVideoScreenshotMatchPending(response({ status: "failed" }), { ...form, source: "manual" }),
+    ).toBe(false);
+    const noShot = response({ status: "none", candidate: null });
+    expect(
+      vsVideoScreenshotMatchPending(
+        { ...noShot, evidence: { ...noShot.evidence, fileName: null } },
+        { ...form, source: "manual" },
+      ),
     ).toBe(false);
   });
 });

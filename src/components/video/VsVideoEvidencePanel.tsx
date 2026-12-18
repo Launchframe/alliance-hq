@@ -805,7 +805,7 @@ export function VsVideoEvidencePanel(props: {
         </details>
       ) : null}
 
-      {jobStatus === "complete" &&
+      {(jobStatus === "complete" || jobStatus === "review") &&
       canEdit &&
       controller.hasUnappliedEvidence ? (
         <div className="flex flex-wrap items-center gap-2">
