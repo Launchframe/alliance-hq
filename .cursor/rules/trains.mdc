@@ -11,11 +11,19 @@ globs:
 ## Roles
 
 - **Conductor** — one per game day; lock spawns empty train (5×6 cargo slots).
-- **VIP** — boards after lock/spawn; VIP chooses 2 of 4 rider cars. HQ VIP assign/spin requires `lockedAt`.
+- **VIP** — may be pending on the unlocked draft with the conductor, then locks with them; VIP chooses 2 of 4 rider cars. HQ VIP assign/spin does **not** require `lockedAt` (draft before lock; board on locked train after).
 - **Guardian** — defends on plunder: VIP squads if `guardianIsVip`, else Conductor.
-- **Lock** — `lockedAt` spawns the train and freezes the conductor pick; VIP may still be set afterward (unlock/override = exceptional + audited). Officer-gated DB writes: [officer-action-audit.mdc](./officer-action-audit.mdc).
+- **Lock** — `lockedAt` spawns the train and freezes the conductor pick (and any pending VIP). Lock without VIP is allowed; VIP may still be set afterward on the locked train. Officer-gated DB writes: [officer-action-audit.mdc](./officer-action-audit.mdc).
 
-**Lifecycle order:** assign conductor → **lock** → assign VIP. Guided Simple Mode follows the same order. Product UX invariants (day vs week paint, swap dates, share preview, wizard recovery): [trains-conductor-ux.mdc](./trains-conductor-ux.mdc).
+**Lifecycle order:** assign conductor → assign VIP (optional pending) → **lock**. Guided Simple Mode follows the same order. Product UX invariants (day vs week paint, swap dates, share preview, wizard recovery): [trains-conductor-ux.mdc](./trains-conductor-ux.mdc).
+
+## Two tracks
+
+Each alliance date has two independent trains, `track` `1 | 2`, on week schedules, day configs, conductor records, day spin exclusions, and event draws. Existing rows are track 1. Omitted API `track` means track 1, so Discord, departing-soon, scheduled nomination, and VS weekly-plan repaint stay on track 1.
+
+The hub switches with `?track=1|2`. The week chart stacks both tracks for the same seven dates; choosing a cell selects that date and that track. Each track has an alliance departure time in server time (default track 1 at 00:00, track 2 at 12:00), shown beside the track on the week chart and in the track switcher. The month calendar and the ritual follow the selected track only.
+
+Pools stay alliance-wide per `pool_type` and generation. The same depleting rule on both tracks shares one pool. A claim, release, or swap stamps `selected_for_track` so one track cannot move the other track's stamp. `skipped_at` spends the generation slot and is not released by a later clear.
 
 ## Day rules
 
@@ -85,6 +93,9 @@ Shipped preset shapes:
 | `r3_recognition` | Manual R3 award every day |
 | `r4_train_week` | R4 rotation every day |
 | `donations_week` | Top donor + second donor |
+| `save_week` | OMFG Train 1 Save (Alliance Star Monday, Construction branch, PIF Tech–Buster) |
+| `competition_week` | OMFG Train 1 Competition (VS Top 1 / Top 10 midweek) |
+| `second_train_week` | OMFG Train 2 (R4 weekdays, Recognition Friday, storm Saturday) |
 | `custom` | Free choice every day |
 
 **Slots are calendar weekdays.** `trainWeekStartDow` is render logic only — "what day does your calendar show the week starting on?" It never changes which rule applies to a date. There is no composite-segment registry and no Tue=0 indexing; a week is simply seven day rules, and applying a template is seven independent paints grouped by rule.
@@ -133,11 +144,13 @@ Do **not** use whole-week `setWeekTemplate` for pivot — it clears overrides.
 
 - `r3_lottery` → `r3` pool; `heavy_hitter_lottery` → `heavy_hitter` pool; `r4_sequence` → `r4_plus`.
 - Selected members are removed from the current generation (`selectedAt` / `selectedForDate`).
+- **R4 Spin Again** — first spin of the day stays predetermined (lowest unselected `sequence_position`). Spin Again draws **at random** among remaining members; day-spin exclusions keep already-drawn names out so release-on-replace cannot flip-flop. If nobody else remains, confirm to skip the last person and reseed for a fully random draw.
 - **`train_conductor_records`** — permanent alliance audit of conductor + VIP per date. Names are **denormalized** at assign/import time.
-- **History display vs churn** — History UI/API must render those denormalized conductor/VIP/guardian snapshots — **never** blank a past Conductor/VIP solely because the member later left (`former`). Do not join history reads to the active-only roster for display names. Import of former members must still write the denormalized name.
+- **History display vs churn** — History UI/API must render those denormalized conductor/VIP/guardian snapshots — **never** blank a past Conductor/VIP solely because the member later left (`former`). Do not join history reads to the active-only roster for display names. Import of former members must still write the denormalized name. **Do not filter locked conductor history by current game season** — `season_key` on the record is metadata; history is a permanent alliance audit across seasons. Current-season VR applies only to Top VR / VR-board **selection** rules, not to history reads.
+
 - **Active-only eligibility** — Conductor and VIP **rolls** may only select members with roster status **not** `former` (and still on the alliance roster). Seed/reseed already use `listActiveAllianceMembersForPool`. Mid-generation: filter and **prune unselected** `conductor_pool_entries` for members who become `former` (at roll/pick time and when roster sync marks former). Do not erase already-selected slots in a generation. Incomplete history beats empty history; leavers must not stay in live Conductor/VIP pools.
-- **Manual conductor pick vs the wheel** — Eligibility (rank band, VS/donation minimums) is a **hard** requirement for the spin wheel. Officers may assign **any active** alliance member as conductor via Pick Conductor after confirming an eligibility override (HQ web warning, or a second Discord Yes after `/set-conductor` identity confirm). Do not 400-block a manual pick of an active member. If the member still has an **unselected current-generation** slot, consume that live slot even on a past-day / confirm-anyway pick so they are not next on the wheel. Same-generation reuse or not-in-pool drafts without inserting a spent or missing member onto the wheel.
-- **Manual VIP / Guardian pick** — Open roster assign after lock. Any **active** member. Does **not** seed, claim, or release depleting pools (`event_top_x` included). Do not bounce a VIP pick for pool membership. The event-VIP **wheel** may still spin the event board; pick is independent of that pool.
+- **Manual conductor pick vs the wheel** — Eligibility (rank band, VS/donation minimums) is a **hard** requirement for the spin wheel. The Pick Conductor modal **filters** to the day's rank band (R4+ on Officer Rotation; R3 on Recognition / R3 lottery) so wrong-rank members are not listed. Within that band, officers may still assign an already-awarded or not-in-pool member after confirming an eligibility override (HQ web warning, or a second Discord Yes after `/set-conductor` identity confirm). Discord `/set-conductor` may still override rank with an explicit confirm. If the member still has an **unselected current-generation** slot, consume that live slot even on a past-day / confirm-anyway pick so they are not next on the wheel. If they are **already selected** this generation for another date, **transfer** `selected_for_date` to the new day (one generation turn, not a freebie). Not-in-pool drafts still draft without inserting a missing member onto the wheel.
+- **Manual VIP / Guardian pick** — Open roster assign whenever a conductor is set (pending before lock or on the locked train). Any **active** member. Does **not** seed, claim, or release depleting pools (`event_top_x` included). Do not bounce a VIP pick for pool membership. The event-VIP **wheel** may still spin the event board; pick is independent of that pool.
 
 ### Pool rank (R3 / R4+ eligibility)
 

@@ -14,10 +14,12 @@ import {
 } from "@/lib/trains/depleting-manual-pick.shared";
 import { ConductorSwapDialog } from "@/components/trains/ConductorSwapDialog";
 import { ConductorHistoryDialog } from "@/components/trains/ConductorHistoryDialog";
-import { ConductorHistoryTable } from "@/components/trains/ConductorHistoryTable";
+import { ConductorHistorySection } from "@/components/trains/ConductorHistorySection";
+import { TrackDepartTimeButton } from "@/components/trains/TrackDepartTimeButton";
 import { ConductorWheelModal } from "@/components/trains/ConductorWheelModal";
 import {
   ConductorWheelSharePreviewDialog,
+  releaseConductorWheelSharePreview,
   type ConductorWheelSharePreview,
 } from "@/components/trains/ConductorWheelSharePreviewDialog";
 import { EconomyWeekScoresOptionalDialog } from "@/components/trains/EconomyWeekScoresOptionalDialog";
@@ -33,6 +35,9 @@ import {
   type TrainDayScoreStats,
 } from "@/lib/trains/day-score-stats.shared";
 import { renderConductorWheelSharePngBlob } from "@/lib/client/conductor-wheel-share-image.client";
+import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
+import { fetchEconomicVictoryShare } from "@/lib/client/economic-victory-share.client";
+import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
 import { PRICE_IS_RIGHT_MIN_VS_SCORE } from "@/lib/trains/train-economy-threshold.shared";
 import { fetchConductorShareScoreProof } from "@/lib/client/conductor-share-score-proof.client";
 import { buildShareViewportForWinner } from "@/lib/trains/conductor-wheel-reel.shared";
@@ -40,6 +45,8 @@ import {
   formatWheelShareEligibilityLine,
   formatWheelShareScore,
   resolveWheelShareEligibility,
+  wheelShareScoreBoard,
+  winProbabilityFromTicketPool,
 } from "@/lib/trains/conductor-wheel-share.shared";
 import { isConductorConfirmationSatisfied } from "@/lib/trains/conductor-record.shared";
 import {
@@ -63,6 +70,7 @@ import {
 } from "@/lib/trains/walkthrough-context";
 import { ScoreLeaderboardPodium } from "@/components/trains/ScoreLeaderboardPodium";
 import { PriceIsRightTicketsPanel } from "@/components/trains/PriceIsRightTicketsPanel";
+import { ConductorInviteMessage } from "@/components/trains/ConductorInviteMessage";
 import { TodayConductorCard } from "@/components/trains/TodayConductorCard";
 import { WeekTemplateChangeDialog } from "@/components/trains/WeekTemplateChangeDialog";
 import { DayMechanismPickerDialog } from "@/components/trains/DayMechanismPickerDialog";
@@ -118,6 +126,7 @@ import { conductorRuleUsesPriceIsFreightRoll } from "@/lib/trains/heavy-hitter-p
 import {
   conductorRuleDrawsPairedVip,
   conductorRulePoolType,
+  isMemberEligibleForConductorRule,
 } from "@/lib/trains/rules/derive.shared";
 import {
   conductorRuleIdentity,
@@ -177,12 +186,17 @@ import {
   applyOptimisticClearPendingConductor,
   applyOptimisticConductorPick,
   applyOptimisticConductorRoll,
+  applyOptimisticNoVip,
   applyOptimisticConductorSwap,
   applyOptimisticLock,
   applyOptimisticPaint,
   applyOptimisticUnlock,
   type TrainsDashboardSnapshot,
 } from "@/lib/trains/optimistic-dashboard.shared";
+import {
+  mirrorPageOntoTrack,
+  mirrorTrackSliceToPage,
+} from "@/lib/trains/week-track-page.shared";
 import {
   isWheelBlockedError,
   parseTrainRollError,
@@ -223,6 +237,15 @@ import {
   isProvisionalDayConfig,
   resolveWeekTemplateDisplay,
 } from "@/lib/trains/week-schedule-day-configs.shared";
+import {
+  DEFAULT_TRAIN_TRACK,
+  defaultTrackDepartMinutes,
+  formatTrackDepartTime,
+  parseTrackDepartTimeInput,
+  parseTrainTrack,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
+import { rankPoolForSkip } from "@/lib/trains/pool-skip.shared";
 
 const TrainsInlineVsUpload = dynamic(() =>
   import("@/components/trains/TrainsInlineVsUpload").then(
@@ -232,11 +255,19 @@ const TrainsInlineVsUpload = dynamic(() =>
 
 type Props = {
   initial: TrainsDashboardPayload;
-  /** From `?date=` when returning from VS score upload. */
+  /** From `?date=` when returning from VS score upload, or the hub default. */
   initialSelectedDate?: string | null;
+  initialTrack?: TrainTrack;
+  /**
+   * Train week for `initialSelectedDate` when that day is outside the week
+   * bundled on `initial` (the week that contains server today).
+   */
+  initialViewedWeek?: WeekSchedulePagePayload | null;
   initialEventId?: string | null;
   /** From `?scoresReady=1` after VS scores were saved. */
   initialScoresReady?: boolean;
+  /** From `?autoSpin=1` after the post-submit spin prompt. */
+  initialAutoSpin?: boolean;
   /** Video processor + Ashed state for the inline VS score upload. */
   videoUpload?: {
     canProcess: boolean;
@@ -267,11 +298,28 @@ type PaintOptions = {
   sourceTemplateId?: string | null;
 };
 
+function weekPageFromDashboard(
+  initial: TrainsDashboardPayload,
+): WeekSchedulePagePayload {
+  return {
+    weekStart: initial.weekStart,
+    weekEnd: initial.weekEnd,
+    templateId: initial.schedule?.templateId ?? null,
+    dayConfigs: initial.dayConfigs,
+    weekRecords: initial.weekRecords,
+    dayScoreStats: initial.weekDayScoreStats ?? {},
+    tracks: initial.tracks ?? [],
+  };
+}
+
 export function TrainsDashboard({
   initial,
   initialSelectedDate = null,
+  initialTrack = DEFAULT_TRAIN_TRACK,
+  initialViewedWeek = null,
   initialEventId = null,
   initialScoresReady = false,
+  initialAutoSpin = false,
   videoUpload,
 }: Props) {
   const t = useTranslations("trains");
@@ -287,7 +335,9 @@ export function TrainsDashboard({
   const [unlockConfirm, setUnlockConfirm] = useState(false);
   const [unlockRequestCopied, setUnlockRequestCopied] = useState(false);
   const [trainReadyConfirm, setTrainReadyConfirm] = useState(false);
-  const [scoresReadyOpen, setScoresReadyOpen] = useState(initialScoresReady);
+  const [scoresReadyOpen, setScoresReadyOpen] = useState(
+    initialScoresReady && !initialAutoSpin,
+  );
   const [wheelOpen, setWheelOpen] = useState(false);
   const [wheelWinner, setWheelWinner] = useState<{
     memberId: string;
@@ -304,6 +354,9 @@ export function TrainsDashboard({
     null,
   );
   const [wheelRoleLabel, setWheelRoleLabel] = useState<string | null>(null);
+  const [wheelReport, setWheelReport] = useState<EconomicVictoryReport | null>(
+    null,
+  );
   const pairedVipFollowUpRef = useRef<{
     vip: NonNullable<RollResult["pairedVip"]>;
     boardRule: ConductorRule | VipRule | null;
@@ -314,22 +367,15 @@ export function TrainsDashboard({
     initialSelectedDate ?? initial.today,
   );
   const selectedDateRef = useRef(selectedDate);
-  const selectDate = useCallback((date: string) => {
-    selectedDateRef.current = date;
-    setUnlockRequestCopied(false);
-    setUnlockConfirm(false);
-    setSelectedDate(date);
-  }, []);
-
+  const [selectedTrack, setSelectedTrack] = useState<TrainTrack>(initialTrack);
+  const selectedTrackRef = useRef(selectedTrack);
+  const openingWeek = initialViewedWeek ?? weekPageFromDashboard(initial);
+  const [viewedWeek, setViewedWeek] = useState<WeekSchedulePagePayload>(
+    openingWeek,
+  );
+  const viewedWeekStartRef = useRef(openingWeek.weekStart);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
-  const [viewedWeek, setViewedWeek] = useState<WeekSchedulePagePayload>({
-    weekStart: initial.weekStart,
-    weekEnd: initial.weekEnd,
-    templateId: initial.schedule?.templateId ?? null,
-    dayConfigs: initial.dayConfigs,
-    weekRecords: initial.weekRecords,
-    dayScoreStats: initial.weekDayScoreStats ?? {},
-  });
+  const scheduleViewRef = useRef(scheduleView);
   const initialMonthKey = getMonthKey(initial.today);
   const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
     monthKey: initialMonthKey,
@@ -338,8 +384,33 @@ export function TrainsDashboard({
     dayConfigs: initial.dayConfigs,
     monthRecords: initial.weekRecords,
   });
-  const viewedWeekStartRef = useRef(initial.weekStart);
   const viewedMonthKeyRef = useRef(initialMonthKey);
+  const fetchMonthRef = useRef<(monthKey: string) => Promise<void>>(
+    async () => {},
+  );
+  const selectDate = useCallback((date: string, track?: TrainTrack) => {
+    const trackChanged =
+      track != null && track !== selectedTrackRef.current;
+    if (track) {
+      selectedTrackRef.current = track;
+      setSelectedTrack(track);
+      setViewedWeek((page) => mirrorTrackSliceToPage(page, track));
+    }
+    selectedDateRef.current = date;
+    setUnlockRequestCopied(false);
+    setUnlockConfirm(false);
+    setSelectedDate(date);
+    const params = new URLSearchParams(
+      typeof window === "undefined" ? "" : window.location.search,
+    );
+    params.set("date", date);
+    params.set("track", String(track ?? selectedTrackRef.current));
+    router.replace(`${pathname}?${params.toString()}`);
+    // Month payload is single-track — reload when the switcher changes track.
+    if (trackChanged && scheduleViewRef.current === "month") {
+      void fetchMonthRef.current(viewedMonthKeyRef.current);
+    }
+  }, [pathname, router]);
   const [pickOpen, setPickOpen] = useState(false);
   const [pickRole, setPickRole] = useState<"conductor" | "vip">("conductor");
   const [pickHintsLoading, setPickHintsLoading] = useState(false);
@@ -356,6 +427,14 @@ export function TrainsDashboard({
     useState<Set<string> | null>(null);
   const [pickEligibilityOverrideMemberId, setPickEligibilityOverrideMemberId] =
     useState<string | null>(null);
+  const [recognitionPickPrompt, setRecognitionPickPrompt] = useState<{
+    member: { memberId: string; memberName: string };
+    options?: {
+      allowSameGenerationReuse?: boolean;
+      allowEligibilityOverride?: boolean;
+    };
+  } | null>(null);
+  const [recognitionNoteDraft, setRecognitionNoteDraft] = useState("");
   const closePickModal = () => {
     setPickOpen(false);
     setPickHintsRaw({});
@@ -391,11 +470,25 @@ export function TrainsDashboard({
 
   // Event results entries on every paint surface funnel here — the shared
   // event rule picker inside the day mechanism dialog, on one apply path.
+  const [pendingMenuConductorRule, setPendingMenuConductorRule] = useState<
+    ConductorRule | null | undefined
+  >(undefined);
+  const [dayMechanismPaintBoth, setDayMechanismPaintBoth] = useState(false);
+
   const openEventRuleConfig = useCallback(
-    (date: string, role: "conductor" | "vip" = "conductor") => {
+    (
+      date: string,
+      role: "conductor" | "vip" = "conductor",
+      options?: {
+        pendingConductorRule?: ConductorRule | null;
+        paintBoth?: boolean;
+      },
+    ) => {
       selectDate(date);
       setDayMechanismPickerDate(date);
       setDayMechanismPickerEventRole(role);
+      setPendingMenuConductorRule(options?.pendingConductorRule);
+      setDayMechanismPaintBoth(options?.paintBoth === true);
       setDayMechanismPickerOpen(true);
     },
     [
@@ -403,6 +496,8 @@ export function TrainsDashboard({
       setDayMechanismPickerDate,
       setDayMechanismPickerEventRole,
       setDayMechanismPickerOpen,
+      setPendingMenuConductorRule,
+      setDayMechanismPaintBoth,
     ],
   );
   const [pendingTemplateChange, setPendingTemplateChange] = useState<{
@@ -422,6 +517,45 @@ export function TrainsDashboard({
   const [historyDialogMemberName, setHistoryDialogMemberName] = useState<
     string | null
   >(null);
+  const [trackDepartTimesBusy, setTrackDepartTimesBusy] = useState(false);
+  const saveTrackDepartTime = useCallback(
+    async (track: TrainTrack, nextMinutes: number): Promise<boolean> => {
+      const current = data.trackDepartMinutes ?? defaultTrackDepartMinutes();
+      const next = { ...current, [track]: nextMinutes };
+      setTrackDepartTimesBusy(true);
+      try {
+        const res = await fetch("/api/trains/track-times", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            track1: formatTrackDepartTime(next[1]),
+            track2: formatTrackDepartTime(next[2]),
+          }),
+        });
+        if (!res.ok) return false;
+        const body = (await res.json()) as {
+          track1?: string;
+          track2?: string;
+        };
+        const parsed1 = body.track1
+          ? (parseTrackDepartTimeInput(body.track1) ?? next[1])
+          : next[1];
+        const parsed2 = body.track2
+          ? (parseTrackDepartTimeInput(body.track2) ?? next[2])
+          : next[2];
+        setData((prev) => ({
+          ...prev,
+          trackDepartMinutes: { 1: parsed1, 2: parsed2 },
+        }));
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setTrackDepartTimesBusy(false);
+      }
+    },
+    [data.trackDepartMinutes],
+  );
   const monthSpinFlowRef = useRef<SpinWeekConductorFlowHandle>(null);
   const [walkthroughOpen, setWalkthroughOpen] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -505,9 +639,15 @@ export function TrainsDashboard({
 
   const applySnapshot = useCallback((next: TrainsDashboardSnapshot) => {
     setData(next.data);
-    setViewedWeek(next.viewedWeek);
+    setViewedWeek(
+      mirrorPageOntoTrack(next.viewedWeek, selectedTrackRef.current),
+    );
     setViewedMonth(next.viewedMonth);
-  }, [setData, setViewedWeek, setViewedMonth]);
+  }, []);
+
+  useEffect(() => {
+    scheduleViewRef.current = scheduleView;
+  }, [scheduleView]);
 
   const snapshotRef = useRef<TrainsDashboardSnapshot>({
     data: initial,
@@ -518,6 +658,7 @@ export function TrainsDashboard({
       dayConfigs: initial.dayConfigs,
       weekRecords: initial.weekRecords,
       dayScoreStats: initial.weekDayScoreStats ?? {},
+      tracks: initial.tracks ?? [],
     },
     viewedMonth: {
       monthKey: initialMonthKey,
@@ -580,6 +721,7 @@ export function TrainsDashboard({
     pairedVipFollowUpRef.current = null;
     pendingWheelRollRef.current = null;
     setWheelQualification(null);
+    setWheelReport(null);
     if (!followUp) {
       setWheelOpen(false);
       setWheelDayLabel(null);
@@ -681,7 +823,7 @@ export function TrainsDashboard({
 
   const fetchMonth = useCallback(async (monthKey: string) => {
     const res = await fetch(
-      `/api/trains/schedule/month?month=${encodeURIComponent(monthKey)}`,
+      `/api/trains/schedule/month?month=${encodeURIComponent(monthKey)}&track=${selectedTrackRef.current}`,
     );
     if (!res.ok) {
       setError(t("monthLoadFailed"));
@@ -690,17 +832,24 @@ export function TrainsDashboard({
     const body = (await res.json()) as MonthSchedulePagePayload;
     handleMonthChange(body);
   }, [handleMonthChange, t]);
+  useEffect(() => {
+    fetchMonthRef.current = fetchMonth;
+  }, [fetchMonth]);
 
+  const weekFetchGenRef = useRef(0);
   const fetchWeek = useCallback(
     async (weekStart: string) => {
+      const gen = ++weekFetchGenRef.current;
       const res = await fetch(
-        `/api/trains/schedule/week?weekStart=${encodeURIComponent(weekStart)}`,
+        `/api/trains/schedule/week?weekStart=${encodeURIComponent(weekStart)}&track=${selectedTrackRef.current}`,
       );
+      if (gen !== weekFetchGenRef.current) return;
       if (!res.ok) {
         setError(t("weekLoadFailed"));
         return;
       }
       const body = (await res.json()) as WeekSchedulePagePayload;
+      if (gen !== weekFetchGenRef.current) return;
       handleWeekChange(body);
     },
     [handleWeekChange, t],
@@ -709,6 +858,12 @@ export function TrainsDashboard({
   const goToToday = useCallback(() => {
     const today = data.today;
     selectDate(today);
+    // An explicit ?date= wins over the stale-lock default. Keep Next's history
+    // state so this updates the URL for the next full load without remounting.
+    const params = new URLSearchParams(window.location.search);
+    params.set("date", today);
+    const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+    window.history.replaceState(window.history.state, "", nextUrl);
     if (scheduleView === "month") {
       void fetchMonth(getMonthKey(today));
       return;
@@ -775,6 +930,7 @@ export function TrainsDashboard({
           dayConfigs,
           weekRecords,
           dayScoreStats: {},
+          tracks: [],
         };
       }
     }
@@ -832,6 +988,24 @@ export function TrainsDashboard({
     () => activeRecords.find((r) => r.date === selectedDate) ?? null,
     [activeRecords, selectedDate],
   );
+  const saveConductorInviteTemplate = useCallback(async (template: string | null) => {
+    const res = await fetch("/api/settings/trains-preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conductorInviteTemplate: template }),
+    });
+    const body = (await res.json().catch(() => null)) as {
+      error?: string;
+      conductorInviteTemplate?: string | null;
+    } | null;
+    if (!res.ok) {
+      throw new Error(body?.error ?? "");
+    }
+    setData((current) => ({
+      ...current,
+      conductorInviteTemplate: body?.conductorInviteTemplate ?? template,
+    }));
+  }, []);
 
   const selectedDayScoreStats = useMemo((): TrainDayScoreStats | null => {
     const fromWeek = viewedWeek.dayScoreStats?.[selectedDate];
@@ -872,6 +1046,7 @@ export function TrainsDashboard({
       heavy_hitter_lottery: t("mechanismsShort.heavyHitterLottery"),
       r4_sequence: t("mechanismsShort.r4Sequence"),
       donations_top: t("mechanismsShort.donationsTop"),
+      economic_victory: t("mechanismsShort.economicVictory"),
       officer_pick: t("mechanismsShort.officerPick"),
       event_top_x_lottery: t("mechanismsShort.eventTopX"),
       event_scores: t("mechanismsShort.eventTopX"),
@@ -890,6 +1065,7 @@ export function TrainsDashboard({
       heavy_hitter_lottery: t("mechanisms.heavyHitterLottery"),
       r4_sequence: t("mechanisms.r4Sequence"),
       donations_top: t("mechanisms.donationsTop"),
+      economic_victory: t("mechanisms.economicVictory"),
       officer_pick: t("mechanisms.officerPick"),
       event_top_x_lottery: t("mechanisms.eventTopX"),
       event_scores: tEventEvidence("title"),
@@ -953,6 +1129,7 @@ export function TrainsDashboard({
       priceIsFreightWeekday: tRules("priceIsFreightWeekday"),
       priceIsFreightHeavyHitter: tRules("priceIsFreightHeavyHitter"),
       donationsTop: tRules("donationsTop"),
+      economicVictory: tRules("economicVictory"),
       eventTopX: tRules("eventTopX"),
       eventScores: tEventEvidence("title"),
       vipConductorPick: tRules("vipConductorPick"),
@@ -1040,7 +1217,7 @@ export function TrainsDashboard({
   );
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/trains/schedule");
+    const res = await fetch(`/api/trains/schedule?track=${selectedTrackRef.current}`);
     const body = (await res.json()) as TrainsDashboardPayload & { error?: string };
     if (!res.ok) {
       setError(body.error ?? t("loadFailed"));
@@ -1058,10 +1235,11 @@ export function TrainsDashboard({
         dayConfigs: body.dayConfigs,
         weekRecords: body.weekRecords,
         dayScoreStats: body.weekDayScoreStats ?? {},
+        tracks: body.tracks ?? [],
       });
     } else {
       const weekRes = await fetch(
-        `/api/trains/schedule/week?weekStart=${encodeURIComponent(viewedStart)}`,
+        `/api/trains/schedule/week?weekStart=${encodeURIComponent(viewedStart)}&track=${selectedTrackRef.current}`,
       );
       if (weekRes.ok) {
         const weekBody = (await weekRes.json()) as WeekSchedulePagePayload;
@@ -1071,7 +1249,7 @@ export function TrainsDashboard({
 
     const viewedMonthKey = viewedMonthKeyRef.current;
     const monthRes = await fetch(
-      `/api/trains/schedule/month?month=${encodeURIComponent(viewedMonthKey)}`,
+      `/api/trains/schedule/month?month=${encodeURIComponent(viewedMonthKey)}&track=${selectedTrackRef.current}`,
     );
     if (monthRes.ok) {
       handleMonthChange((await monthRes.json()) as MonthSchedulePagePayload);
@@ -1225,9 +1403,20 @@ export function TrainsDashboard({
 
   // Fresh VS status after returning from the score-upload funnel.
   useEffect(() => {
-    if (!initialScoresReady) return;
-    void refreshRef.current();
-  }, [initialScoresReady]);
+    if (!initialScoresReady && !initialAutoSpin) return;
+    void refreshRef.current().then(() => {
+      if (!initialAutoSpin) return;
+      window.setTimeout(() => {
+        const params = new URLSearchParams();
+        if (selectedDateRef.current) {
+          params.set("date", selectedDateRef.current);
+        }
+        const qs = params.toString();
+        router.replace(qs ? `${pathname}?${qs}` : pathname);
+        requestConductorSpinRef.current();
+      }, 0);
+    });
+  }, [initialAutoSpin, initialScoresReady, pathname, router]);
 
   const clearScoresReadyQuery = useCallback(() => {
     setScoresReadyOpen(false);
@@ -1276,7 +1465,10 @@ export function TrainsDashboard({
 
   const runRoll = async (
     role: "conductor" | "vip",
-    options?: { acknowledgePollFallback?: boolean },
+    options?: {
+      acknowledgePollFallback?: boolean;
+      confirmSkipLastAndReseed?: boolean;
+    },
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
     // Don't let page hotkeys / spin run "behind" open schedule dialogs.
@@ -1294,7 +1486,11 @@ export function TrainsDashboard({
       const requestBody: Record<string, unknown> = {
         role,
         date: selectedDate,
+        track: selectedTrackRef.current,
       };
+      if (options?.confirmSkipLastAndReseed) {
+        requestBody.confirmSkipLastAndReseed = true;
+      }
       if (eventRule?.kind === "event_scores") {
         // Fenced draw: preview first for the fingerprint + wheel candidates,
         // then roll with a fresh request id.
@@ -1450,6 +1646,7 @@ export function TrainsDashboard({
       );
       setWheelStats(body.stats ?? null);
       setWheelQualification(body.result.qualification ?? null);
+      setWheelReport(body.result.economicVictoryReport ?? null);
       setWheelDayLabel(spinWeekDayLabel(selectedDate));
       setWheelOpen(true);
     } catch (e) {
@@ -1471,6 +1668,7 @@ export function TrainsDashboard({
     setWheelOpen(false);
     setWheelQualification(null);
     setWheelWinner(null);
+    setWheelReport(null);
     void runRollRef.current("conductor");
   }, []);
 
@@ -1490,6 +1688,7 @@ export function TrainsDashboard({
             memberName: pending.result.memberName,
             mechanism: pending.result.mechanism,
             overrideReason,
+            track: selectedTrackRef.current,
           }),
         });
         const body = (await res.json()) as RollResponse;
@@ -1534,6 +1733,7 @@ export function TrainsDashboard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               date,
+              track: selectedTrackRef.current,
               ...(options?.announce === false ? { announce: false } : {}),
             }),
           });
@@ -1568,7 +1768,7 @@ export function TrainsDashboard({
         const res = await coverageFetch("/api/trains/conductor/swap", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dateA: selectedDate, dateB: targetDate }),
+          body: JSON.stringify({ dateA: selectedDate, dateB: targetDate, track: selectedTrackRef.current }),
         });
         const body = (await res.json()) as { error?: string };
         return {
@@ -1595,7 +1795,7 @@ export function TrainsDashboard({
           const res = await coverageFetch("/api/trains/conductor/unlock", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date }),
+            body: JSON.stringify({ date, track: selectedTrackRef.current }),
           });
           const body = (await res.json()) as {
             error?: string;
@@ -1650,7 +1850,7 @@ export function TrainsDashboard({
           const res = await coverageFetch("/api/trains/conductor/clear", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date }),
+            body: JSON.stringify({ date, track: selectedTrackRef.current }),
           });
           const body = (await res.json()) as { error?: string };
           return {
@@ -1674,8 +1874,18 @@ export function TrainsDashboard({
     options?: {
       allowSameGenerationReuse?: boolean;
       allowEligibilityOverride?: boolean;
+      recognitionNote?: string | null;
+      recognitionPromptDone?: boolean;
     },
   ) => {
+    if (
+      selectedConductorRule?.kind === "recognition" &&
+      !options?.recognitionPromptDone
+    ) {
+      setRecognitionPickPrompt({ member, options });
+      setRecognitionNoteDraft("");
+      return;
+    }
     const overrideConfirmed = Boolean(
       options?.allowEligibilityOverride || options?.allowSameGenerationReuse,
     );
@@ -1687,8 +1897,10 @@ export function TrainsDashboard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             date: selectedDate,
+            track: selectedTrackRef.current,
             memberId: member.memberId,
             memberName: member.memberName,
+            recognitionNote: options?.recognitionNote ?? null,
             ...(overrideConfirmed
               ? {
                   allowSameGenerationReuse: true,
@@ -1745,6 +1957,7 @@ export function TrainsDashboard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             date: selectedDate,
+            track: selectedTrackRef.current,
             memberId: member.memberId,
             memberName: member.memberName,
             guardianIsVip,
@@ -1754,6 +1967,24 @@ export function TrainsDashboard({
         if (res.ok) {
           closePickModal();
         }
+        return {
+          ok: res.ok,
+          error: res.ok ? undefined : (body.error ?? t("pickVipFailed")),
+        };
+      },
+    );
+  };
+
+  const markNoVip = async () => {
+    await withOptimisticMutation(
+      (snap) => applyOptimisticNoVip(snap, selectedDate),
+      async () => {
+        const res = await coverageFetch("/api/trains/conductor/vip/none", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: selectedDate, track: selectedTrackRef.current }),
+        });
+        const body = (await res.json()) as { error?: string };
         return {
           ok: res.ok,
           error: res.ok ? undefined : (body.error ?? t("pickVipFailed")),
@@ -1776,6 +2007,7 @@ export function TrainsDashboard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               dates,
+              track: selectedTrackRef.current,
               conductorRule: patch.conductorRule,
               vipRule: patch.vipRule,
               updateWeekTemplate: options?.updateWeekTemplate ?? null,
@@ -2134,7 +2366,7 @@ export function TrainsDashboard({
       const res = await fetch("/api/trains/schedule", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStart: viewedWeek.weekStart }),
+        body: JSON.stringify({ weekStart: viewedWeek.weekStart, track: selectedTrackRef.current }),
       });
       const body = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -2443,7 +2675,7 @@ export function TrainsDashboard({
     data.canManageTrains && conductorReseedPoolType != null;
   function closeShareExportPreview() {
     setShareExportPreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
+      releaseConductorWheelSharePreview(prev);
       return null;
     });
   }
@@ -2470,14 +2702,28 @@ export function TrainsDashboard({
         memberId: winner.memberId,
         rule: shareRule,
       });
+      const evShare =
+        shareRule?.kind === "economic_victory"
+          ? await fetchEconomicVictoryShare(selectedDate)
+          : null;
+      const evWinner = evShare?.pool.find(
+        (row) => row.memberId === winner.memberId,
+      );
       const winnerWithScore = {
         ...winner,
-        ...(scoreProof.priorDayVsScore != null
-          ? { priorDayVsScore: scoreProof.priorDayVsScore }
-          : {}),
+        ...(evWinner != null
+          ? {
+              priorDayVsScore: evWinner.priorDayVsScore,
+              ticketCount: 1,
+            }
+          : scoreProof.priorDayVsScore != null
+            ? { priorDayVsScore: scoreProof.priorDayVsScore }
+            : {}),
       };
       const viewportPool =
-        scoreProof.leaderboard.length > 0
+        evShare && evShare.pool.length > 0
+          ? evShare.pool
+          : scoreProof.leaderboard.length > 0
           ? scoreProof.leaderboard.map((row) => ({
               memberId: row.memberId,
               memberName: row.memberName,
@@ -2505,7 +2751,9 @@ export function TrainsDashboard({
           rule: shareRule,
           winner: winnerWithScore,
           leaderboardRank: scoreProof.leaderboardRank,
-          winProbability: scoreProof.winProbability,
+          winProbability: evShare
+            ? winProbabilityFromTicketPool(evShare.pool, winner.memberId)
+            : scoreProof.winProbability,
         }),
         {
           vsMinimum: (score, minimum) =>
@@ -2514,6 +2762,8 @@ export function TrainsDashboard({
             t("wheel.share.eligibilityTpif", { score, sweetSpot }),
           tpifWithChance: (score, chance) =>
             t("wheel.share.eligibilityTpifWithChance", { score, chance }),
+          economicVictory: (score, chance) =>
+            t("wheel.share.eligibilityEconomicVictory", { score, chance }),
           vsLeaderboardRank: (rank, score, suffix) =>
             t("wheel.share.eligibilityVsLeaderboardRank", {
               rank,
@@ -2534,14 +2784,24 @@ export function TrainsDashboard({
         statsLine,
         locale,
         winnerScoreLabel:
-          scoreProof.priorDayVsScore != null &&
-          scoreProof.priorDayVsScore > 0 &&
-          (shareRule?.kind === "vs_top_n" || shareRule?.kind === "vr_top_n")
-            ? `${formatWheelShareScore(scoreProof.priorDayVsScore, locale)} ${
-                shareRule.kind === "vr_top_n" ? "VR" : "VS"
-              }`
-            : null,
+          evWinner != null && evWinner.priorDayVsScore > 0
+            ? `${formatWheelShareScore(evWinner.priorDayVsScore, locale)} VS`
+            : scoreProof.priorDayVsScore != null &&
+                scoreProof.priorDayVsScore > 0 &&
+                (shareRule?.kind === "vs_top_n" || shareRule?.kind === "vr_top_n")
+              ? `${formatWheelShareScore(scoreProof.priorDayVsScore, locale)} ${
+                  shareRule.kind === "vr_top_n" ? "VR" : "VS"
+                }`
+              : null,
         leaderboard:
+          evShare && evShare.pool.length > 0
+            ? {
+                title: t("wheel.share.drawTitle"),
+                winnerMemberId: winner.memberId,
+                rows: wheelShareScoreBoard(shareRule, evShare.pool)?.rows ?? [],
+                scoreFormat: "compact" as const,
+              }
+            :
           scoreProof.leaderboard.length > 0 &&
           shareRule?.kind === "price_is_freight" &&
           shareRule.board === "weekday"
@@ -2555,6 +2815,7 @@ export function TrainsDashboard({
                 }),
                 winnerMemberId: winner.memberId,
                 rows: scoreProof.leaderboard,
+                scoreFormat: "tpif_delta" as const,
               }
             : scoreProof.leaderboard.length > 0 &&
           (shareRule?.kind === "vs_top_n" || shareRule?.kind === "vr_top_n")
@@ -2578,9 +2839,35 @@ export function TrainsDashboard({
         dayLabel.replace(/[^\w-]+/g, "-").toLowerCase() || "conductor";
       const filename = `conductor-wheel-${safeDate}.png`;
       const url = URL.createObjectURL(blob);
+      const reportBlob = evShare
+        ? await renderEconomicVictoryReportPngBlob(
+            evShare.report,
+            {
+              title: t("wheel.share.reportTitle"),
+              economicVictory: t("wheel.share.economicVictory"),
+              overshot: t("wheel.share.overshot"),
+              overcooked: t("wheel.share.overcooked"),
+              pyrrhic: t("wheel.share.pyrrhic"),
+              noMatch: t("wheel.share.noMatch"),
+              highFlyers: t("wheel.share.highFlyers"),
+              highFlyersEmpty: t("wheel.share.highFlyersEmpty"),
+              leftHanging: t("wheel.share.leftHanging"),
+              leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
+              andMore: (count) => t("wheel.share.andMore", { count }),
+            },
+            locale,
+          )
+        : null;
+      const companion = reportBlob
+        ? {
+            blob: reportBlob,
+            url: URL.createObjectURL(reportBlob),
+            filename: `economic-victory-${safeDate}.png`,
+          }
+        : null;
       setShareExportPreview((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return { blob, url, filename };
+        releaseConductorWheelSharePreview(prev);
+        return { blob, url, filename, companion };
       });
     } catch {
       setShareExportError(t("wheel.share.failed"));
@@ -2746,7 +3033,7 @@ export function TrainsDashboard({
   const canRoll = canRollForDate(selectedDate, data.today);
   const canPickConductor = !locked && canManualPickForDate();
   const canManualPickVip =
-    locked &&
+    Boolean(selectedRecord?.conductorMemberId) &&
     supportsManualVipPickForRule(selectedVipRule) &&
     canManualPickForDate();
   const rosterBlocking =
@@ -2843,16 +3130,27 @@ export function TrainsDashboard({
         }}
       />
     ) : null;
-  const pickRosterMembers = useMemo(
-    () => {
-      return [...data.roster].sort((a, b) =>
-        a.memberName.localeCompare(b.memberName, undefined, {
-          sensitivity: "base",
+  const pickRosterMembers = useMemo(() => {
+    let list = data.roster;
+    // Rank-band days: only list members who match the day's rule (Officer
+    // Rotation → R4+; R3 lottery / Recognition → R3). Wrong-rank picks never
+    // belong in this menu — pool overrides stay for already-awarded / not-in-pool.
+    if (pickRole === "conductor" && selectedConductorRule) {
+      list = list.filter((member) =>
+        isMemberEligibleForConductorRule({
+          memberId: member.memberId,
+          onRoster: true,
+          allianceRank: member.allianceRank,
+          rule: selectedConductorRule,
         }),
       );
-    },
-    [data.roster],
-  );
+    }
+    return [...list].sort((a, b) =>
+      a.memberName.localeCompare(b.memberName, undefined, {
+        sensitivity: "base",
+      }),
+    );
+  }, [data.roster, pickRole, selectedConductorRule]);
   useEffect(() => {
     if (!pickOpen || pickRole !== "conductor" || !conductorReseedPoolType) {
       return;
@@ -2954,16 +3252,11 @@ export function TrainsDashboard({
   const pickEligibilityOverrideMemberIds = useMemo(() => {
     const ids = new Set<string>();
     if (pickRole !== "conductor") return ids;
-    const rankGatedR3 = conductorReseedPoolType === "r3";
-    const rankGatedR4 = conductorReseedPoolType === "r4_plus";
+    // Rank band is already applied in `pickRosterMembers`. Overrides here are
+    // for members missing from the current unselected set (not_in_pool).
+    // Already-awarded reuse uses `sameGenerationMemberIds` instead.
     for (const member of pickRosterMembers) {
       if (pickPoolPickedMemberIds.has(member.memberId)) continue;
-      if (rankGatedR3 && member.allianceRank !== 3) {
-        ids.add(member.memberId);
-      }
-      if (rankGatedR4 && (member.allianceRank ?? 0) < 4) {
-        ids.add(member.memberId);
-      }
       if (
         pickPoolUnselectedMemberIds &&
         !pickPoolUnselectedMemberIds.has(member.memberId)
@@ -2974,7 +3267,6 @@ export function TrainsDashboard({
     return ids;
   }, [
     pickRole,
-    conductorReseedPoolType,
     pickRosterMembers,
     pickPoolPickedMemberIds,
     pickPoolUnselectedMemberIds,
@@ -2982,26 +3274,44 @@ export function TrainsDashboard({
   const canSpinConductorWheel =
     canRoll &&
     canSpinConductorForRule(selectedConductorRule, locked);
-  const canSpinVipWheel = canRoll && canSpinVip(selectedVipRule, locked);
-  const guidedVipNeeded = selectedVipRule?.kind !== "none";
+  const canSpinVipWheel =
+    canRoll && canSpinVip(selectedVipRule, hasValidConductor);
   const guidedHasVip = Boolean(selectedRecord?.vipMemberId);
+  const guidedVipAbsent = Boolean(selectedRecord?.noVip);
   const guidedStep = currentGuidedStep({
     hasConductor: hasValidConductor,
-    vipNeeded: guidedVipNeeded,
-    hasVip: guidedHasVip,
+    hasVip: guidedHasVip || guidedVipAbsent,
     locked,
     rosterDataRequired:
       selectedDate === data.today ? data.rosterDataStatus?.required : false,
     rosterDataReady:
       selectedDate === data.today ? data.rosterDataStatus?.ready : true,
-    vsDataRequired:
-      selectedDate === data.today ? data.vsDataStatus?.required : false,
-    vsDataReady:
-      selectedDate === data.today ? data.vsDataStatus?.ready : true,
+    vsDataRequired: Boolean(vsDataStatusForSelectedDay?.required),
+    vsDataReady: vsDataStatusForSelectedDay?.ready ?? true,
     conductorManualPickAvailable: canPickConductor,
   });
   const showConductorCard =
     !data.simpleModeEnabled || guidedStep === "done";
+  const conductorNickname = selectedRecord?.conductorMemberName?.trim() ?? "";
+  const vipRosterName = selectedRecord?.vipMemberName?.trim() ?? "";
+  const conductorProfile = selectedRecord?.conductorMemberId
+    ? data.memberInviteProfiles[selectedRecord.conductorMemberId]
+    : undefined;
+  const vipProfile = selectedRecord?.vipMemberId
+    ? data.memberInviteProfiles[selectedRecord.vipMemberId]
+    : undefined;
+  const conductorInvite =
+    conductorNickname && vipRosterName ? (
+      <ConductorInviteMessage
+        conductorNickname={conductorNickname}
+        vipName={vipProfile?.name?.trim() || vipRosterName}
+        conductorPowerM={conductorProfile?.powerM ?? null}
+        vipPowerM={vipProfile?.powerM ?? null}
+        savedTemplate={data.conductorInviteTemplate}
+        canEdit={data.canManageTrains}
+        onSaveTemplate={saveConductorInviteTemplate}
+      />
+    ) : null;
   const selectedConductorSpinSource = useMemo(
     () =>
       conductorSpinSourceForTrainDay({
@@ -3118,16 +3428,14 @@ export function TrainsDashboard({
       buildTrainsGuidedVideoUploadHref({
         trainDate: selectedDate,
         scoreDate: selectedDayScoreStats?.scoreDate,
-        vsDataStatus:
-          selectedDate === data.today ? data.vsDataStatus : null,
+        vsDataStatus: vsDataStatusForSelectedDay,
         leadDays: data.trainConductorLeadTimeDays,
         returnTo: true,
       }),
     [
       selectedDate,
       selectedDayScoreStats?.scoreDate,
-      data.today,
-      data.vsDataStatus,
+      vsDataStatusForSelectedDay,
       data.trainConductorLeadTimeDays,
     ],
   );
@@ -3351,6 +3659,44 @@ export function TrainsDashboard({
             </p>
           ) : null}
 
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-hq-fg">
+              <label className="flex items-center gap-2">
+                <span>{t("tracks.switchLabel")}</span>
+                <select
+                  value={selectedTrack}
+                  data-testid="trains-track-switch"
+                  className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
+                  onChange={(event) =>
+                    selectDate(selectedDate, parseTrainTrack(event.target.value))
+                  }
+                >
+                  <option value={1}>{t("tracks.weekRow", { n: 1 })}</option>
+                  <option value={2}>{t("tracks.weekRow", { n: 2 })}</option>
+                </select>
+              </label>
+              {([1, 2] as const).map((track) => (
+                <span
+                  key={track}
+                  className="flex items-center gap-1.5 text-xs font-medium text-hq-fg-muted"
+                >
+                  <span>{t("tracks.weekRow", { n: track })}</span>
+                  <TrackDepartTimeButton
+                    track={track}
+                    minutes={
+                      (data.trackDepartMinutes ?? defaultTrackDepartMinutes())[
+                        track
+                      ]
+                    }
+                    canEdit={data.canManageTrains}
+                    busy={trackDepartTimesBusy}
+                    onSave={saveTrackDepartTime}
+                  />
+                </span>
+              ))}
+            </div>
+          </div>
+
           {scheduleView === "week" ? (
             <WeekScheduleStrip
               today={data.today}
@@ -3359,28 +3705,36 @@ export function TrainsDashboard({
               initialDayConfigs={weekViewSeed.dayConfigs}
               initialWeekRecords={weekViewSeed.weekRecords}
               selectedDate={selectedDate}
+              selectedTrack={selectedTrack}
+              trackDepartMinutes={
+                data.trackDepartMinutes ?? defaultTrackDepartMinutes()
+              }
+              canEditTrackDepartTimes={data.canManageTrains}
+              trackDepartTimesBusy={trackDepartTimesBusy}
+              onSaveTrackDepartTime={saveTrackDepartTime}
               displayWeekStartDow={displayWeekStartDow}
               ruleTextLabels={ruleTextLabels}
               ruleLabels={ruleLabels}
               eventRuleSummary={eventRuleSummary}
-              onConfigureEvent={(date) => openEventRuleConfig(date, "conductor")}
+              onConfigureEvent={(date, options) =>
+                openEventRuleConfig(date, options?.role ?? "conductor", {
+                  pendingConductorRule: options?.pendingConductorRule,
+                  paintBoth: options?.paintBoth,
+                })
+              }
               canPaintDays={data.canManageTrains}
               isDatePaintable={(date) =>
                 data.canPaintPastDays ||
                 canOfficerChangeTemplateForDate(date, data.today)
               }
               vrReporterCount={data.vrReporterCount}
-              onPaintDate={(date, rule) => {
+              onPaintDate={(date, patch) => {
                 const weekStart = getTrainWeekStart(date, trainWeekConfig);
                 const weekPage =
                   viewedWeek.weekStart === weekStart ? viewedWeek : weekViewSeed;
-                void paintDates(
-                  [date],
-                  { conductorRule: rule },
-                  {
-                    preferredWeekTemplate: weekPage.templateId,
-                  },
-                );
+                void paintDates([date], patch, {
+                  preferredWeekTemplate: weekPage.templateId,
+                });
               }}
               navLabels={{
                 previousWeek: t("weekNavPrevious"),
@@ -3418,12 +3772,13 @@ export function TrainsDashboard({
                 draftScheduleAriaLabel: t("previewDraftAriaLabel"),
               }}
               externalMonth={viewedMonth}
+              track={selectedTrack}
               onSelectDate={selectDate}
               onMonthChange={handleMonthChange}
               onMonthLoadError={() => setError(t("monthLoadFailed"))}
-              onPaintDates={(dates, rule) => {
-                void paintDates(dates, { conductorRule: rule });
-              }}
+              onPaintDates={(dates, rule) =>
+                paintDates(dates, { conductorRule: rule })
+              }
               monthToolbar={{
                 onConfigureEvent: (date) =>
                   openEventRuleConfig(date, "conductor"),
@@ -3513,6 +3868,7 @@ export function TrainsDashboard({
           )}
 
           {showConductorCard ? (
+            <>
             <TodayConductorCard
               record={selectedRecord}
               stats={selectedStats}
@@ -3532,6 +3888,7 @@ export function TrainsDashboard({
                 lastConducted: t("lastConducted"),
                 conductsThisYear: t("conductsThisYear"),
                 noneYet: t("noneYet"),
+                noVip: tRules("vipNone"),
               }}
               substituteBadge={
                 selectedRecord?.substituteForMemberName
@@ -3564,6 +3921,8 @@ export function TrainsDashboard({
               }
               data-testid="trains-conductor-card"
             />
+            {conductorInvite}
+            </>
           ) : null}
           {shareExportError ? (
             <p
@@ -3600,9 +3959,7 @@ export function TrainsDashboard({
                         : { ready: null, eventId: null })
                     : null
                 }
-                vsDataStatus={
-                  selectedDate === data.today ? data.vsDataStatus : null
-                }
+                vsDataStatus={vsDataStatusForSelectedDay}
                 conductorMinimumsDataStatus={conductorMinimumsDataStatus}
                 conductorMinimumsUploadHref={conductorMinimumsUploadHref}
                 scoreStats={selectedDayScoreStats}
@@ -3614,9 +3971,10 @@ export function TrainsDashboard({
                 eligibilityOverridden={Boolean(
                   selectedRecord?.eligibilityOverridden,
                 )}
-                vipNeeded={guidedVipNeeded}
                 hasVip={guidedHasVip}
+                vipAbsent={guidedVipAbsent}
                 vipName={selectedRecord?.vipMemberName}
+                conductorInvite={showConductorCard ? null : conductorInvite}
                 locked={locked}
                 canRoll={canRoll}
                 canManualPick={canPickConductor}
@@ -3645,6 +4003,9 @@ export function TrainsDashboard({
                   setPickRole("vip");
                   setPickOpen(true);
                 }}
+                onMarkNoVip={
+                  hasValidConductor ? () => void markNoVip() : undefined
+                }
                 onLock={() => {
                   if (announceOnLock) {
                     setTrainReadyConfirm(true);
@@ -3770,12 +4131,10 @@ export function TrainsDashboard({
                   )}
                 </div>
               ) : null}
-              {selectedDate === data.today &&
-              canSpinConductorWheel &&
-              !canPickConductor &&
-              data.vsDataStatus?.required &&
-              data.vsDataStatus.kind === "prior_day_vs" &&
-              !data.vsDataStatus.ready &&
+              {canSpinConductorWheel &&
+              vsDataStatusForSelectedDay?.required &&
+              vsDataStatusForSelectedDay.kind === "prior_day_vs" &&
+              !vsDataStatusForSelectedDay.ready &&
               !locked ? (
                 <div
                   className="flex flex-col gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/5 px-3 py-2.5"
@@ -3894,6 +4253,87 @@ export function TrainsDashboard({
                     {t("swap.action")}
                   </button>
                 ) : null}
+                {canClearPending && rankPoolForSkip(selectedConductorRule) ? (
+                  <button
+                    type="button"
+                    disabled={trainQuickActionBusy}
+                    data-testid="trains-skip-pending-conductor"
+                    onClick={() => {
+                      const poolType = rankPoolForSkip(selectedConductorRule);
+                      const name = selectedRecord?.conductorMemberName;
+                      if (!poolType || !name) return;
+                      setConductorLockBusy("clear");
+                      void (async () => {
+                        try {
+                          const res = await fetch("/api/trains/pool/skip", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              poolType,
+                              memberIds: [selectedRecord?.conductorMemberId],
+                              date: selectedDate,
+                              track: selectedTrack,
+                            }),
+                          });
+                          if (!res.ok) {
+                            setError(t("pool.actionFailed"));
+                          } else {
+                            await refreshRef.current();
+                          }
+                        } catch {
+                          setError(t("pool.actionFailed"));
+                        } finally {
+                          setConductorLockBusy(null);
+                        }
+                      })();
+                    }}
+                    className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 w-full sm:w-auto"
+                  >
+                    {t("pool.skipTurn")}
+                  </button>
+                ) : null}
+                {canClearPending && rankPoolForSkip(selectedConductorRule) ? (
+                  <button
+                    type="button"
+                    disabled={trainQuickActionBusy}
+                    data-testid="trains-skip-permanent-conductor"
+                    onClick={() => {
+                      const poolType = rankPoolForSkip(selectedConductorRule);
+                      const name = selectedRecord?.conductorMemberName;
+                      const memberId = selectedRecord?.conductorMemberId;
+                      if (!poolType || !name || !memberId) return;
+                      setConductorLockBusy("clear");
+                      void (async () => {
+                        try {
+                          const res = await fetch("/api/trains/pool/skip-permanent", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              poolType,
+                              members: [{ memberId, memberName: name }],
+                              date: selectedDate,
+                              track: selectedTrack,
+                            }),
+                          });
+                          if (!res.ok) {
+                            setError(t("pool.actionFailed"));
+                          } else {
+                            await refreshRef.current();
+                          }
+                        } catch {
+                          setError(t("pool.actionFailed"));
+                        } finally {
+                          setConductorLockBusy(null);
+                        }
+                      })();
+                    }}
+                    className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 w-full sm:w-auto"
+                  >
+                    {t("pool.skipUntilReleased", {
+                      name: selectedRecord?.conductorMemberName ?? "",
+                    })}
+                  </button>
+                ) : null}
                 {canClearPending ? (
                   <button
                     type="button"
@@ -3907,7 +4347,7 @@ export function TrainsDashboard({
                       : t("clearPendingConductor")}
                   </button>
                 ) : null}
-                {canRoll && canSpinVip(selectedVipRule, locked) ? (
+                {canRoll && canSpinVip(selectedVipRule, hasValidConductor) ? (
                   <button
                     type="button"
                     disabled={trainQuickActionBusy}
@@ -3976,7 +4416,9 @@ export function TrainsDashboard({
                     >
                       {conductorLockBusy === "lock"
                         ? t("locking")
-                        : t("lockConductor")}
+                        : guidedHasVip
+                          ? t("guidedFlow.steps.lock.lockWithVip")
+                          : t("guidedFlow.steps.lock.lockCta")}
                     </button>
                   )
                 ) : null}
@@ -4002,64 +4444,27 @@ export function TrainsDashboard({
         </section>
       ) : null}
 
-      {data.canManageTrains ? (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryDialogMemberId(null);
-                setHistoryDialogMemberName(null);
-                setConductorHistoryOpen(true);
-              }}
-              className="rounded-lg border border-hq-border bg-hq-surface px-3 py-1.5 text-sm font-medium text-hq-fg hover:bg-hq-canvas"
-              data-testid="trains-conductor-history-view-all"
-            >
-              {t("conductorHistory.viewAll")}
-            </button>
-            <Link
-              href="/trains/history-import"
-              className="rounded-lg border border-hq-border bg-hq-surface px-3 py-1.5 text-sm font-medium text-hq-fg hover:bg-hq-canvas"
-              data-testid="trains-history-import-open"
-            >
-              {data.conductorHistory.length === 0
-                ? t("historyImport.emptyCta")
-                : t("historyImport.openAction")}
-            </Link>
-          </div>
-          <ConductorHistoryTable
-            rows={data.conductorHistory}
-            mechanismLabels={historyMechanismLabels}
-            labels={{
-              title: t("conductorHistory.title"),
-              empty: t("conductorHistory.empty"),
-              date: t("conductorHistory.date"),
-              conductor: t("conductorHistory.conductor"),
-              vip: t("conductorHistory.vip"),
-              guardian: t("guardian"),
-              locked: t("conductorHistory.locked"),
-              noneYet: t("noneYet"),
-              guardianIsVip: t("guardianIsVipHint"),
-              guardianIsConductor: t("guardianIsConductorHint"),
-            }}
-          />
-        </section>
-      ) : data.conductorHistory.length > 0 ? (
-        <ConductorHistoryTable
-          rows={data.conductorHistory}
+      {data.canManageTrains || data.conductorHistory.length > 0 ? (
+        <ConductorHistorySection
+          initialRows={data.conductorHistory}
+          roster={data.roster.map((member) => ({
+            memberId: member.memberId,
+            memberName: member.memberName,
+            allianceRank: member.allianceRank,
+          }))}
           mechanismLabels={historyMechanismLabels}
-          labels={{
-            title: t("conductorHistory.title"),
-            empty: t("conductorHistory.empty"),
-            date: t("conductorHistory.date"),
-            conductor: t("conductorHistory.conductor"),
-            vip: t("conductorHistory.vip"),
-            guardian: t("guardian"),
-            locked: t("conductorHistory.locked"),
-            noneYet: t("noneYet"),
-            guardianIsVip: t("guardianIsVipHint"),
-            guardianIsConductor: t("guardianIsConductorHint"),
+          canManageTrains={data.canManageTrains}
+          onOpenFullHistory={() => {
+            setHistoryDialogMemberId(null);
+            setHistoryDialogMemberName(null);
+            setConductorHistoryOpen(true);
           }}
+          historyImportHref="/trains/history-import"
+          historyImportLabel={
+            data.conductorHistory.length === 0
+              ? t("historyImport.emptyCta")
+              : t("historyImport.openAction")
+          }
         />
       ) : null}
 
@@ -4123,6 +4528,7 @@ export function TrainsDashboard({
         dayLabel={wheelDayLabel}
         rule={wheelRule}
         roleLabel={wheelRoleLabel}
+        report={wheelReport}
         speedMultiplier={wheelAnimMultiplier}
         onClose={handleWheelClose}
         onSpinAgain={handleWheelSpinAgain}
@@ -4173,6 +4579,68 @@ export function TrainsDashboard({
         onClose={closeShareExportPreview}
         zIndexClassName="z-[200]"
       />
+
+      <Dialog
+        open={recognitionPickPrompt != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecognitionPickPrompt(null);
+            setRecognitionNoteDraft("");
+          }
+        }}
+        title={t("recognition.noteLabel")}
+      >
+        {recognitionPickPrompt ? (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const pending = recognitionPickPrompt;
+              setRecognitionPickPrompt(null);
+              void pickConductor(pending.member, {
+                ...pending.options,
+                recognitionNote: recognitionNoteDraft,
+                recognitionPromptDone: true,
+              });
+              setRecognitionNoteDraft("");
+            }}
+          >
+            <p className="text-sm text-hq-fg-muted">
+              {t("recognition.noteHint")}
+            </p>
+            <label className="block text-sm text-hq-fg">
+              <span className="sr-only">{t("recognition.noteLabel")}</span>
+              <textarea
+                value={recognitionNoteDraft}
+                onChange={(e) => setRecognitionNoteDraft(e.target.value)}
+                rows={3}
+                maxLength={500}
+                className="mt-1 w-full rounded-lg border border-hq-border bg-hq-bg px-3 py-2 text-sm text-hq-fg"
+                data-testid="trains-recognition-note"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-md border border-hq-border px-3 py-1.5 text-sm text-hq-fg"
+                onClick={() => {
+                  setRecognitionPickPrompt(null);
+                  setRecognitionNoteDraft("");
+                }}
+              >
+                {t("pickConductorCancel")}
+              </button>
+              <button
+                type="submit"
+                className="rounded-md bg-hq-accent px-3 py-1.5 text-sm font-medium text-hq-accent-fg"
+                data-testid="trains-recognition-note-confirm"
+              >
+                {t("pickConductorConfirm")}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
 
       <Dialog
         open={conductorDisqualified != null}
@@ -4373,9 +4841,15 @@ export function TrainsDashboard({
             setRosterSyncNotice(null);
           }
         }}
-        onReseedAndRespin={(poolType) =>
-          void reseedPool(poolType, { respin: wheelBlockedRole })
-        }
+        onReseedAndRespin={(poolType) => {
+          if (wheelBlocked?.spinBlockReason === "spin_again_last_remaining") {
+            void runRollRef.current("conductor", {
+              confirmSkipLastAndReseed: true,
+            });
+            return;
+          }
+          void reseedPool(poolType, { respin: wheelBlockedRole });
+        }}
         onPickManually={() => {
           setPickRole(wheelBlockedRole);
           setPickOpen(true);
@@ -4420,17 +4894,32 @@ export function TrainsDashboard({
       <DayMechanismPickerDialog
         key={
           dayMechanismPickerOpen
-            ? `day-mechanism-picker:open:${conductorRuleIdentity(selectedConductorRule)}:${dayMechanismPickerTargetDate(dayMechanismPickerDate ?? selectedDate)}`
+            ? `day-mechanism-picker:open:${conductorRuleIdentity(
+                pendingMenuConductorRule !== undefined
+                  ? pendingMenuConductorRule
+                  : selectedConductorRule,
+              )}:${dayMechanismPickerTargetDate(dayMechanismPickerDate ?? selectedDate)}:${dayMechanismPickerEventRole ?? "none"}`
             : "day-mechanism-picker:closed"
         }
         open={dayMechanismPickerOpen}
-        currentRule={selectedConductorRule}
+        currentRule={
+          pendingMenuConductorRule !== undefined
+            ? pendingMenuConductorRule
+            : selectedConductorRule
+        }
         currentVipRule={selectedVipRule}
         leadDays={data.trainConductorLeadTimeDays}
         date={dayMechanismPickerTargetDate(
           dayMechanismPickerDate ?? selectedDate,
         )}
         initialEventRole={dayMechanismPickerEventRole}
+        initialTarget={
+          dayMechanismPaintBoth ||
+          pendingMenuConductorRule !== undefined ||
+          dayMechanismPickerEventRole === "vip"
+            ? "both"
+            : "conductor"
+        }
         vrReporterCount={data.vrReporterCount}
         disabled={!data.canManageTrains}
         weightingEnabled={data.priceIsRightWeightingEnabled}
@@ -4439,6 +4928,8 @@ export function TrainsDashboard({
           setDayMechanismPickerOpen(false);
           setDayMechanismPickerEventRole(null);
           setDayMechanismPickerDate(null);
+          setPendingMenuConductorRule(undefined);
+          setDayMechanismPaintBoth(false);
         }}
         initialEventId={initialEventId}
         onSelect={(patch) => {
@@ -4448,7 +4939,14 @@ export function TrainsDashboard({
             dayMechanismPickerDate ?? selectedDate,
           );
           setDayMechanismPickerDate(null);
-          void paintDates([target], patch);
+          const seeded =
+            pendingMenuConductorRule !== undefined &&
+            patch.conductorRule === undefined
+              ? { ...patch, conductorRule: pendingMenuConductorRule }
+              : patch;
+          setPendingMenuConductorRule(undefined);
+          setDayMechanismPaintBoth(false);
+          void paintDates([target], seeded);
         }}
       />
 

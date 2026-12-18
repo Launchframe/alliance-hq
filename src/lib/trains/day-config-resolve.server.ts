@@ -14,6 +14,10 @@ import {
   PROVISIONAL_DAY_CONFIG_ID_PREFIX,
   resolveWeekDisplayDayConfigs,
 } from "@/lib/trains/week-schedule-day-configs.shared";
+import {
+  DEFAULT_TRAIN_TRACK,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
 import type { DayConfigInput } from "@/lib/trains/types";
 
 export type ResolvedRollDayConfig = DayConfigInput & {
@@ -41,8 +45,10 @@ export async function resolveDisplayMergedDayConfigForDate(
   options?: {
     db?: import("@/lib/trains/repository").TrainsDb;
     updateSeason?: boolean;
+    track?: TrainTrack;
   },
 ): Promise<ResolvedRollDayConfig> {
+  const track = options?.track ?? DEFAULT_TRAIN_TRACK;
   const weekStart = await trainWeekStartForAlliance(allianceId, date, options?.db);
   const weekEnd = addCalendarDays(weekStart, 6);
   const templateForDate = await resolveWeekFillTemplateResolver(
@@ -50,13 +56,14 @@ export async function resolveDisplayMergedDayConfigForDate(
     [...weekDatesInTrainWeek(weekStart), date],
     seasonKey,
     undefined,
-    options,
+    { ...options, track },
   );
   const dayConfigRows = await listDayConfigsForWeek(
     allianceId,
     weekStart,
     weekEnd,
     options?.db,
+    track,
   );
   const merged = resolveWeekDisplayDayConfigs(
     weekStart,
@@ -96,6 +103,7 @@ export async function resolveRollDayConfig(
   options?: {
     db?: import("@/lib/trains/repository").TrainsDb;
     updateSeason?: boolean;
+    track?: TrainTrack;
   },
 ): Promise<ResolvedRollDayConfig> {
   return resolveDisplayMergedDayConfigForDate(

@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { allianceScopedMetadata } from "@/lib/metadata/generate-page-metadata.server";
 
-import { redirect } from "@/i18n/navigation";
+import { Link, redirect } from "@/i18n/navigation";
 import { getRbacContext } from "@/lib/rbac/context";
 import { getAshedConnection, requirePageSession } from "@/lib/session";
 import {
@@ -32,6 +32,7 @@ export default async function VideoQueuePage() {
   }
 
   const t = await getTranslations("videoQueue");
+  const tUpload = await getTranslations("video");
 
   const allianceId = session.currentAllianceId;
 
@@ -59,11 +60,19 @@ export default async function VideoQueuePage() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[112rem] space-y-4 p-4 md:p-6">
-      <header className="space-y-1">
-        <h1 className="text-lg font-semibold text-hq-fg">{t("title")}</h1>
-        <p className="text-sm text-hq-fg-muted">
-          {hqOcrOnly ? t("descriptionHqOcr") : t("description")}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-lg font-semibold text-hq-fg">{t("title")}</h1>
+          <p className="text-sm text-hq-fg-muted">
+            {hqOcrOnly ? t("descriptionHqOcr") : t("description")}
+          </p>
+        </div>
+        <Link
+          href="/tools/video-upload"
+          className="shrink-0 rounded-lg bg-hq-success px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+        >
+          {tUpload("uploadButton")}
+        </Link>
       </header>
       <VideoQueueClient
         initialJobs={jobs}

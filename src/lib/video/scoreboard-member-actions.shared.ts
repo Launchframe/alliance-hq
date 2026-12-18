@@ -158,9 +158,11 @@ export function nextPreviousNames(
   previousNames: string[],
   nextName: string,
 ): string[] {
-  if (currentName === nextName) return previousNames;
-  if (previousNames.includes(currentName)) return previousNames;
-  return [...previousNames, currentName];
+  // Reverts (A→B→A) must not leave the new current name in previous_names.
+  const withoutNext = previousNames.filter((name) => name !== nextName);
+  if (currentName === nextName) return withoutNext;
+  if (withoutNext.includes(currentName)) return withoutNext;
+  return [...withoutNext, currentName];
 }
 
 export function sameScoreboardNameList(

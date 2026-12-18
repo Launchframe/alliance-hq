@@ -208,7 +208,7 @@ describe("wheel and pool derivation", () => {
     expect(canSpinConductorForRule(VS_TOP_10, true)).toBe(false);
   });
 
-  it("draws a paired VIP only for Eligible VS scores with a free-choice VIP", () => {
+  it("draws a paired VIP only for VS Save Days with a free-choice VIP", () => {
     expect(
       conductorRuleDrawsPairedVip({
         conductorRule: PIF_WEEKDAY,
@@ -235,7 +235,7 @@ describe("wheel and pool derivation", () => {
     ).toBe(false);
   });
 
-  it("requires a lock before the VIP spins", () => {
+  it("requires a conductor before VIP wheel spins", () => {
     expect(canSpinVipForRule({ kind: "donations_second" }, false)).toBe(false);
     expect(canSpinVipForRule({ kind: "donations_second" }, true)).toBe(true);
     expect(canSpinVipForRule({ kind: "none" }, true)).toBe(false);
@@ -359,6 +359,31 @@ describe("isMemberEligibleForConductorRule", () => {
         ...onRoster,
         allianceRank: 4,
         rule: PIF_WEEKDAY,
+      }),
+    ).toBe(false);
+  });
+
+  it("limits Recognition awards to R3", () => {
+    const recognition = { kind: "recognition" } as ConductorRule;
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 3,
+        rule: recognition,
+      }),
+    ).toBe(true);
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 4,
+        rule: recognition,
+      }),
+    ).toBe(false);
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 5,
+        rule: recognition,
       }),
     ).toBe(false);
   });

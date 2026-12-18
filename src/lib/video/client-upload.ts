@@ -55,6 +55,8 @@ export async function uploadVideoFile(options: {
   bankId?: string | null;
   knowledgeImportId?: string;
   vsContext?: VsVideoContext;
+  /** VS week batch: do not assign a day until the lineup is confirmed. */
+  deferVsDay?: boolean;
   /** "image" for event-evidence still uploads (PNG/JPEG). */
   mediaKind?: "video" | "image";
   /** Typed event binding for event-evidence uploads. */
@@ -92,6 +94,7 @@ export async function uploadVideoFile(options: {
     if (vsContext) {
       formData.set("vsContext", JSON.stringify(vsContext));
     }
+    if (options.deferVsDay) formData.set("deferVsDay", "1");
     if (options.knowledgeImportId) {
       formData.set("knowledgeImportId", options.knowledgeImportId);
     }
@@ -133,6 +136,7 @@ export async function uploadVideoFile(options: {
       bankId: options.bankId ?? null,
       knowledgeImportId: options.knowledgeImportId ?? null,
       vsContext: vsContext ?? null,
+      deferVsDay: options.deferVsDay === true,
       mediaKind: options.mediaKind ?? "video",
       eventContext: options.eventContext ?? null,
     }),

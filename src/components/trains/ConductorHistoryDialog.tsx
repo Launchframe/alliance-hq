@@ -11,6 +11,7 @@ import type { WeekConductorRecordSummary } from "@/lib/trains/conductor-record.s
 type HistoryApiRecord = {
   id: string;
   date: string;
+  track?: 1 | 2;
   conductorMemberId: string | null;
   conductorMemberName: string | null;
   vipMemberId: string | null;
@@ -45,6 +46,7 @@ function mapApiRecord(row: HistoryApiRecord): WeekConductorRecordSummary {
   return {
     id: row.id,
     date: row.date,
+    track: row.track === 2 ? 2 : 1,
     conductorMemberId: row.conductorMemberId,
     conductorMemberName: row.conductorMemberName,
     vipMemberId: row.vipMemberId,
@@ -299,6 +301,10 @@ export function ConductorHistoryDialog({
               noneYet: tRoot("noneYet"),
               guardianIsVip: tRoot("guardianIsVipHint"),
               guardianIsConductor: tRoot("guardianIsConductorHint"),
+              trackLabel: (track) =>
+                track === 2
+                  ? tRoot("tracks.track2")
+                  : tRoot("tracks.track1"),
             }}
           />
         )}

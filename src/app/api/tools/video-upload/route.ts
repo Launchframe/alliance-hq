@@ -183,6 +183,12 @@ export async function POST(request: Request) {
       }
       vsContext = parsed.data;
     }
+    if (formData.get("deferVsDay") === "1" && scoreTarget !== "vs-performance") {
+      return NextResponse.json(
+        { error: "invalid", code: "invalid" },
+        { status: 400 },
+      );
+    }
 
     if (isLegacyDirectPostOverLimit(file.size)) {
       return NextResponse.json(
@@ -253,6 +259,7 @@ export async function POST(request: Request) {
       enqueuedByHqUserId: session.hqUserId,
       bankId,
       vsContext,
+      deferVsDay: formData.get("deferVsDay") === "1",
       mediaKind,
       eventContext: resolvedEventContext,
     });
@@ -455,6 +462,7 @@ export async function GET() {
         uploadedFrameCount: job.uploadedFrameCount,
         parseSessionId: job.parseSessionId,
         errorMessage: job.errorMessage,
+        recordedDate: job.recordedDate,
         createdAt: job.createdAt.toISOString(),
       })),
       scoreTargets: ENABLED_SCORE_TARGETS.map((t) => ({

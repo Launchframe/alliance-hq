@@ -77,6 +77,16 @@ export async function POST(_request: Request, { params }: Props) {
       return NextResponse.json({ error: "Job not found" }, { status: 404 });
     }
 
+    if (
+      scoreTargetId === "vs-performance" &&
+      !job.recordedDate?.trim()
+    ) {
+      return NextResponse.json(
+        { error: "Choose a VS day before processing this video.", code: "vs_day_required" },
+        { status: 409 },
+      );
+    }
+
     if (job.status !== "pending_approval") {
       return NextResponse.json(
         { error: "Only pending jobs can be approved." },

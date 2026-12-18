@@ -10,5 +10,7 @@ export type AllianceQueueJob = {
   frameCount: number | null;
   uploadedFrameCount: number | null;
   errorMessage: string | null;
+  /** Set once a VS week-batch video has a day. Null means the lineup is still open. */
+  recordedDate?: string | null;
   requiresAshedConnection?: boolean;
 };

@@ -19,7 +19,6 @@ import {
   isAshedNotConnectedError,
 } from "@/lib/video/errors";
 import {
-  nextPreviousNames,
   normalizeScoreboardMemberName,
   previousNamesForScoreboardBind,
   sameScoreboardNameList,
@@ -42,18 +41,35 @@ export class ScoreboardMemberActionError extends Error {
   }
 }
 
+/** Client/input failures that must not surface as HTTP 500. */
+export class ScoreboardMemberClientError extends Error {
+  readonly status: 400 | 404;
+
+  constructor(message: string, status: 400 | 404 = 400) {
+    super(message);
+    this.name = "ScoreboardMemberClientError";
+    this.status = status;
+  }
+}
+
 export function scoreboardMemberActionFailure(
   error: unknown,
   jobId: string,
   messages: { nameConflict: string },
 ): {
-  status: 409;
-  body: { error: string; code: string; connectUrl?: string };
+  status: 400 | 404 | 409;
+  body: { error: string; code?: string; connectUrl?: string };
 } | null {
   if (error instanceof ScoreboardMemberActionError) {
     return {
       status: 409,
       body: { error: messages.nameConflict, code: error.code },
+    };
+  }
+  if (error instanceof ScoreboardMemberClientError) {
+    return {
+      status: error.status,
+      body: { error: error.message },
     };
   }
   if (isAshedNotConnectedError(error)) {
@@ -461,7 +477,7 @@ export async function createScoreboardMembersFromReview(input: {
         if (group.bindAshedMemberId) {
           const remote = ashedById.get(group.bindAshedMemberId);
           if (!remote) {
-            throw new Error(
+            throw new ScoreboardMemberClientError(
               "Suggested Ashed member was not found. Refresh and try again.",
             );
           }
@@ -736,6 +752,12 @@ export async function applyScoreboardMemberNamesFromReview(input: {
     nextPrevious: string[];
   }> = [];
 
+  const ashedMembers =
+    linkedAshedId && connection
+      ? await loadAshedMembers(connection, linkedAshedId)
+      : [];
+  const ashedById = ashedMemberById(ashedMembers);
+
   // HQ commit first. Ashed rename runs only after the transaction commits so a
   // rolled-back TX cannot leave Ashed ahead of HQ.
   const result = await db.transaction(async (tx) => {
@@ -788,17 +810,21 @@ export async function applyScoreboardMemberNamesFromReview(input: {
         .limit(1)
         .for("update");
       if (!existing) {
-        throw new Error("Matched member not found.");
+        throw new ScoreboardMemberClientError("Matched member not found.", 404);
       }
 
-      const previousNames = existing.previousNamesJson ?? [];
-      const nextPrevious = nextPreviousNames(
-        existing.currentName,
-        previousNames,
+      const remote = ashedById.get(memberId);
+      const nextPrevious = previousNamesForScoreboardBind({
+        ashedCurrentName: remote?.current_name ?? existing.currentName,
+        ashedPreviousNames: remote?.previous_names ?? [],
+        hqCurrentName: existing.currentName,
+        hqPreviousNames: existing.previousNamesJson ?? [],
         nextName,
-      );
+      });
+      const previousNames = existing.previousNamesJson ?? [];
       const needsHqWrite =
-        existing.currentName !== nextName || nextPrevious !== previousNames;
+        existing.currentName !== nextName ||
+        !sameScoreboardNameList(previousNames, nextPrevious);
 
       if (needsHqWrite) {
         await tx
@@ -809,7 +835,6 @@ export async function applyScoreboardMemberNamesFromReview(input: {
             updatedAt: new Date(),
           })
           .where(eq(schema.allianceMembers.id, existing.id));
-        commanderSync.push({ memberId, nextName });
         members.push({
           id: memberId,
           current_name: nextName,
@@ -817,7 +842,20 @@ export async function applyScoreboardMemberNamesFromReview(input: {
         });
       }
 
-      if (linkedAshedId && connection) {
+      // Always re-sync commander display name after a successful HQ rename path,
+      // including retries where HQ already matches (Ashed may still need a PUT).
+      commanderSync.push({ memberId, nextName });
+
+      if (
+        linkedAshedId &&
+        connection &&
+        scoreboardAshedRenameNeedsSync({
+          remoteName: remote?.current_name ?? existing.currentName,
+          remotePreviousNames: remote?.previous_names ?? previousNames,
+          nextName,
+          nextPreviousNames: nextPrevious,
+        })
+      ) {
         ashedSync.push({ memberId, nextName, nextPrevious });
       }
 
@@ -841,6 +879,15 @@ export async function applyScoreboardMemberNamesFromReview(input: {
     return { members, rows: patchedRows };
   });
 
+  // Commander sync before Ashed so an Ashed failure cannot skip HQ identity sync.
+  for (const item of commanderSync) {
+    await syncCommanderFromAllianceMember({
+      allianceId: input.allianceId,
+      ashedMemberId: item.memberId,
+      memberDisplayName: item.nextName,
+    });
+  }
+
   if (connection) {
     for (const item of ashedSync) {
       await syncMemberNameToAshed(
@@ -850,14 +897,6 @@ export async function applyScoreboardMemberNamesFromReview(input: {
         item.nextPrevious,
       );
     }
-  }
-
-  for (const item of commanderSync) {
-    await syncCommanderFromAllianceMember({
-      allianceId: input.allianceId,
-      ashedMemberId: item.memberId,
-      memberDisplayName: item.nextName,
-    });
   }
 
   return result;

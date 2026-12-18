@@ -68,6 +68,9 @@ function bodyMessageKey(details: TrainRollErrorDetails): string {
       }
       return "wheelBlocked.poolEmptyGeneric";
     case "POOL_EXHAUSTED":
+      if (details.spinBlockReason === "spin_again_last_remaining") {
+        return "wheelBlocked.spinAgainLastRemaining";
+      }
       return "wheelBlocked.poolExhausted";
     case "POOL_UNAVAILABLE":
       return "wheelBlocked.poolUnavailable";

@@ -92,6 +92,11 @@ describe("nextPreviousNames", () => {
     expect(nextPreviousNames("Old", ["Old"], "New")).toEqual(["Old"]);
     expect(nextPreviousNames("Same", ["Prior"], "Same")).toEqual(["Prior"]);
   });
+
+  it("drops the next name from previous when reverting A→B→A", () => {
+    expect(nextPreviousNames("B", ["A"], "A")).toEqual(["B"]);
+    expect(nextPreviousNames("A", ["A", "B"], "A")).toEqual(["B"]);
+  });
 });
 
 describe("scoreboardAshedNameSuggestions", () => {

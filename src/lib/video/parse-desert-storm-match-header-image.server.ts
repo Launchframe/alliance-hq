@@ -9,11 +9,13 @@ import {
 } from "@/lib/ocr/ocr-diagnostics.shared";
 import { preprocessRosterImage } from "@/lib/members/roster-ocr/preprocess";
 import { runTesseract } from "@/lib/members/roster-ocr/tesseract";
+import { detectStormCategoryFromLines } from "@/lib/video/desert-storm-category.shared";
 import {
   blankDesertStormMatchHeader,
   parseDesertStormMatchHeaderLines,
   type DesertStormMatchHeader,
 } from "@/lib/video/desert-storm-match-header.shared";
+import type { StormTopCategory } from "@/lib/trains/storm-categories.shared";
 import { isDesertStormVideoTarget } from "@/lib/video/score-targets";
 
 const MIN_FRAME_BYTES = 1024;
@@ -23,15 +25,22 @@ export async function captureDesertStormMatchHeader(params: {
   firstFrame: Buffer | undefined;
   hqAllianceId: string | null;
   jobId?: string;
-}): Promise<DesertStormMatchHeader> {
+}): Promise<{
+  header: DesertStormMatchHeader;
+  stormCategory: StormTopCategory | null;
+}> {
+  const empty = {
+    header: blankDesertStormMatchHeader(),
+    stormCategory: null as StormTopCategory | null,
+  };
   if (!isDesertStormVideoTarget(params.scoreTargetId)) {
-    return blankDesertStormMatchHeader();
+    return empty;
   }
   if (!params.firstFrame || params.firstFrame.length < MIN_FRAME_BYTES) {
-    return blankDesertStormMatchHeader();
+    return empty;
   }
   if (!params.hqAllianceId) {
-    return blankDesertStormMatchHeader();
+    return empty;
   }
 
   const db = getDb();
@@ -45,7 +54,7 @@ export async function captureDesertStormMatchHeader(params: {
     .limit(1);
 
   if (!alliance?.name || !alliance.gameServerNumber) {
-    return blankDesertStormMatchHeader();
+    return empty;
   }
 
   const t0 = Date.now();
@@ -59,6 +68,7 @@ export async function captureDesertStormMatchHeader(params: {
       name: alliance.name,
       gameServerNumber: alliance.gameServerNumber,
     });
+    const stormCategory = detectStormCategoryFromLines(textLines);
     const diagnostics = buildOcrDiagnostics({
       source: "video_frame_native",
       durationMs: Date.now() - t0,
@@ -71,7 +81,7 @@ export async function captureDesertStormMatchHeader(params: {
       scoreTarget: params.scoreTargetId,
     });
     logOcrDiagnostics(diagnostics);
-    return parsed;
+    return { header: parsed, stormCategory };
   } catch {
     logOcrDiagnostics(
       buildOcrDiagnostics({
@@ -86,7 +96,7 @@ export async function captureDesertStormMatchHeader(params: {
         error: "desert_storm_match_header_ocr_failed",
       }),
     );
-    return blankDesertStormMatchHeader();
+    return empty;
   }
 }
 
@@ -99,6 +109,11 @@ export async function desertStormMatchRawExtractJson(params: {
   if (!isDesertStormVideoTarget(params.scoreTargetId)) {
     return undefined;
   }
-  const desertStormMatch = await captureDesertStormMatchHeader(params);
-  return { desertStormMatch };
+  const captured = await captureDesertStormMatchHeader(params);
+  return {
+    desertStormMatch: captured.header,
+    ...(captured.stormCategory
+      ? { stormCategory: captured.stormCategory }
+      : {}),
+  };
 }

@@ -4,7 +4,10 @@
  */
 
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
-import { conductorRuleUsesVsScores } from "@/lib/trains/rules/derive.shared";
+import {
+  conductorRuleIsManualAward,
+  conductorRuleUsesVsScores,
+} from "@/lib/trains/rules/derive.shared";
 import { vsScoreContextForTrainDate } from "@/lib/trains/vs-week-days.shared";
 
 export type TrainsVsDataStatusKind = "vr" | "prior_day_vs" | "none";
@@ -73,8 +76,8 @@ export function classifyVsDataNeed(
   const rule = input.rule;
   const leadDays = input.leadDays ?? 0;
 
-  // The manual R3 award is an officer pick — no score upload gate.
-  if (rule?.kind === "rank_pool" && rule.draw === "manual") {
+  // Officer awards (manual R3, Recognition, Alliance Star, storm) — no gate.
+  if (conductorRuleIsManualAward(rule)) {
     return { kind: "none", required: false };
   }
 

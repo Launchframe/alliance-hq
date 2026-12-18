@@ -57,6 +57,7 @@ type InitBody = {
   bankId?: string | null;
   knowledgeImportId?: string | null;
   vsContext?: unknown;
+  deferVsDay?: boolean;
   mediaKind?: string;
   eventContext?: unknown;
 };
@@ -172,6 +173,12 @@ export async function POST(request: Request) {
       scoreTarget,
       body.bankId,
     );
+    if (body.deferVsDay === true && scoreTarget !== "vs-performance") {
+      return NextResponse.json(
+        { error: "invalid", code: "invalid" },
+        { status: 400 },
+      );
+    }
     if (body.vsContext != null && scoreTarget !== "vs-performance") {
       return NextResponse.json(
         { error: "invalid", code: "invalid" },
@@ -189,8 +196,9 @@ export async function POST(request: Request) {
       );
     }
     const vsContext = vsContextParsed?.success ? vsContextParsed.data : undefined;
+    const deferVsDay = body.deferVsDay === true && scoreTarget === "vs-performance";
     const vsRecordedDate =
-      scoreTarget === "vs-performance"
+      scoreTarget === "vs-performance" && !deferVsDay
         ? vsContext?.recordedDate ?? defaultVsPerformanceRecordedDate("daily")
         : null;
     const now = new Date();
@@ -248,7 +256,7 @@ export async function POST(request: Request) {
       updatedAt: now,
     });
 
-    if (scoreTarget === "vs-performance") {
+    if (scoreTarget === "vs-performance" && !deferVsDay) {
       await initializeVsVideoEvidence(jobId, session.id, vsContext);
     }
 

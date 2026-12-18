@@ -7,19 +7,22 @@ import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
 import {
   assignVipOnLockedConductor,
   getConductorRecord,
+  upsertConductorDraft,
 } from "@/lib/trains/repository";
 import { getMemberRankAsOf } from "@/lib/trains/rank-history";
 import { getServerCalendarDate } from "@/lib/trains/service";
-import { supportsManualVipPickForRule } from "@/lib/trains/rules/derive.shared";
 import { encodeLegacyVipMechanism } from "@/lib/trains/rules/encode.shared";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Manual VIP / Guardian pick is an open roster assign after lock. It must not
- * seed, claim, or release depleting pools — those are conductor-wheel only.
+ * Manual VIP / Guardian pick is an open roster assign. Before lock it saves a
+ * pending VIP on the draft so officers can communicate conductor + VIP, then
+ * lock both. After lock it boards VIP on the spawned train. It must not seed,
+ * claim, or release depleting pools — those are conductor-wheel only.
  */
 import { withTrainCoverage } from "@/lib/time-off/train-coverage-route.server";
 export const POST = withTrainCoverage(post);
@@ -41,6 +44,7 @@ async function post(request: Request) {
     memberId?: string;
     memberName?: string;
     guardianIsVip?: boolean;
+    track?: unknown;
   };
 
   if (!body.memberId?.trim() || !body.memberName?.trim()) {
@@ -53,20 +57,15 @@ async function post(request: Request) {
   const memberId = body.memberId.trim();
   const memberName = body.memberName.trim();
   const date = body.date?.trim() || getServerCalendarDate();
+  const track = parseTrainTrack(body.track);
 
   try {
     const seasonKey = (await getEffectiveSeasonForAlliance(ctx.allianceId))
       .seasonKey;
-    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey);
-    if (!existing?.lockedAt) {
+    const existing = await getConductorRecord(ctx.allianceId, date, seasonKey, undefined, track);
+    if (!existing?.conductorMemberId) {
       return NextResponse.json(
-        { error: "Lock the conductor before assigning VIP." },
-        { status: 409 },
-      );
-    }
-    if (!existing.conductorMemberId) {
-      return NextResponse.json(
-        { error: "No conductor set for this day." },
+        { error: "Select a conductor before assigning VIP." },
         { status: 400 },
       );
     }
@@ -75,15 +74,10 @@ async function post(request: Request) {
       ctx.allianceId,
       date,
       seasonKey,
+      { track },
     );
     const vipRule = dayConfig.vipRule;
     const mechanism = encodeLegacyVipMechanism(vipRule);
-    if (!supportsManualVipPickForRule(vipRule)) {
-      return NextResponse.json(
-        { error: "Manual VIP pick is not allowed for this day." },
-        { status: 400 },
-      );
-    }
 
     const rankEvent = await getMemberRankAsOf(
       ctx.allianceId,
@@ -91,18 +85,34 @@ async function post(request: Request) {
       date,
     );
 
-    const record = await assignVipOnLockedConductor({
-      allianceId: ctx.allianceId,
-      date,
-      seasonKey,
-      vipMemberId: memberId,
-      vipMemberName: memberName,
-      vipRankEventId: rankEvent?.id ?? null,
-      vipMechanism: mechanism,
-      vipRule,
-      dayConfigId: dayConfig.dayConfigId,
-      guardianIsVip: body.guardianIsVip ? 1 : 0,
-    });
+    const guardianIsVip = body.guardianIsVip ? 1 : 0;
+    const record = existing.lockedAt
+      ? await assignVipOnLockedConductor({
+          allianceId: ctx.allianceId,
+          date,
+          seasonKey,
+          vipMemberId: memberId,
+          vipMemberName: memberName,
+          vipRankEventId: rankEvent?.id ?? null,
+          vipMechanism: mechanism,
+          vipRule,
+          dayConfigId: dayConfig.dayConfigId,
+          guardianIsVip,
+          track,
+        })
+      : await upsertConductorDraft({
+          allianceId: ctx.allianceId,
+          date,
+          seasonKey,
+          vipMemberId: memberId,
+          vipMemberName: memberName,
+          vipRankEventId: rankEvent?.id ?? null,
+          vipMechanism: mechanism,
+          vipRule,
+          dayConfigId: dayConfig.dayConfigId,
+          guardianIsVip,
+          track,
+        });
 
     await writeTrainsOfficerAudit({
       sessionId: session.id,
@@ -126,6 +136,7 @@ async function post(request: Request) {
         ),
         source: "manual",
         guardianIsVip: Boolean(body.guardianIsVip),
+        pending: !existing.lockedAt,
       },
     });
 

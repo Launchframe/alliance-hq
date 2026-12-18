@@ -17,6 +17,11 @@ describe("institute VR ladders", () => {
     // S5 Caffeine Institute (cpt-hedge.com/buildings/caffeine-institute)
     expect(baseVrForInstituteLevel("5", 16)).toBe(3250);
     expect(baseVrForInstituteLevel("6", 1)).toBe(250);
+    // S6 Fungus Institute (cpt-hedge.com/buildings/fungus-institute), levels 1–30
+    expect(baseVrForInstituteLevel("6", 26)).toBe(12000);
+    expect(baseVrForInstituteLevel("6", 27)).toBe(12750);
+    expect(baseVrForInstituteLevel("6", 30)).toBe(15000);
+    expect(maxBaseVrForSeason("6")).toBe(15000);
     expect(maxBaseVrForSeason("5")).toBe(28000);
     expect(maxBaseVrForSeason("1")).toBe(10000);
   });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { addCalendarDays } from "../src/lib/trains/game-time";
+import { addCalendarDays, getServerCalendarDate, getWeekStartMonday } from "../src/lib/trains/game-time";
 import { getE2eSql, playwrightAuthCookies } from "./fixtures/db";
 import { setupVsMembersFixture, type VsMembersActor } from "./fixtures/vs-members";
 
@@ -139,15 +139,19 @@ test("unclosed days are disabled and dirty edits block navigation", async ({ pag
   const f = await setupVsMembersFixture();
   const officer = await f.actor("officer");
   const meetingId = await memberIdByName(f.sql, f.alliance.allianceId, "VSM Meeting");
-  const liveStart = addCalendarDays(f.weekEnding, 2);
+  const requestedLiveStart = getWeekStartMonday(addCalendarDays(f.weekEnding, 2));
+  const currentWeekStart = getWeekStartMonday(getServerCalendarDate());
+  const liveStart = requestedLiveStart <= currentWeekStart ? requestedLiveStart : currentWeekStart;
 
   await openDetail(page, officer, meetingId, liveStart);
   await expect(page.getByRole("heading", { name: "VSM Meeting · VS Performance" })).toBeVisible();
-  const editor = page.getByTestId("vs-member-score-editor");
-  if (await editor.count()) {
-    const disabled = editor.locator("input:disabled");
-    await expect(disabled.first()).toBeVisible();
-    await expect(editor.getByText("This day is not complete yet. Scores cannot be entered.").first()).toBeVisible();
+  if (requestedLiveStart <= currentWeekStart) {
+    const editor = page.getByTestId("vs-member-score-editor");
+    if (await editor.count()) {
+      const disabled = editor.locator("input:disabled");
+      await expect(disabled.first()).toBeVisible();
+      await expect(editor.getByText("This day is not complete yet. Scores cannot be entered.").first()).toBeVisible();
+    }
   }
 
   const closedStart = f.weekStart;

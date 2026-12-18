@@ -10,6 +10,7 @@ export const MOBILE_DIALOG_CONTENT_GAP_PX = 16;
 export const TRAINS_WALKTHROUGH_ANCHOR_TESTIDS = [
   "trains-server-time-notice",
   "trains-schedule-section",
+  "trains-track-switch",
   "trains-week-carousel",
   "trains-template-selector",
   "trains-schedule-view-toggle",
@@ -43,6 +44,7 @@ export type WalkthroughStepDefinition = {
   awaitAction?: WalkthroughAwaitAction;
   messageKey:
     | "step1"
+    | "tracksIntro"
     | "step2"
     | "step3"
     | "step4"
@@ -69,6 +71,15 @@ export const WALKTHROUGH_STEPS: WalkthroughStepDefinition[] = [
     dialogDesktop: "right",
     mode: "next",
     messageKey: "step1",
+  },
+  {
+    id: "tracks",
+    targetCandidates: ["trains-track-switch"],
+    required: true,
+    scrollBehavior: "into-view",
+    dialogDesktop: "left",
+    mode: "next",
+    messageKey: "tracksIntro",
   },
   {
     id: "week-template",

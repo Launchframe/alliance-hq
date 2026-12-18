@@ -1,6 +1,7 @@
 import type { ConductorRule, VipRule } from "@/lib/trains/rules/catalog.shared";
 import type { MemberQualificationPayload } from "@/lib/trains/train-conductor-minimums.shared";
 import { PRICE_IS_RIGHT_MIN_VS_SCORE } from "@/lib/trains/train-economy-threshold.shared";
+import { formatPriceIsRightVsScoreDelta } from "@/lib/trains/train-price-is-right-tickets.shared";
 
 export type WheelShareCandidate = {
   memberId: string;
@@ -30,6 +31,12 @@ export type WheelShareEligibility =
       suffix: "VS" | "VR";
       /** Rank among alliance scoreboard entries (1-based), not alliance R-rank. */
       rank: number | null;
+    }
+  | {
+      kind: "economic_victory";
+      score: number;
+      /** Equal-odds raffle chance in (0, 1]. */
+      winProbability: number | null;
     }
   | null;
 
@@ -104,6 +111,17 @@ export function resolveWheelShareEligibility(input: {
   // TPIF / scoreboard proof beats conductor-minimums framing. Qualification is
   // attached on Price Is Freight paints, so preferring vs_minimum hid win chance
   // (and used the evaluation-window score instead of prior-day VS).
+  if (input.rule?.kind === "economic_victory" && score != null) {
+    return {
+      kind: "economic_victory",
+      score,
+      winProbability:
+        winProbability != null && Number.isFinite(winProbability)
+          ? winProbability
+          : null,
+    };
+  }
+
   if (
     input.rule?.kind === "price_is_freight" &&
     input.rule.board === "weekday" &&
@@ -152,6 +170,7 @@ export type WheelShareEligibilityLabels = {
   vsMinimum: (score: string, minimum: string) => string;
   tpif: (score: string, sweetSpot: string) => string;
   tpifWithChance: (score: string, chance: string) => string;
+  economicVictory: (score: string, chance: string) => string;
   vsLeaderboardRank: (rank: number, score: string, suffix: string) => string;
   vsLeaderboardScore: (score: string, suffix: string) => string;
 };
@@ -168,19 +187,29 @@ export function formatWheelShareEligibilityLine(
         formatWheelSharePoints(eligibility.score, locale),
         formatWheelSharePoints(eligibility.minimum, locale),
       );
-    case "tpif":
+    case "tpif": {
+      // Closeness to 7.2M matters more than the compact absolute (everyone is ~7.2M).
+      const scoreDelta = `${formatPriceIsRightVsScoreDelta(eligibility.score, locale)} pts`;
       if (
         eligibility.winProbability != null &&
         eligibility.winProbability > 0
       ) {
         return labels.tpifWithChance(
-          formatWheelSharePoints(eligibility.score, locale),
+          scoreDelta,
           formatWheelShareWinChance(eligibility.winProbability, locale),
         );
       }
       return labels.tpif(
-        formatWheelSharePoints(eligibility.score, locale),
+        scoreDelta,
         formatWheelSharePoints(eligibility.sweetSpot, locale),
+      );
+    }
+    case "economic_victory":
+      return labels.economicVictory(
+        formatWheelShareScore(eligibility.score, locale),
+        eligibility.winProbability != null && eligibility.winProbability > 0
+          ? formatWheelShareWinChance(eligibility.winProbability, locale)
+          : (0).toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 }),
       );
     case "vs_leaderboard":
       if (eligibility.rank != null && eligibility.rank >= 1) {
@@ -272,7 +301,7 @@ export function closestAboveCliffWheelShareLeaderboard(
 
 export type WheelShareScoreBoard = {
   /** `top` ranks highest first; `closest_above_cliff` ranks from the cliff up. */
-  kind: "top" | "closest_above_cliff";
+  kind: "top" | "closest_above_cliff" | "economic_draw";
   suffix: "VS" | "VR";
   rows: WheelShareLeaderboardRow[];
 };
@@ -286,6 +315,13 @@ export function wheelShareScoreBoard(
     priorDayVsScore?: number;
   }>,
 ): WheelShareScoreBoard | null {
+  if (rule?.kind === "economic_victory") {
+    return {
+      kind: "economic_draw",
+      suffix: "VS",
+      rows: rankedWheelShareLeaderboard(candidates),
+    };
+  }
   if (rule?.kind === "price_is_freight" && rule.board === "weekday") {
     return {
       kind: "closest_above_cliff",

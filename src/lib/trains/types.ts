@@ -17,6 +17,7 @@ export const CONDUCTOR_MECHANISMS = [
   "heavy_hitter_lottery",
   "r4_sequence",
   "donations_top",
+  "economic_victory",
   "officer_pick",
   "event_top_x_lottery",
   "event_scores",
@@ -53,6 +54,9 @@ export const WEEK_TEMPLATES = [
   "r3_recognition",
   "r4_train_week",
   "donations_week",
+  "save_week",
+  "competition_week",
+  "second_train_week",
   "custom",
 ] as const;
 
@@ -94,6 +98,12 @@ export type RollCandidate = {
   allianceRank?: number | null;
   ticketCount?: number;
   priorDayVsScore?: number;
+  /** Donation total over the rule's window (`donations_*` rules). */
+  donationScore?: number;
+  /** Previous-week THP gain (`thp_week_gain` rule). */
+  thpWeekGain?: number;
+  /** Previous-week THP percentage gain (`thp_week_pct_gain` rule). */
+  thpWeekPctGain?: number;
   /** Event-evidence scoreboard fields (event_scores rules). Decimal string. */
   eventScore?: string | null;
   eventStage?: number | null;
@@ -115,7 +125,7 @@ export type RollResult = {
   /** False when the roll landed on a disqualified member and no draft was saved yet. */
   draftPersisted?: boolean;
   /**
-   * VIP drawn from the same Eligible VS scores list as the conductor.
+   * VIP drawn from the same VS Save Days list as the conductor.
    * Saved with the conductor draft, before lock.
    */
   pairedVip?: {
@@ -128,6 +138,8 @@ export type RollResult = {
    * never from the client's day config, which can be stale for the rolled day.
    */
   rule?: ConductorRule | VipRule | null;
+  /** Day report attached to an Economic Victory draw. */
+  economicVictoryReport?: import("@/lib/trains/economic-victory-report.shared").EconomicVictoryReport;
 };
 
 export type PoolRefreshedInfo = {

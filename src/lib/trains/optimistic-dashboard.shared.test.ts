@@ -94,6 +94,7 @@ function snapshot(input: {
       dayConfigs,
       weekRecords,
       dayScoreStats: {},
+      tracks: [],
     },
     viewedMonth: {
       monthKey: "2026-06",

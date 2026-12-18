@@ -15,8 +15,13 @@ import { AdminReprocessDialog } from "@/components/admin/AdminReprocessDialog";
 import { AppSelect } from "@/components/ui/AppSelect";
 import { ReviewSegmentedToggle } from "@/components/ui/ReviewSegmentedToggle";
 import { Dialog } from "@/components/ui/dialog";
+import { ScoresReadySpinDialog } from "@/components/trains/ScoresReadySpinDialog";
 import { useAccountTimezone } from "@/components/timezone/TimezoneProvider";
 import { useVideoJob } from "@/components/video/VideoJobEventsProvider";
+import {
+  DayCoverageNotice,
+  useDayCoverage,
+} from "@/components/video/DayCoverageNotice";
 import {
   canReprocessVideoJob,
   resolveReprocessGateStatus,
@@ -76,6 +81,7 @@ import {
 } from "@/lib/video/vs-day6-derivation.shared";
 import { formatBrowserLocalDateTime } from "@/lib/timezone/format";
 import { getServerCalendarDate } from "@/lib/trains/game-time";
+import { parseConductorSpinOfferPayload } from "@/lib/trains/conductor-spin-after-vs-scores.shared";
 import type { VideoProcessTimings } from "@/lib/analytics/video-pipeline";
 import { buildMemberMatchSelectOptions } from "@/lib/video/member-select-options";
 import { memberMatchConfidenceBorderClass } from "@/lib/video/member-match-confidence-class";
@@ -454,6 +460,9 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [hqEventId, setHqEventId] = useState("");
   const [boardKey, setBoardKey] = useState("");
   const [team, setTeam] = useState<"A" | "B">("A");
+  const [stormCategory, setStormCategory] = useState<
+    "total" | "capture" | "gathering" | "kills"
+  >("total");
   const [matchOutcome, setMatchOutcome] =
     useState<DesertStormMatchOutcome>("pending");
   const [opponentServer, setOpponentServer] = useState("");
@@ -471,7 +480,18 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [recordedDate, setRecordedDate] = useState(
     () => presetRecordedDate ?? getServerCalendarDate(),
   );
-  const [stormOverlapWarning, setStormOverlapWarning] = useState(false);
+  const dayCoverageSearch =
+    viewMode === "review" && recordedDate && scoreTargetMeta
+      ? new URLSearchParams({
+          scoreTarget: scoreTargetMeta.id,
+          recordedDate,
+          excludeJobId: jobId,
+          ...(scoreTargetMeta.showTeamSelector ? { team } : {}),
+          ...(eventId ? { eventId } : {}),
+        }).toString()
+      : null;
+  const dayCoverageByDate = useDayCoverage(dayCoverageSearch);
+  const dayCoverage = recordedDate ? dayCoverageByDate[recordedDate] ?? null : null;
   const [vsDay6CoverageTotals, setVsDay6CoverageTotals] = useState<
     Record<string, VsDay6Coverage> | null
   >(null);
@@ -558,6 +578,10 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   /** Hold review→event redirect while success/rating UI is on screen. */
   const [holdEventRedirect, setHoldEventRedirect] = useState(false);
   const holdEventRedirectTimeoutRef = useRef<number | null>(null);
+  const [conductorSpinOffer, setConductorSpinOffer] = useState<{
+    trainDate: string;
+    href: string;
+  } | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [groupInfo, setGroupInfo] = useState<GroupInfo | null>(null);
   const [showComparisonPrompt, setShowComparisonPrompt] = useState(false);
@@ -784,6 +808,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   useEffect(() => {
     if (jobStatus === "loading") return;
     if (holdEventRedirect) return;
+    if (conductorSpinOffer) return;
     if (
       isVsPerformanceTarget &&
       !isSpreadsheetIngest &&
@@ -808,6 +833,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       router.replace(`/tools/video-upload/${jobId}/review${search}`);
     }
   }, [
+    conductorSpinOffer,
     holdEventRedirect,
     jobId,
     jobStatus,
@@ -1028,6 +1054,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               theirsTotal?: number | null;
               filledFromOcr?: boolean;
             };
+            stormCategory?: "total" | "capture" | "gathering" | "kills" | null;
           };
           detectedBankContext?: DetectedBankContext | null;
           dedupeReport?: unknown;
@@ -1168,6 +1195,14 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         setMatchOursTotal(ocrHeader.oursTotal);
         setMatchTheirsTotal(ocrHeader.theirsTotal);
         setMatchFilledFromOcr(ocrHeader.filledFromOcr);
+        if (
+          data.parseSession?.stormCategory === "capture" ||
+          data.parseSession?.stormCategory === "gathering" ||
+          data.parseSession?.stormCategory === "kills" ||
+          data.parseSession?.stormCategory === "total"
+        ) {
+          setStormCategory(data.parseSession.stormCategory);
+        }
         if (restored.form) {
           setEventId(restored.form.eventId);
           setHqEventId(restored.form.hqEventId);
@@ -1501,58 +1536,6 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     recordedDate,
     t,
     eventListRetryNonce,
-  ]);
-
-  useEffect(() => {
-    if (
-      viewMode !== "review" ||
-      !scoreTargetMeta?.showTeamSelector ||
-      !recordedDate
-    ) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      team,
-      recordedDate,
-    });
-    if (eventId) {
-      params.set("eventId", eventId);
-    }
-
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/tools/video-upload/${jobId}/score-overlap?${params.toString()}`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) {
-          if (!controller.signal.aborted) {
-            setStormOverlapWarning(false);
-          }
-          return;
-        }
-        const data = (await res.json()) as { overlaps?: boolean };
-        if (!controller.signal.aborted) {
-          setStormOverlapWarning(Boolean(data.overlaps));
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (!controller.signal.aborted) {
-          setStormOverlapWarning(false);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [
-    viewMode,
-    scoreTargetMeta?.showTeamSelector,
-    jobId,
-    eventId,
-    team,
-    recordedDate,
   ]);
 
   useEffect(() => {
@@ -2858,6 +2841,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           hqEventId: scoreTargetMeta?.usesHqEvents ? hqEventId : undefined,
           boardKey: needsBoardPicker ? boardKey : undefined,
           team: scoreTargetMeta?.showTeamSelector ? team : undefined,
+          stormCategory:
+            scoreTargetMeta?.id === "desert-storm" ||
+            scoreTargetMeta?.id === "canyon-storm"
+              ? stormCategory
+              : undefined,
           matchOutcome: scoreTargetMeta?.showMatchOutcome
             ? matchOutcome
             : undefined,
@@ -2961,6 +2949,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         matchResultsSaved?: boolean;
         matchSyncStatus?: string;
         trainSpinDate?: string | null;
+        conductorSpin?: unknown;
       };
       if (!res.ok) {
         if (data.code === "ashed_not_connected") {
@@ -3065,6 +3054,10 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 ? t("killsSubmitSuccess", { count: data.submitted ?? 0 })
                 : t("submitSuccess", { count: data.submitted ?? 0 }),
       );
+      const spinOffer = parseConductorSpinOfferPayload(data.conductorSpin);
+      if (spinOffer) {
+        setConductorSpinOffer(spinOffer);
+      }
       // Stay on review through success + OCR rating; event redirect resumes after.
       if (!isEventView) {
         setHoldEventRedirect(true);
@@ -3084,7 +3077,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       }
       if (!isEventView && !jobRating) {
         setShowRatingPrompt(true);
-      } else if (!isEventView) {
+      } else if (!isEventView && !spinOffer) {
         if (holdEventRedirectTimeoutRef.current != null) {
           window.clearTimeout(holdEventRedirectTimeoutRef.current);
         }
@@ -3601,6 +3594,32 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               }}
             />
           ) : null}
+          {scoreTargetMeta?.id === "desert-storm" ||
+          scoreTargetMeta?.id === "canyon-storm" ? (
+            <ReviewSegmentedToggle
+              size="sm"
+              ariaLabel={t("stormCategoryLabel")}
+              value={stormCategory}
+              options={[
+                { value: "total", label: t("stormCategoryTotal") },
+                { value: "capture", label: t("stormCategoryCapture") },
+                { value: "gathering", label: t("stormCategoryGathering") },
+                { value: "kills", label: t("stormCategoryKills") },
+              ]}
+              onChange={(next) => {
+                if (
+                  next !== "total" &&
+                  next !== "capture" &&
+                  next !== "gathering" &&
+                  next !== "kills"
+                ) {
+                  return;
+                }
+                markDraftDirty();
+                setStormCategory(next);
+              }}
+            />
+          ) : null}
           {showScoreboardMemberActions && scoreboardCreateIds.length > 0 ? (
             <button
               type="button"
@@ -4113,30 +4132,12 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         </div>
       ) : null}
 
-      {stormOverlapWarning &&
-      viewMode === "review" &&
-      scoreTargetMeta?.showTeamSelector ? (
+      {viewMode === "review" && dayCoverage ? (
         <div
           role="status"
-          className="rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3 text-sm text-hq-warning"
+          className="rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3"
         >
-          <p>
-            {t("existingStormScoresWarning", {
-              eventName:
-                events.find((ev) => ev.id === eventId)?.label ??
-                eventTypeLabel ??
-                t("eventLabel"),
-              team: team === "B" ? "B" : "A",
-            })}
-          </p>
-          <p className="mt-2">
-            <Link
-              href={`/data-management?scoreTarget=${encodeURIComponent(scoreTargetMeta.id)}&recordedDate=${encodeURIComponent(recordedDate)}`}
-              className="font-medium underline underline-offset-2"
-            >
-              {t("openDataManagement")}
-            </Link>
-          </p>
+          <DayCoverageNotice coverage={dayCoverage} />
         </div>
       ) : null}
 
@@ -5027,11 +5028,30 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               window.clearTimeout(holdEventRedirectTimeoutRef.current);
               holdEventRedirectTimeoutRef.current = null;
             }
-            setHoldEventRedirect(false);
+            if (!conductorSpinOffer) {
+              setHoldEventRedirect(false);
+            }
           }}
           onRate={persistJobRating}
         />
       ) : null}
+
+      <ScoresReadySpinDialog
+        open={conductorSpinOffer != null && !showRatingPrompt}
+        onDismiss={() => {
+          setConductorSpinOffer(null);
+          setHoldEventRedirect(false);
+        }}
+        onSpin={() => {
+          const href = conductorSpinOffer?.href;
+          setConductorSpinOffer(null);
+          if (href) {
+            router.replace(href);
+            return;
+          }
+          setHoldEventRedirect(false);
+        }}
+      />
 
       {showComparisonSheet && groupInfo?.group?.comparisonJson ? (
         <PassComparisonSheet

@@ -205,6 +205,9 @@ test.describe("Video enqueue/process RBAC", () => {
         .getByRole("status")
         .getByText(/don't have the video processor role yet/i),
     ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Upload video", exact: true }),
+    ).toHaveAttribute("href", /\/tools\/video-upload$/);
   });
 
   test("processor cannot approve a job from another alliance", async ({

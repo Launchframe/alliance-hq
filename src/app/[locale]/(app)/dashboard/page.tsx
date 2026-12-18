@@ -27,13 +27,16 @@ export default async function DashboardPage() {
       return null;
     }),
   ]);
+  const needsAlliance = initialData?.needsAlliance === true;
+  const loaded = initialData && !initialData.needsAlliance ? initialData : null;
 
   return (
     <HybridAshedPageShell pageId="dashboard" canUseAshedPane={canUseAshedEmbeds}>
       <div className="px-4 py-6 md:px-0">
         <AllianceDashboard
-          initialSummary={initialData?.summary ?? null}
-          initialVr={initialData?.vr ?? null}
+          needsAlliance={needsAlliance}
+          initialSummary={loaded?.summary ?? null}
+          initialVr={loaded?.vr ?? null}
         />
       </div>
     </HybridAshedPageShell>

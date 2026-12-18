@@ -13,9 +13,10 @@ import {
 } from "@/lib/trains/price-is-freight-roll.shared";
 import {
   getAllianceRanksAsOf,
-  isMemberEligibleForPool,
   resolveMemberPoolAllianceRank,
 } from "@/lib/trains/rank-history";
+import { loadTrainTopScoreEligibility } from "@/lib/trains/train-top-score-eligibility.server";
+import { isMemberEligibleForTopScoreTrain } from "@/lib/trains/train-top-score-eligibility.shared";
 import {
   throwNoWheelCandidates,
   throwPoolEmpty,
@@ -82,19 +83,22 @@ export async function loadPriceIsFreightR3Candidates(input: {
   rule?: ConductorRule | null;
   leadDays?: number;
 }): Promise<RollCandidate[]> {
-  const [members, rankEvents] = await Promise.all([
+  const [members, rankEvents, topScoreEligibility] = await Promise.all([
     loadActiveAlliancePoolMembers({ allianceId: input.allianceId }),
     getAllianceRanksAsOf(input.allianceId, input.date),
+    loadTrainTopScoreEligibility(input.allianceId, false),
   ]);
   const rankByMember = new Map(
     rankEvents.map((event) => [event.ashedMemberId, event]),
   );
+  // Price Is Freight stays within R1–R3; ignore the Top VS R4/R5 checkbox.
+  const minRank = topScoreEligibility.trainTopScoreMinRank;
 
   const candidates: RollCandidate[] = [];
   for (const member of members) {
     const rankEvent = rankByMember.get(member.ashedMemberId);
     const rank = resolveMemberPoolAllianceRank(member, rankEvent);
-    if (!isMemberEligibleForPool("r3", rank)) continue;
+    if (!isMemberEligibleForTopScoreTrain(rank, minRank, false)) continue;
     candidates.push({
       memberId: member.ashedMemberId,
       memberName: member.currentName,
@@ -118,7 +122,7 @@ export async function rollPriceIsFreightConductor(input: {
   /** Day-scoped re-spin exclusions (does not touch depleting pools). */
   excludedMemberIds?: ReadonlySet<string>;
   /**
-   * Also draw a VIP from the remaining Eligible VS scores list.
+   * Also draw a VIP from the remaining VS Save Days list.
    * Weekday board only; the caller checks the day's VIP rule.
    */
   drawPairedVip?: boolean;

@@ -476,7 +476,7 @@
     "alliances": "Alliances",
     "members": "Members",
     "membersDescription": "Live roster from Ashed for score matching",
-    "commanders": "Commanders Index",
+    "commanders": "Commanders",
     "commandersDescription": "Hero power, main squad, and takedown team builder",
     "waitingList": "Waiting List",
     "allianceTasks": "Alliance Tasks",
@@ -585,7 +585,6 @@
     "hqEvents": "HQ events",
     "audit": "Audit",
     "users": "HQ users",
-    "commanders": "Commanders",
     "rosterDuplicates": "Roster duplicates",
     "commendations": "Commendations",
     "allianceSetupRequests": "Alliance setup requests",
@@ -621,6 +620,7 @@
     "subtitle": "Top-level intelligence across HQ linking, trains, uploads, and roster analytics.",
     "loading": "Loading dashboard…",
     "loadFailed": "Failed to load dashboard",
+    "selectAlliance": "Select an alliance to view its dashboard.",
     "youAreHere": "You are here",
     "viewingAs": "Viewing as {name}",
     "linkToSeeStanding": "Link your commander to see where you stand in alliance charts.",
@@ -2763,7 +2763,22 @@
         "save": "Save lead time",
         "saving": "Saving…",
         "saveFailed": "Could not save lead time settings.",
-        "adminsOnly": "Only alliance admins can change lead time."
+        "adminsOnly": "Only alliance admins can change lead time.",
+        "seasonPhase": "Season phase",
+        "seasonPhaseSeason": "In season",
+        "seasonPhaseOff": "Off season",
+        "track1Alternation": "Alternate track 1 between Save week and Competition week"
+      },
+      "trackTimes": {
+        "title": "Track times",
+        "description": "When each track departs, in server time. The week chart shows this time next to the track.",
+        "serverTimeHint": "Times use server time, not your local clock. Reset is 00:00. Noon is 12:00.",
+        "loading": "Loading track times…",
+        "loadFailed": "Could not load track times.",
+        "save": "Save track times",
+        "saving": "Saving…",
+        "saveFailed": "Could not save track times.",
+        "adminsOnly": "Only alliance admins can change track times."
       }
     },
     "gameSeasons": {
@@ -2897,7 +2912,7 @@
     },
     "trainTopScoreEligibility": {
       "sectionTitle": "Top score train eligibility",
-      "sectionBody": "Choose the minimum eligible rank for Top VS and Top Donations draws, and whether to include R4 and R5 members.",
+      "sectionBody": "Choose the minimum eligible rank for Top VS, Top Donations, and The Price Is Freight, and whether Top VS and Top Donations include R4 and R5. The Price Is Freight raffle stays within R1–R3.",
       "minimumRankLabel": "Minimum eligible rank",
       "rankR1": "R1",
       "rankR2": "R2",
@@ -2915,8 +2930,8 @@
     },
     "trainEconomyThreshold": {
       "sectionTitle": "The Price Is Freight",
-      "sectionBody": "On The Price Is Freight train days, the conductor wheel draws from R3 members whose prior-day VS score is between 7,200,000 and the economy threshold plus fudge (threshold + threshold × fudge %). VIP is a free pick — today's conductor chooses VIP directly.",
-      "sectionBodyWeighting": "When raffle-style ticket weighting is enabled, R3 members receive tickets based on prior-day VS. Scores closest to 7.2M get the most tickets; higher scores receive fewer. VIP is still a free pick.",
+      "sectionBody": "On The Price Is Freight train days, the wheel draws from members in the Top score rank range whose prior-day VS is between 7,200,000 and the economy threshold plus fudge. The same draw picks the VIP from whoever is left in that range.",
+      "sectionBodyWeighting": "When raffle-style ticket weighting is enabled, members in that same rank range receive tickets based on prior-day VS. Scores closest to 7.2M get the most tickets; higher scores receive fewer. The same draw picks the VIP from whoever is left.",
       "loading": "Loading economy threshold…",
       "loadFailed": "Could not load economy threshold settings.",
       "weightingLabel": "Use raffle style draws for The Price Is Freight",
@@ -3273,6 +3288,11 @@
     "discordUnlinkLastMethod": "Add another sign-in method before unlinking Discord.",
     "discordLinkErrorNoOAuth": "Complete Discord sign-in to finish linking.",
     "discordLinkErrorGeneric": "Could not link the Discord bot. Try again.",
+    "allianceManagement": {
+      "title": "Alliance memberships",
+      "body": "Leave an alliance to remove your HQ access. Your commander link stays on your account.",
+      "empty": "You are not a member of any alliance yet."
+    },
     "linkedCommanders": {
       "title": "My Linked Commanders",
       "body": "Unlink a commander so someone else can claim it after an in-game account transfer. You can also ask an R4 for help.",
@@ -3569,6 +3589,7 @@
       "hqNotes": "HQ notes",
       "hqNotesEmpty": "No HQ notes on this commander.",
       "disciplineNoType": "Unspecified",
+      "violationTrainNoVip": "No VIP",
       "trainHighlights": "Train highlights",
       "locked": "locked",
       "trainRole": {
@@ -3629,7 +3650,8 @@
       "tipJarRegenerate": "New link",
       "tipJarRevoke": "Revoke link",
       "tipJarNeedUid": "Link your Commander before creating a tip link.",
-      "tipJarActionFailed": "Couldn’t update tip link. Try again."
+      "tipJarActionFailed": "Couldn’t update tip link. Try again.",
+      "commendationTrainRecognition": "Recognition"
     },
     "mergeCommander": {
       "open": "Merge duplicate",
@@ -4310,10 +4332,13 @@
     "monthNavNext": "Next month",
     "monthLoadFailed": "Could not load that month.",
     "paintPaletteTitle": "Paint days",
-    "paintPaletteHint": "Select days on the calendar (tap, drag, or Shift+click a range), then choose a rule or week template to apply.",
+    "paintPaletteHint": "Choose a rule, then tap or drag days. Changes stay on the calendar until you save.",
     "monthToolbar": {
       "title": "Month tools",
-      "hint": "Select days on the calendar, then use a tool below.",
+      "hint": "Choose a rule, then tap or drag days. Nothing is saved until you press Save.",
+      "draftCount": "{count, plural, one {# day not saved} other {# days not saved}}",
+      "save": "Save",
+      "discard": "Discard",
       "palette": "Choose rule",
       "spinSelected": "Spin selected days",
       "manualPick": "Pick conductor manually",
@@ -4336,7 +4361,19 @@
       "targetVip": "VIP",
       "targetBoth": "Both",
       "conductorSection": "Conductor rule",
+      "ruleGroups": {
+        "vsSaveDays": "VS & Save Days",
+        "power": "Power",
+        "rankPools": "Rank pools",
+        "donations": "Donations",
+        "awards": "Awards",
+        "storm": "Storm",
+        "events": "Events"
+      },
       "vipSection": "VIP rule",
+      "vipStepTitle": "VIP rule",
+      "vipStepCancel": "Cancel — Free choice",
+      "vipVsMinScoreApply": "Apply VS threshold",
       "sourceDayWarning": "This rule reads from a VS break day, so its wheel will have no scores. You can still pick manually.",
       "vipVsTopHint": "Draws from the prior-day top VS scores. The day's conductor is left out, so Top 1 is the highest scorer who isn't the conductor.",
       "vipVsMinScoreLabel": "Minimum VS score (millions)",
@@ -4529,6 +4566,11 @@
     },
     "guidedFlow": {
       "heading": "Today’s conductor setup",
+      "conductorInvite": {
+        "defaultTemplate": "Hey {conductor.commander.nickname}, you won the train! {vip.commander.name} will be your VIP. Please invite them as your {conductorToVipPowerDelta > 0.1 ? 'defender' : 'guest'}",
+        "edit": "Edit",
+        "save": "Save"
+      },
       "steps": {
         "roster": {
           "title": "Prepare roster",
@@ -4582,12 +4624,14 @@
           "pickManual": "Pick VIP manually",
           "assigned": "VIP: {name}",
           "change": "Change",
-          "skipped": "Let the conductor decide"
+          "skipped": "Let the conductor decide",
+          "lockWithoutVip": "Lock without VIP"
         },
         "lock": {
           "title": "Lock",
           "lockCta": "Lock conductor",
-          "ready": "Ready to lock and spawn today’s train. If you lock it, you can unlock until midnight Server Time."
+          "lockWithVip": "Lock conductor & VIP",
+          "ready": "Ready to lock and spawn today’s train. Pending VIP locks with the conductor. If you lock it, you can unlock until midnight Server Time."
         },
         "done": {
           "title": "All set",
@@ -4692,6 +4736,7 @@
       "next": "Next →",
       "done": "Done",
       "step1": "This is your train scheduling hub. Train days follow game server time (UTC−2). The badge above always shows the current server date and time — use it when planning rolls and locks. If you lock a conductor, you can unlock it until midnight Server Time of that train day.",
+      "tracksIntro": "Alliance trains run twice per day, displayed as two separate Tracks. You can set distinct rules for each Track's conductors and VIPs, or use the same rule for both.",
       "step2": "You can set the conductor and VIP rules for a whole week. Try changing this week's train to Economy Week (R3 Lottery) — changes won't take effect while this tour is active.",
       "step3": "Great! Now let's change the rules for today's train. Press and hold today's tile, and then choose a different rule from the menu.",
       "step4": "This is where you set up the day's Conductor and VIP. You can do this for the current day, or for any future day.",
@@ -4774,6 +4819,21 @@
       "donationsLeaderboardSecond": "Second-place donor",
       "eventLeaderboard": "Event top scorers (VIP wheel)",
       "vsMinScore": "VS score above {score}M"
+    },
+    "tracks": {
+      "switchLabel": "Train track",
+      "track1": "Track 1",
+      "track2": "Track 2",
+      "weekRow": "Track {n}"
+    },
+    "pool": {
+      "skipTurn": "Skip turn",
+      "tabSkipped": "Skipped",
+      "unskip": "Unskip",
+      "skipUntilReleased": "Pause {name}",
+      "releaseSkip": "Resume {name}",
+      "permanentBadge": "Paused",
+      "actionFailed": "Could not complete this action. Try again."
     },
     "poolDetails": {
       "title": "Eligibility",
@@ -4971,6 +5031,14 @@
       "conductor": "Conductor",
       "vip": "VIP",
       "locked": "Locked",
+      "searchPlaceholder": "Search by name…",
+      "searchNoMatch": "No members match that name.",
+      "stats": {
+        "allTimeConducted": "All-time conducted",
+        "allTimeVip": "All-time VIP",
+        "lastConducted": "Last conducted",
+        "lastVip": "Last VIP"
+      },
       "filters": {
         "dateFrom": "From",
         "dateTo": "To",
@@ -5038,6 +5106,7 @@
       "requiresVsScores": "This rule requires VS scores from {scoreWeekday}. Upload those scores, then try again.",
       "requiresVsScoresWithLeadTime": "This rule requires VS scores from {scoreWeekday} (set by your lead time). Upload those scores, then try again.",
       "daySpinExhausted": "Everyone eligible for this day's raffle was already drawn. Pick the conductor manually, or try again after eligibility changes.",
+      "spinAgainLastRemaining": "This person is the last one left in the current rotation. Skip them and start a new rotation for a fully random draw?",
       "noVrStandings": "There aren't enough season VR standings to fill the wheel yet. Report VR on the Members page, then try again.",
       "noEventScores": "There aren't enough event scores to fill the VIP wheel yet. Enter scores for this event, then try again.",
       "noDonationScores": "Donation scores aren't tracked in Alliance HQ yet. Pick the donor manually from your roster.",
@@ -5056,6 +5125,7 @@
       "reseedAndRespin": "Reset eligibility & re-spin",
       "buildEligibilityAndRespin": "Build eligibility & re-spin",
       "startNewRotationAndRespin": "Start new rotation & re-spin",
+      "skipLastAndRespin": "Skip & start new rotation",
       "reseedAndRespinBusy": "Starting new rotation…",
       "close": "Close"
     },
@@ -5077,6 +5147,7 @@
       "heavyHitterLottery": "Heavy-hitter lottery",
       "r4Sequence": "Officer sequence",
       "donationsTop": "Top donor",
+      "economicVictory": "Economic Victory",
       "officerPick": "Officer pick",
       "eventTopX": "Event top X",
       "custom": "Custom"
@@ -5090,7 +5161,7 @@
       "r3Award": "R3 recognition",
       "r4Rotation": "Officer rotation",
       "heavyHitterPool": "Heavy-hitter lottery",
-      "priceIsFreightWeekday": "Eligible VS scores",
+      "priceIsFreightWeekday": "VS Save Days",
       "priceIsFreightHeavyHitter": "Takedown eligibility",
       "donationsTop": "Top donor",
       "eventTopX": "Event top X",
@@ -5101,7 +5172,18 @@
       "vipNone": "No VIP",
       "vipVsMinScore": "VS threshold",
       "vipVsMinScoreValue": "VS above {score}M",
-      "eventScores": "Event results"
+      "eventScores": "Event results",
+      "donationsTopN": "Top donations",
+      "thpWeekGain": "Highest THP gain",
+      "thpWeekPctGain": "THP % gain",
+      "economicVictory": "Economic Victory",
+      "recognition": "Recognition",
+      "allianceStarMvp": "Alliance Star MVP",
+      "stormAwardCapture": "Desert Storm capture points",
+      "stormAwardMvp": "Storm MVP",
+      "stormTop": "Storm top board",
+      "weekRoleBranch": "Push or Economy branch",
+      "seasonPhaseBranch": "Season phase branch"
     },
     "ruleDetails": {
       "free_choice": "No rule. An officer assigns whoever they want, and the conductor picks the VIP.",
@@ -5109,13 +5191,27 @@
       "vr_top_n": "Draws from the season VR standings. Each scope unlocks once the alliance has twice that many VR reports.",
       "r3_lottery": "Spins the R3 eligibility wheel. Winners leave the rotation until it is exhausted and reseeded.",
       "r3_award": "Manual award pick from R3 eligibility — no wheel. The chosen member leaves the rotation.",
-      "pif_weekday": "Raffle among eligible prior-day VS scores (Equal chance or Closer is Better). Draws with replacement, so the same member can win again.",
+      "pif_weekday": "Raffle among VS Save Days scores (Equal chance or Closer is Better). Draws with replacement, so the same member can win again.",
       "pif_heavy_hitter": "Random draw from the takedown team list. Draws with replacement.",
       "r4_rotation": "Walks R4+ officers in order, one conductor per day.",
       "heavy_hitter_pool": "Spins the heavy-hitter rotation. Winners leave it until it is exhausted and reseeded.",
       "donations_top": "The prior day's top donor becomes conductor automatically.",
       "event_top_x": "Spins a lottery among the event's top scorers.",
-      "eventScores": "Choose an event and draw from its reviewed results."
+      "eventScores": "Choose an event and draw from its reviewed results.",
+      "donations_top_n": "Raffle among the top tech donors for the chosen window.",
+      "donationsTopNPreviousWeek": "Raffle among the top {count} tech donors from last week.",
+      "thp_week_gain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
+      "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
+      "economic_victory": "Equal draw among members who hit their minimums and scored above the median score. If 80 members hit their minimums, then rank 40 and better are eligible with equal odds on the draw. Higher scores do not improve the odds of simply being better than rank 50.",
+      "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
+      "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "storm_award": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "stormAward": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "storm_top": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner.",
+      "stormTop": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner."
     },
     "mechanismsShort": {
       "vsHighScore": "VS D1",
@@ -5126,6 +5222,7 @@
       "heavyHitterLottery": "HH",
       "r4Sequence": "R4",
       "donationsTop": "DON",
+      "economicVictory": "Econ",
       "officerPick": "OFF",
       "eventTopX": "EVT",
       "custom": "?"
@@ -5144,12 +5241,15 @@
       "top_vr": "Top VR",
       "economy_week": "Economy week",
       "price_is_right": "The Price Is Freight",
-      "price_is_right_weekdays": "Eligible VS scores",
+      "price_is_right_weekdays": "VS Save Days",
       "takedown_week": "Takedown week",
       "r3_recognition": "R3 recognition",
       "r4_train_week": "R4 Week",
       "donations_week": "Donations week",
-      "custom": "Custom"
+      "custom": "Custom",
+      "save_week": "Save week",
+      "competition_week": "Competition week",
+      "second_train_week": "Second train"
     },
     "templatesShort": {
       "vs_push_weekdays": "VS Push",
@@ -5157,19 +5257,20 @@
       "top_vs": "Top VS",
       "top_vr": "Top VR",
       "price_is_right": "Closest to 7.2M",
-      "price_is_right_weekdays": "Eligible VS",
+      "price_is_right_weekdays": "VS Save Days",
       "takedown_week": "Takedown eligibility"
     },
     "topNScope": {
       "titleVs": "Top VS scope",
       "titleVr": "Top VR scope",
+      "titleThpPct": "THP % gain scope",
       "scopeLabel": "Top {count}",
       "back": "Back",
       "vrLocked": "Need {required} VR reports for Top {count} (have {have})"
     },
     "templateShapeLegend": {
       "economy_week": "R3 eligibility",
-      "price_is_right_weekdays": "Eligible VS scores",
+      "price_is_right_weekdays": "VS Save Days",
       "takedown_week": "Takedown team eligibility",
       "custom": "Custom",
       "r3_recognition": "R3 Conductor award",
@@ -5182,8 +5283,8 @@
       "vs_push_weekdays": "Conductor: Mon = top weekly donations; Tue and Fri = prior-day VS #1; Wed, Thu, and Sat = random from VS top 10. VIP: Mon = 2nd donor; Tue–Sat = conductor free pick.",
       "r4_event_vip": "Conductor: R4+ officer rotation. VIP: Custom event top-10 lottery wheel (Capitol War, Meteorite, etc). Typical for weekend train days.",
       "economy_week": "Conductor: R3 wheel every day. VIP: Conductor's pick.",
-      "price_is_right": "Conductor: Tue–Fri = raffle from eligible prior-day VS scores. Saturday = random draw from takedown team eligibility. Sun–Mon = Custom (manual). VIP: Conductor's pick on raffle/takedown days.",
-      "price_is_right_weekdays": "Conductor: raffle from eligible prior-day VS scores (Equal chance or Closer is Better). VIP: Conductor's pick.",
+      "price_is_right": "Conductor: Tue–Fri = VS Save Days raffle. Saturday = random draw from takedown team eligibility. Sun–Mon = Custom (manual). VIP: Conductor's pick on raffle/takedown days.",
+      "price_is_right_weekdays": "Conductor: VS Save Days raffle (Equal chance or Closer is Better). VIP: Conductor's pick.",
       "takedown_week": "Conductor: random draw from the takedown team roster every day (depleting eligibility). VIP: Conductor's pick.",
       "r3_recognition": "Conductor: manual pick from R3 eligibility every day — selected members are removed from eligibility. VIP: Conductor's pick.",
       "r4_train_week": "Conductor: Random R4 officer rotation. VIP: Conductor's pick.",
@@ -5228,6 +5329,20 @@
         "eligibilityVsMinimum": "Eligible: {score} (min {minimum})",
         "eligibilityTpif": "Prior-day VS {score} — closest to {sweetSpot}",
         "eligibilityTpifWithChance": "Prior-day VS {score} · {chance} win chance",
+        "eligibilityEconomicVictory": "{score} · {chance} equal odds",
+        "drawTitle": "In the draw",
+        "reportTitle": "How the alliance did",
+        "reportDownload": "Day report",
+        "economicVictory": "Economic Victory!",
+        "overshot": "Overshot a bit",
+        "overcooked": "Overcooked...",
+        "pyrrhic": "Pyrrhic victory",
+        "noMatch": "Opponent score isn't in yet",
+        "highFlyers": "High-flyers",
+        "highFlyersEmpty": "Nobody was 2 or more standard deviations above the median.",
+        "leftHanging": "Left us hanging",
+        "leftHangingEmpty": "Everyone who scored hit the minimum.",
+        "andMore": "and {count} more",
         "eligibilityVsLeaderboardRank": "#{rank} · {score} {suffix}",
         "eligibilityVsLeaderboardScore": "{score} {suffix}"
       }
@@ -5250,6 +5365,13 @@
         "age-fallback": "Estimated from server age",
         "default": "Default"
       }
+    },
+    "recognition": {
+      "noteLabel": "Commendation note",
+      "noteHint": "Optional. Saved on this member."
+    },
+    "weekRole": {
+      "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
     }
   },
   "videoHygieneCoach": {
@@ -5269,6 +5391,7 @@
     "title": "Upload from video",
     "subtitle": "Record yourself scrolling a Last War leaderboard. We extract frames, OCR scores, and let you review before submitting to Ashed.",
     "scoreTargetLabel": "What leaderboard is this?",
+    "scoreTargetLastBadge": "Last",
     "scoreTargetPlaceholder": "Select a leaderboard…",
     "ocrAccuracy": {
       "high": "High",
@@ -5287,6 +5410,8 @@
     },
     "fileLabel": "Video file",
     "fileHint": "MP4 or MOV screen recording while scrolling the full leaderboard.",
+    "scoresAlreadyExist": "Scores already exist",
+    "pendingVideoForDay": "There is a video pending for this day",
     "fileHintKills": "Drop Kills screenshots here or browse — upload from the Strength Ranking → Kills tab. A screen recording scrolling that leaderboard also works.",
     "fileHintMembersPower": "Scroll the in-game alliance member list (best for names and power). Strength Ranking → Power also works for names and power, but does not include HQ levels.",
     "depositSlipFileHint": "Prefer shorter clips, or several uploads working from newest slips downward. Long history videos can take many minutes to finish OCR.",
@@ -5311,6 +5436,12 @@
     "queuedSuccess": "Video uploaded. A video processor will approve it and run OCR.",
     "pendingApprovalHint": "Uploaded videos wait in the queue until a designated processor or alliance owner approves them.",
     "recentUploads": "Recent uploads",
+    "readyToReviewHeading": "Ready to review",
+    "andMoreUploads": "and {count} more…",
+    "completedUploads": "Completed: {count}, last completed: {date}",
+    "completedUploadsCount": "Completed: {count}",
+    "rejectedUploads": "Rejected: {count}",
+    "statusUploadCount": "{status}: {count}",
     "awaitingApprovalHeading": "Awaiting approval",
     "awaitingApprovalDialog": {
       "title": "Awaiting approval",
@@ -5371,6 +5502,40 @@
       "processing": "Starting…",
       "later": "Not now",
       "connectViaHeaderHint": "Connect from the Ashed control in the top bar so this upload stays on this page."
+    },
+    "batch": {
+      "mode": "Upload the week",
+      "hint": "Select up to six daily ranking videos. We’ll read the day from each leaderboard.",
+      "weekLabel": "Week",
+      "fileColumn": "Video",
+      "dayColumn": "Day",
+      "detected": "Detected",
+      "chooseDay": "Choose a day",
+      "dayOption": "Day {day} - {name}",
+      "submitDays": "Submit",
+      "duplicateDay": "Two videos are set to the same day.",
+      "missingDay": "Choose a day for every video.",
+      "notDaily": "This frame is not a daily ranking.",
+      "detecting": "Reading the day…",
+      "detectFailed": "Couldn’t read a day from this video.",
+      "continue": "Continue",
+      "remove": "Remove",
+      "processAll": "Process these videos",
+      "queued": "Uploaded. A processor can run them once the days are set.",
+      "matchupTitle": "Opponent",
+      "matchupHint": "Upload a Duel Themes screenshot for each day, or enter the opponent details yourself.",
+      "typeOpponent": "Manually enter details",
+      "dropScreenshots": "Tap to add, or drag images here",
+      "dropScreenshotsTap": "Tap to add images here",
+      "knownOpponent": "Matched a previous opponent",
+      "screenshotDuplicate": "Two screenshots are set to the same day.",
+      "screenshotMissing": "Choose a day for every screenshot.",
+      "opponentMismatch": "These screenshots name different opponents.",
+      "resultMismatch": "The scores and the victory label don’t agree.",
+      "sideUnknown": "Which alliance is yours?",
+      "notDuelThemes": "This screenshot is not a daily Duel Themes result.",
+      "bothScores": "Enter both scores, or leave both blank.",
+      "matchupForbidden": "You can upload the videos. Saving the opponent needs an officer who can edit the matchup."
     }
   },
   "videoUpload": {
@@ -5449,6 +5614,11 @@
     "teamLabel": "Team",
     "teamA": "Team A",
     "teamB": "Team B",
+    "stormCategoryLabel": "Score category",
+    "stormCategoryTotal": "Highest total",
+    "stormCategoryCapture": "Capture points",
+    "stormCategoryGathering": "Gathering points",
+    "stormCategoryKills": "Enemy kills",
     "opponentSection": "Opponent",
     "matchOutcomeLabel": "Outcome",
     "matchOutcomePending": "Pending",
@@ -7630,6 +7800,7 @@
     "reassign": "Reassign duty",
     "keep": "Keep assignment",
     "keepHint": "Only keep this assignment after confirming coverage. Existing locks and permissions still apply.",
+    "engineerAdminRequired": "Only alliance admins can change Engineer coverage.",
     "auditReason": "Audit note",
     "leadAway": "{lead} is away. Work is routed to {fallback}.",
     "leadUnlinked": "This lead is not linked to HQ. Work is routed to alliance leadership.",

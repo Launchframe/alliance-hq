@@ -26,6 +26,11 @@
     "discordUnlinkedBody": "Link your Discord account so bot commands like /vr and /link-commander recognize your Alliance HQ account.",
     "discordUnlinkedNotice": "Discord bot unlinked.",
     "discordUnlinking": "Unlinking…",
+    "allianceManagement": {
+      "body": "Leave an alliance to remove your HQ access. Your commander link stays on your account.",
+      "empty": "You are not a member of any alliance yet.",
+      "title": "Alliance memberships"
+    },
     "linkedCommanders": {
       "body": "Unlink a commander so someone else can claim it after an in-game account transfer. You can also ask an R4 for help.",
       "cancel": "Batal",
@@ -2428,6 +2433,7 @@
       "youUnlinked": "You are not linked yet — link your commander to participate fully."
     },
     "loadFailed": "Failed to load dashboard",
+    "selectAlliance": "Pilih aliansi untuk melihat dasbornya.",
     "loading": "Loading dashboard…",
     "myVr": "My VR",
     "openItem": "Terbuka",
@@ -4160,6 +4166,7 @@
       "commendations": "Penghargaan",
       "current": "current",
       "disciplineNoType": "Unspecified",
+      "violationTrainNoVip": "No VIP",
       "discord": "Discord",
       "discordUserFallback": "Discord user …{idSuffix}",
       "donateBricks": "Donate bricks",
@@ -4259,7 +4266,8 @@
       "violationExpunged": "Expunged",
       "violations": "Violations",
       "vrHistory": "Viral resistance",
-      "vrSeasonLine": "Season {season}: {vr}"
+      "vrSeasonLine": "Season {season}: {vr}",
+      "commendationTrainRecognition": "Recognition"
     },
     "refresh": "Refresh from Ashed",
     "refreshNative": "Refresh roster",
@@ -6241,7 +6249,22 @@
         "save": "Save lead time",
         "saveFailed": "Could not save lead time settings.",
         "saving": "Menyimpan…",
-        "title": "Lead time"
+        "title": "Lead time",
+        "seasonPhase": "Season phase",
+        "seasonPhaseSeason": "In season",
+        "seasonPhaseOff": "Off season",
+        "track1Alternation": "Alternate track 1 between Save week and Competition week"
+      },
+      "trackTimes": {
+        "adminsOnly": "Hanya admin aliansi yang dapat mengubah waktu jalur.",
+        "description": "Kapan setiap jalur berangkat, dalam waktu server. Bagan minggu menampilkan waktu ini di samping jalur.",
+        "loadFailed": "Tidak dapat memuat waktu jalur.",
+        "loading": "Memuat waktu jalur…",
+        "save": "Simpan waktu jalur",
+        "saveFailed": "Tidak dapat menyimpan waktu jalur.",
+        "saving": "Menyimpan…",
+        "serverTimeHint": "Waktu memakai waktu server, bukan jam lokal. Reset adalah 00:00. Siang adalah 12:00.",
+        "title": "Waktu jalur"
       },
       "subtitle": "Train configuration for {tag}.",
       "title": "Trains"
@@ -6715,6 +6738,7 @@
     "empty": "No outstanding team work.",
     "keep": "Keep assignment",
     "keepHint": "Only keep this assignment after confirming coverage. Existing locks and permissions still apply.",
+    "engineerAdminRequired": "Only alliance admins can change Engineer coverage.",
     "leadAway": "{lead} is away. Work is routed to {fallback}.",
     "leadUnlinked": "This lead is not linked to HQ. Work is routed to alliance leadership.",
     "reassign": "Reassign duty",
@@ -7002,7 +7026,15 @@
       "resultCount": "Showing {shown} of {total}",
       "title": "Conductor history",
       "viewAll": "View all history",
-      "vip": "VIP"
+      "vip": "VIP",
+      "searchPlaceholder": "Search by name…",
+      "searchNoMatch": "No members match that name.",
+      "stats": {
+        "allTimeConducted": "All-time conducted",
+        "allTimeVip": "All-time VIP",
+        "lastConducted": "Last conducted",
+        "lastVip": "Last VIP"
+      }
     },
     "conductsThisYear": "Conducts this year",
     "dayNavNext": "Next day",
@@ -7018,6 +7050,15 @@
     "dayTemplateMenu": {
       "ariaLabel": "Choose a rule for {date}",
       "conductorSection": "Conductor rule",
+      "ruleGroups": {
+        "vsSaveDays": "VS & Hari Save",
+        "power": "Kekuatan",
+        "rankPools": "Pool peringkat",
+        "donations": "Donasi",
+        "awards": "Penghargaan",
+        "storm": "Storm",
+        "events": "Acara"
+      },
       "dialogSubtitle": "This changes today's rule only — this week's template stays the same.",
       "holdHint": "Long press a day to change its rule.",
       "sourceDayWarning": "This rule reads from a VS break day, so its wheel will have no scores. You can still pick manually.",
@@ -7027,6 +7068,9 @@
       "targetVip": "VIP",
       "title": "Change this day's rule",
       "vipSection": "VIP rule",
+      "vipStepTitle": "VIP rule",
+      "vipStepCancel": "Cancel — Free choice",
+      "vipVsMinScoreApply": "Apply VS threshold",
       "vipVsMinScoreHint": "Mengundi dari semua anggota dengan skor VS hari sebelumnya di atas nilai ini, kecuali konduktor hari itu.",
       "vipVsMinScoreInvalid": "Masukkan skor dalam juta, misalnya 7,5.",
       "vipVsMinScoreLabel": "Skor VS minimum (juta)",
@@ -7053,6 +7097,11 @@
     "guardianIsVipHint": "VIP squads defend",
     "guidedFlow": {
       "heading": "Today’s conductor setup",
+      "conductorInvite": {
+        "defaultTemplate": "Hai {conductor.commander.nickname}, kamu memenangkan kereta! {vip.commander.name} akan menjadi VIP-mu. Undang mereka sebagai {conductorToVipPowerDelta > 0.1 ? 'pembela' : 'tamu'}",
+        "edit": "Edit",
+        "save": "Save"
+      },
       "steps": {
         "conductor": {
           "assigned": "Conductor: {name}",
@@ -7076,7 +7125,8 @@
         },
         "lock": {
           "lockCta": "Lock conductor",
-          "ready": "Ready to lock and spawn today’s train. If you lock it, you can unlock until midnight Server Time.",
+          "lockWithVip": "Lock conductor & VIP",
+          "ready": "Ready to lock and spawn today’s train. Pending VIP locks with the conductor. If you lock it, you can unlock until midnight Server Time.",
           "title": "Lock"
         },
         "prerequisites": {
@@ -7117,7 +7167,8 @@
           "pickManual": "Pick VIP manually",
           "skipped": "Let the conductor decide",
           "spin": "Spin for VIP",
-          "title": "VIP / Guardian"
+          "title": "VIP / Guardian",
+          "lockWithoutVip": "Lock without VIP"
         }
       }
     },
@@ -7234,6 +7285,7 @@
     "mechanisms": {
       "custom": "Khusus",
       "donationsTop": "Top donor",
+      "economicVictory": "Kemenangan ekonomi",
       "eventTopX": "Event top X",
       "heavyHitterLottery": "Heavy-hitter lottery",
       "officerPick": "Officer pick",
@@ -7247,6 +7299,7 @@
     "mechanismsShort": {
       "custom": "?",
       "donationsTop": "DON",
+      "economicVictory": "Ekon",
       "eventTopX": "EVT",
       "heavyHitterLottery": "HH",
       "officerPick": "OFF",
@@ -7262,7 +7315,10 @@
     "monthNavPrevious": "Previous month",
     "monthToolbar": {
       "clearPending": "Clear pending conductor",
-      "hint": "Select days on the calendar, then use a tool below.",
+      "discard": "Buang",
+      "draftCount": "{count, plural, one {# hari belum disimpan} other {# hari belum disimpan}}",
+      "hint": "Pilih aturan, lalu ketuk atau seret hari. Tidak ada yang disimpan sampai Anda menekan Simpan.",
+      "save": "Simpan",
       "lock": "Lock conductor",
       "manualPick": "Pick conductor manually",
       "manualPickVip": "Pick VIP / Guardian manually",
@@ -7279,7 +7335,7 @@
     "nativeModeBanner": "This alliance runs trains in native mode. VS and donation rolls need a connected Ashed roster; use manual picks when scores are unavailable.",
     "noneYet": "—",
     "overrideFailed": "Could not override disqualification.",
-    "paintPaletteHint": "Select days on the calendar (tap, drag, or Shift+click a range), then choose a rule or week template to apply.",
+    "paintPaletteHint": "Pilih aturan, lalu ketuk atau seret hari. Perubahan tetap di kalender sampai Anda menyimpan.",
     "paintPaletteTitle": "Paint days",
     "paintRuleGate": {
       "copied": "Disalin",
@@ -7336,6 +7392,21 @@
       "body": "This week is a draft from your default template. Pick a template, paint days, or roll today's conductor — your plan saves when you take action.",
       "chooseTemplate": "Choose a template",
       "title": "Plan this train week"
+    },
+    "tracks": {
+      "switchLabel": "Jalur kereta",
+      "track1": "Jalur 1",
+      "track2": "Jalur 2",
+      "weekRow": "Jalur {n}"
+    },
+    "pool": {
+      "skipTurn": "Lewati giliran",
+      "tabSkipped": "Dilewati",
+      "unskip": "Batalkan lewati",
+      "skipUntilReleased": "Jeda {name}",
+      "releaseSkip": "Lanjutkan {name}",
+      "permanentBadge": "Dijeda",
+      "actionFailed": "Tidak dapat menyelesaikan tindakan ini. Coba lagi."
     },
     "poolDetails": {
       "close": "Tutup",
@@ -7503,12 +7574,26 @@
       "free_choice": "No rule. An officer assigns whoever they want, and the conductor picks the VIP.",
       "heavy_hitter_pool": "Spins the heavy-hitter rotation. Winners leave it until it is exhausted and reseeded.",
       "pif_heavy_hitter": "Random draw from the takedown team list. Draws with replacement.",
-      "pif_weekday": "Raffle among eligible prior-day VS scores (Equal chance or Closer is Better). Draws with replacement, so the same member can win again.",
+      "pif_weekday": "Raffle among VS Save Days scores (Equal chance or Closer is Better). Draws with replacement, so the same member can win again.",
       "r3_award": "Manual award pick from R3 eligibility — no wheel. The chosen member leaves the rotation.",
       "r3_lottery": "Spins the R3 eligibility wheel. Winners leave the rotation until it is exhausted and reseeded.",
       "r4_rotation": "Walks R4+ officers in order, one conductor per day.",
       "vr_top_n": "Draws from the season VR standings. Each scope unlocks once the alliance has twice that many VR reports.",
-      "vs_top_n": "Draws from the scoring day's top VS scores. Scope 1 assigns the top scorer automatically; larger scopes spin the wheel."
+      "vs_top_n": "Draws from the scoring day's top VS scores. Scope 1 assigns the top scorer automatically; larger scopes spin the wheel.",
+      "donations_top_n": "Raffle among the top tech donors for the chosen window.",
+      "donationsTopNPreviousWeek": "Raffle among the top {count} tech donors from last week.",
+      "thp_week_gain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
+      "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
+      "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
+      "economic_victory": "Undian setara di antara anggota yang mencapai minimum dan mencetak skor di atas median. Jika 80 anggota mencapai minimum, peringkat 40 dan yang lebih baik ikut undian dengan peluang yang sama. Skor yang lebih tinggi tidak menambah peluang hanya karena lebih baik dari peringkat 50.",
+      "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
+      "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
+      "storm_award": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "stormAward": "Officer vouch: assign the member who won this {event} {role} result on Team {team}.",
+      "storm_top": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner.",
+      "stormTop": "Assigns the top scorer on a Desert or Canyon Storm category board for one team. If that board has no scores, pick manually and vouch the winner."
     },
     "rules": {
       "donationsTop": "Top donor",
@@ -7518,7 +7603,7 @@
       "freeChoice": "Free choice",
       "heavyHitterPool": "Heavy-hitter lottery",
       "priceIsFreightHeavyHitter": "Takedown eligibility",
-      "priceIsFreightWeekday": "Eligible VS scores",
+      "priceIsFreightWeekday": "VS Save Days",
       "r3Award": "R3 recognition",
       "r3Lottery": "R3 lottery",
       "r4Rotation": "Officer rotation",
@@ -7530,7 +7615,18 @@
       "vipVsMinScoreValue": "VS di atas {score} jt",
       "vrTopN": "Top VR",
       "vsTop1": "Top VS #1",
-      "vsTopN": "Top VS"
+      "vsTopN": "Top VS",
+      "donationsTopN": "Top donations",
+      "thpWeekGain": "Highest THP gain",
+      "thpWeekPctGain": "THP % gain",
+      "economicVictory": "Kemenangan ekonomi",
+      "recognition": "Recognition",
+      "allianceStarMvp": "Alliance Star MVP",
+      "stormAwardCapture": "Desert Storm capture points",
+      "stormAwardMvp": "Storm MVP",
+      "stormTop": "Storm top board",
+      "weekRoleBranch": "Push or Economy branch",
+      "seasonPhaseBranch": "Season phase branch"
     },
     "scheduleFailed": "Could not update schedule.",
     "scheduleSection": "Schedule",
@@ -7686,8 +7782,8 @@
       "custom": "Conductor / VIP: No preset rules. Choose each day's conductor template on the calendar, or pick manually .",
       "donations_week": "Conductor: Prior day top donor. VIP: Second-place donor.",
       "economy_week": "Conductor: R3 wheel every day. VIP: Conductor's pick.",
-      "price_is_right": "Conductor: Tue–Fri = raffle from eligible prior-day VS scores. Saturday = random draw from takedown team eligibility. Sun–Mon = Custom (manual). VIP: Conductor's pick on raffle/takedown days.",
-      "price_is_right_weekdays": "Conductor: raffle from eligible prior-day VS scores (Equal chance or Closer is Better). VIP: Conductor's pick.",
+      "price_is_right": "Conductor: Tue–Fri = VS Save Days raffle. Saturday = random draw from takedown team eligibility. Sun–Mon = Custom (manual). VIP: Conductor's pick on raffle/takedown days.",
+      "price_is_right_weekdays": "Conductor: VS Save Days raffle (Equal chance or Closer is Better). VIP: Conductor's pick.",
       "r3_recognition": "Conductor: manual pick from R3 eligibility every day — selected members are removed from eligibility. VIP: Conductor's pick.",
       "r4_event_vip": "Conductor: R4+ officer rotation. VIP: Custom event top-10 lottery wheel (Capitol War, Meteorite, etc). Typical for weekend train days.",
       "r4_train_week": "Conductor: Random R4 officer rotation. VIP: Conductor's pick.",
@@ -7714,7 +7810,7 @@
       "custom": "Khusus",
       "donations_week": "Top donors",
       "economy_week": "R3 eligibility",
-      "price_is_right_weekdays": "Eligible VS scores",
+      "price_is_right_weekdays": "VS Save Days",
       "r3_recognition": "R3 Conductor award",
       "r4_train_week": "R4 random draw",
       "takedown_week": "Takedown team eligibility"
@@ -7724,7 +7820,7 @@
       "donations_week": "Donations week",
       "economy_week": "Economy week",
       "price_is_right": "The Price Is Freight",
-      "price_is_right_weekdays": "Eligible VS scores",
+      "price_is_right_weekdays": "VS Save Days",
       "r3_recognition": "R3 recognition",
       "r4_event_vip": "R4 & Event VIP",
       "r4_train_week": "R4 Week",
@@ -7733,11 +7829,14 @@
       "top_vs": "Top VS",
       "vs_push_week": "VS Push week",
       "vs_push_week_lead_time": "VS push (lead time)",
-      "vs_push_weekdays": "VS Push weekdays"
+      "vs_push_weekdays": "VS Push weekdays",
+      "save_week": "Save week",
+      "competition_week": "Competition week",
+      "second_train_week": "Second train"
     },
     "templatesShort": {
       "price_is_right": "Closest to 7.2M",
-      "price_is_right_weekdays": "Eligible VS",
+      "price_is_right_weekdays": "VS Save Days",
       "r4_event_vip": "R4 & Event VIP",
       "takedown_week": "Takedown eligibility",
       "top_vr": "Top VR",
@@ -7751,6 +7850,7 @@
       "back": "Kembali",
       "scopeLabel": "Top {count}",
       "titleVr": "Top VR scope",
+      "titleThpPct": "THP % gain scope",
       "titleVs": "Top VS scope",
       "vrLocked": "Need {required} VR reports for Top {count} (have {have})"
     },
@@ -7821,7 +7921,8 @@
       "step8": "Now let's switch to Month view for longer term planning.",
       "step9": "Select days on the calendar, then pick a rule from the palette to paint them. Tap or drag on mobile; click, drag, or Shift+click a range on desktop.",
       "stepCounter": "Step {current} of {total}",
-      "takeTour": "Take the tour"
+      "takeTour": "Take the tour",
+      "tracksIntro": "Alliance trains run twice per day, displayed as two separate Tracks. You can set distinct rules for each Track's conductors and VIPs, or use the same rule for both."
     },
     "weekLoadFailed": "Could not load that week.",
     "weekNavNext": "Next week",
@@ -7861,6 +7962,20 @@
         "download": "Unduh",
         "eligibilityTpif": "Prior-day VS {score} — closest to {sweetSpot}",
         "eligibilityTpifWithChance": "Prior-day VS {score} · {chance} win chance",
+        "eligibilityEconomicVictory": "{score} · peluang sama {chance}",
+        "drawTitle": "Dalam undian",
+        "reportTitle": "Bagaimana aliansi bermain",
+        "reportDownload": "Laporan hari",
+        "economicVictory": "Kemenangan ekonomi!",
+        "overshot": "Sedikit kelebihan",
+        "overcooked": "Terlalu matang...",
+        "pyrrhic": "Kemenangan piris",
+        "noMatch": "Skor lawan belum masuk",
+        "highFlyers": "Penampil unggulan",
+        "highFlyersEmpty": "Tidak ada yang 2 simpangan baku atau lebih di atas median.",
+        "leftHanging": "Meninggalkan kami",
+        "leftHangingEmpty": "Semua yang mencetak skor mencapai minimum.",
+        "andMore": "dan {count} lainnya",
         "eligibilityVsLeaderboardRank": "#{rank} · {score} {suffix}",
         "eligibilityVsLeaderboardScore": "{score} {suffix}",
         "eligibilityVsMinimum": "Eligible: {score} (min {minimum})",
@@ -7911,7 +8026,16 @@
       "startNewRotationAndRespin": "Start new rotation & re-spin",
       "syncRoster": "Sync roster from Ashed",
       "title": "Can't spin the wheel",
-      "uploadScoreVideo": "Upload score video"
+      "uploadScoreVideo": "Upload score video",
+      "spinAgainLastRemaining": "This person is the last one left in the current rotation. Skip them and start a new rotation for a fully random draw?",
+      "skipLastAndRespin": "Skip & start new rotation"
+    },
+    "recognition": {
+      "noteLabel": "Commendation note",
+      "noteHint": "Optional. Saved on this member."
+    },
+    "weekRole": {
+      "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
     }
   },
   "uploadReminders": {
@@ -7957,6 +8081,40 @@
       "title": "Awaiting approval"
     },
     "awaitingApprovalHeading": "Awaiting approval",
+    "batch": {
+      "mode": "Unggah seminggu",
+      "hint": "Pilih hingga enam video peringkat harian. Kami akan membaca hari dari setiap papan peringkat.",
+      "weekLabel": "Minggu",
+      "fileColumn": "Video",
+      "dayColumn": "Hari",
+      "detected": "Terdeteksi",
+      "chooseDay": "Pilih hari",
+      "dayOption": "Hari {day} - {name}",
+      "submitDays": "Kirim",
+      "duplicateDay": "Dua video diatur ke hari yang sama.",
+      "missingDay": "Pilih hari untuk setiap video.",
+      "notDaily": "Gambar ini bukan peringkat harian.",
+      "detecting": "Membaca hari…",
+      "detectFailed": "Tidak dapat membaca hari dari video ini.",
+      "continue": "Lanjutkan",
+      "remove": "Hapus",
+      "processAll": "Proses video ini",
+      "queued": "Terunggah. Prosesor dapat menjalankannya setelah hari ditentukan.",
+      "matchupTitle": "Lawan",
+      "matchupHint": "Unggah tangkapan Duel Themes untuk setiap hari, atau isi detail lawan sendiri.",
+      "typeOpponent": "Isi detail secara manual",
+      "dropScreenshots": "Ketuk untuk menambahkan, atau seret gambar ke sini",
+      "dropScreenshotsTap": "Ketuk untuk menambahkan gambar di sini",
+      "knownOpponent": "Cocok dengan lawan sebelumnya",
+      "screenshotDuplicate": "Dua tangkapan layar diatur ke hari yang sama.",
+      "screenshotMissing": "Pilih hari untuk setiap tangkapan layar.",
+      "opponentMismatch": "Tangkapan layar ini menyebut lawan yang berbeda.",
+      "resultMismatch": "Skor dan label kemenangan tidak sesuai.",
+      "sideUnknown": "Aliansi mana yang milik Anda?",
+      "notDuelThemes": "Tangkapan layar ini bukan hasil Duel Themes harian.",
+      "bothScores": "Isi kedua skor, atau kosongkan keduanya.",
+      "matchupForbidden": "Anda dapat mengunggah video. Menyimpan lawan membutuhkan perwira yang dapat mengubah pertandingan."
+    },
     "boardLabel": "Leaderboard type",
     "boardTypes": {
       "kills": "Pembunuhan",
@@ -7993,6 +8151,9 @@
       "none": "Tidak ada"
     },
     "openVideoQueue": "Open Video queue",
+    "andMoreUploads": "dan {count} lainnya…",
+    "completedUploads": "Selesai: {count}, terakhir selesai: {date}",
+    "completedUploadsCount": "Selesai: {count}",
     "otherUploadsHeading": "Other recent uploads",
     "pendingApprovalHint": "Uploaded videos wait in the queue until a designated processor or alliance owner approves them.",
     "preparingUpload": "Preparing upload…",
@@ -8027,11 +8188,17 @@
       "subtitle": "Approve to start OCR, then fill out the short survey while it runs.",
       "title": "Process this video?"
     },
+    "pendingVideoForDay": "Ada video yang masih menunggu untuk hari ini",
     "queuedSuccess": "Video uploaded. A video processor will approve it and run OCR.",
+    "readyToReviewHeading": "Siap ditinjau",
     "recentUploads": "Recent uploads",
+    "rejectedUploads": "Ditolak: {count}",
     "rejectedAtLabel": "Ditolak",
     "reviewLink": "Review",
+    "scoresAlreadyExist": "Skor sudah ada",
+    "statusUploadCount": "{status}: {count}",
     "scoreTargetLabel": "What leaderboard is this?",
+    "scoreTargetLastBadge": "Terakhir",
     "scoreTargetPlaceholder": "Select a leaderboard…",
     "selectedFile": "Selected: {name} ({size})",
     "status": {
@@ -8485,6 +8652,11 @@
     "summary": "{matched} matched · {total} entries",
     "teamA": "Team A",
     "teamB": "Team B",
+    "stormCategoryLabel": "Score category",
+    "stormCategoryTotal": "Highest total",
+    "stormCategoryCapture": "Capture points",
+    "stormCategoryGathering": "Gathering points",
+    "stormCategoryKills": "Enemy kills",
     "teamLabel": "Team",
     "title": "Review extracted data",
     "unmatched": "Select member…",

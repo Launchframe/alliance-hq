@@ -259,4 +259,23 @@ describe("planCurrentGenerationRankEligibilitySync", () => {
     ]);
     expect(plan.membersToAdd).toEqual([]);
   });
+
+  it("keeps a permanently skipped officer out of the current R4 rotation", () => {
+    const plan = planCurrentGenerationRankEligibilitySync({
+      poolType: "r4_plus",
+      entries: [
+        entry("e-stay", "officer-a", { allianceRank: 4 }),
+        entry("e-out", "officer-b", { allianceRank: 4 }),
+      ],
+      members: [
+        member("officer-a", 4),
+        member("officer-b", 4),
+        member("officer-c", 4),
+      ],
+      permanentSkipMemberIds: new Set(["officer-b", "officer-c"]),
+    });
+
+    expect(plan.unselectedEntryIdsToRemove).toEqual(["e-out"]);
+    expect(plan.membersToAdd).toEqual([]);
+  });
 });

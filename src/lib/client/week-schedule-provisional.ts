@@ -35,5 +35,6 @@ export function buildProvisionalWeekPage(
     }),
     weekRecords: [],
     dayScoreStats: {},
+    tracks: [],
   };
 }

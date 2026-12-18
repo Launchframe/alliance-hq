@@ -2,6 +2,7 @@ import "server-only";
 
 import { fetchNativeVrTopScorers } from "@/lib/trains/native-scores.server";
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
+import { resolveRuleBranchesForDate } from "@/lib/trains/rules/resolve-context.server";
 import {
   buildVsDataStatus,
   classifyVsDataNeed,
@@ -29,7 +30,7 @@ export async function loadTrainsVsDataStatus(input: {
   seasonKey?: string;
 }): Promise<TrainsVsDataStatus> {
   const leadDays = input.leadDays ?? 0;
-  const scoreDayRule =
+  const paintedScoreDayRule =
     input.seasonKey != null
       ? await resolveScoreDayRuleForTrainDate({
           allianceId: input.allianceId,
@@ -38,11 +39,32 @@ export async function loadTrainsVsDataStatus(input: {
           seasonKey: input.seasonKey,
         })
       : null;
+  const scoreDate = scoreDateForTrainDay(input.trainDate, leadDays);
+  const [trainBranches, scoreBranches] = await Promise.all([
+    resolveRuleBranchesForDate({
+      allianceId: input.allianceId,
+      date: input.trainDate,
+      conductorRule: input.rule,
+      vipRule: null,
+    }),
+    paintedScoreDayRule
+      ? resolveRuleBranchesForDate({
+          allianceId: input.allianceId,
+          date: scoreDate,
+          conductorRule: paintedScoreDayRule,
+          vipRule: null,
+        })
+      : Promise.resolve({
+          conductorRule: null as ConductorRule | null,
+          vipRule: null,
+          conductorBranchUnresolved: false,
+        }),
+  ]);
   const need = classifyVsDataNeed({
-    rule: input.rule,
+    rule: trainBranches.conductorRule,
     trainDate: input.trainDate,
     leadDays,
-    scoreDayRule,
+    scoreDayRule: scoreBranches.conductorRule,
   });
 
   if (need.kind === "none") {
@@ -73,7 +95,6 @@ export async function loadTrainsVsDataStatus(input: {
     }
   }
 
-  const scoreDate = scoreDateForTrainDay(input.trainDate, leadDays);
   try {
     const scores = await fetchAlliancePriorDayVsScoresByMember(
       input.allianceId,

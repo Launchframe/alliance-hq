@@ -7,6 +7,10 @@ import { getWeekSchedule, type TrainsDb } from "@/lib/trains/repository";
 import { parseTemplateWeekRules } from "@/lib/trains/rules/template-days.shared";
 import { PRESET_WEEK_RULES } from "@/lib/trains/rules/presets.shared";
 import { scheduleWeekStart } from "@/lib/trains/train-week-calendar.shared";
+import {
+  DEFAULT_TRAIN_TRACK,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
 import type {
   WeekFillTemplate,
   WeekFillTemplateResolver,
@@ -62,13 +66,13 @@ export async function resolveWeekFillTemplate(
   weekStart: string,
   seasonKey?: string | null,
   cache?: TemplateCache,
-  options?: { db?: TrainsDb; updateSeason?: boolean },
+  options?: { db?: TrainsDb; updateSeason?: boolean; track?: TrainTrack },
 ): Promise<WeekFillTemplate> {
   const schedule = await getWeekSchedule(
     allianceId,
     weekStart,
     seasonKey,
-    options,
+    { ...options, track: options?.track ?? DEFAULT_TRAIN_TRACK },
   );
   return loadWeekFillTemplateById(schedule?.templateId ?? null, cache, options?.db ?? getDb());
 }
@@ -85,7 +89,7 @@ export async function resolveWeekFillTemplateResolver(
   dates: readonly string[],
   seasonKey?: string | null,
   cache?: TemplateCache,
-  options?: { db?: TrainsDb; updateSeason?: boolean },
+  options?: { db?: TrainsDb; updateSeason?: boolean; track?: TrainTrack },
 ): Promise<WeekFillTemplateResolver> {
   const byMonday = new Map<string, WeekFillTemplate>();
   for (const monday of new Set(dates.map((date) => scheduleWeekStart(date)))) {

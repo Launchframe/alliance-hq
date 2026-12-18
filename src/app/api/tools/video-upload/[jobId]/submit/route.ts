@@ -78,6 +78,7 @@ import { dispatchScoreSubmit } from "@/lib/video/submit-dispatch";
 import { notifyEurVideoEvidence } from "@/lib/eur/satisfaction";
 import { announcePriceIsRightLeaderboardAfterVsUpload } from "@/lib/trains/price-is-right-leaderboard-discord.server";
 import { maybeNominateConductorAfterVsUpload } from "@/lib/trains/conductor-confirmation.server";
+import { resolveConductorSpinOfferAfterVsUpload } from "@/lib/trains/conductor-spin-after-vs-scores.server";
 import {
   replaceAshedScoresForContext,
   resolveOrCreateAshedEvent,
@@ -107,6 +108,8 @@ import {
 import { isDedupeReport } from "@/lib/video/dedupe/merge-report.shared";
 import { maybeCompareDepositSlipFingerprintShadow } from "@/lib/banks/deposit-slip-ocr/deposit-slip-shadow-comparison.server";
 import { isDesertStormVideoTarget } from "@/lib/video/score-targets";
+import { readStormCategoryFromRawExtract } from "@/lib/video/desert-storm-category.shared";
+import { isStormTopCategory } from "@/lib/trains/storm-categories.shared";
 import { parseDesertStormMatchSubmitFields } from "@/lib/video/desert-storm-match-header.shared";
 import { updateAshedDesertStormMatch } from "@/lib/video/ashed-desert-storm-match.server";
 import { submitVsReview, vsEvidenceErrorResponse } from "@/lib/vs-scores/submit.server";
@@ -166,6 +169,7 @@ type SubmitBody = {
   opponentServer?: string;
   opponentTag?: string;
   opponentName?: string;
+  stormCategory?: "total" | "capture" | "gathering" | "kills";
   rows: SubmitRow[];
 };
 
@@ -1340,6 +1344,24 @@ export async function POST(request: Request, { params }: Props) {
         isDesertStormVideoTarget(scoreTargetId) ||
         scoreTargetId === "canyon-storm")
     ) {
+      let stormCategory = isStormTopCategory(body.stormCategory)
+        ? body.stormCategory
+        : null;
+      if (
+        !stormCategory &&
+        job.parseSessionId &&
+        (isDesertStormVideoTarget(scoreTargetId) ||
+          scoreTargetId === "canyon-storm")
+      ) {
+        const [parseSession] = await db
+          .select({ rawExtractJson: schema.parseSessions.rawExtractJson })
+          .from(schema.parseSessions)
+          .where(eq(schema.parseSessions.id, job.parseSessionId))
+          .limit(1);
+        stormCategory = readStormCategoryFromRawExtract(
+          parseSession?.rawExtractJson,
+        );
+      }
       try {
         const ledger = await commitScoreRowsToEventLedger({
           actor: {
@@ -1351,6 +1373,11 @@ export async function POST(request: Request, { params }: Props) {
           eventId: submitContext.hqEventId,
           boardKey: submitContext.boardKey ?? null,
           team: submitContext.team ?? null,
+          category:
+            isDesertStormVideoTarget(scoreTargetId) ||
+            scoreTargetId === "canyon-storm"
+              ? stormCategory
+              : null,
           scoreTargetId,
           rows: activeRows.map((row) => ({
             id: row.id,
@@ -1525,6 +1552,10 @@ export async function POST(request: Request, { params }: Props) {
 
     void notifyEurVideoEvidence(allianceId).catch(() => {});
 
+    let conductorSpin: Awaited<
+      ReturnType<typeof resolveConductorSpinOfferAfterVsUpload>
+    > = null;
+
     if (scoreTargetId === "vs-performance" && allianceId && submitContext.recordedDate) {
       void announcePriceIsRightLeaderboardAfterVsUpload({
         allianceId,
@@ -1532,12 +1563,20 @@ export async function POST(request: Request, { params }: Props) {
       }).catch((error) => {
         console.error("[train-pir-leaderboard] post-submit announce failed", error);
       });
-      void maybeNominateConductorAfterVsUpload({
-        allianceId,
-        vsRecordedDate: submitContext.recordedDate,
-      }).catch((error) => {
+      try {
+        await maybeNominateConductorAfterVsUpload({
+          allianceId,
+          vsRecordedDate: submitContext.recordedDate,
+        });
+        conductorSpin = await resolveConductorSpinOfferAfterVsUpload({
+          sessionId: session.id,
+          allianceId,
+          vsRecordedDate: submitContext.recordedDate,
+          vsPeriod: submitContext.vsPeriod ?? "daily",
+        });
+      } catch (error) {
         console.error("[train-nomination] post-submit nominate failed", error);
-      });
+      }
     }
 
     if (ocrFeedbackReceiptId) {
@@ -1551,6 +1590,7 @@ export async function POST(request: Request, { params }: Props) {
       ok: true,
       submitted: activeRows.length,
       ...solicitedPayload,
+      conductorSpin,
     });
   } catch (error) {
     if (advancedToSubmitting && jobSnapshot) {

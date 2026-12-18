@@ -197,7 +197,7 @@ function legacyTokenAllowedForAlliance(allianceTag: string): boolean {
   return allianceTag.trim().toLowerCase() === guardTag.trim().toLowerCase();
 }
 
-async function resolveAllianceAshedConnection(
+export async function resolveAllianceAshedConnection(
   allianceId: string,
 ): Promise<{ connection: ParsedConnection; ashedAllianceId: string } | null> {
   const alliance = await getAllianceById(allianceId);
