@@ -254,8 +254,10 @@ function todayLocalDate(): string {
 }
 
 async function openVsPlanCollapsible(page: Page) {
-  const plan = page.getByTestId("vs-plan-collapsible");
-  await expect(plan).toBeVisible();
+  const plan = page
+    .getByTestId("vs-plan-collapsible")
+    .filter({ visible: true });
+  await expect(plan).toHaveCount(1);
   if (!(await plan.evaluate((el) => (el as HTMLDetailsElement).open))) {
     await plan.locator("summary").click();
   }
@@ -263,8 +265,10 @@ async function openVsPlanCollapsible(page: Page) {
 }
 
 async function openVsOpponentCollapsible(page: Page) {
-  const opponent = page.getByTestId("vs-opponent-collapsible");
-  await expect(opponent).toBeVisible();
+  const opponent = page
+    .getByTestId("vs-opponent-collapsible")
+    .filter({ visible: true });
+  await expect(opponent).toHaveCount(1);
   if (!(await opponent.evaluate((el) => (el as HTMLDetailsElement).open))) {
     await opponent.locator("summary").click();
   }
@@ -750,6 +754,14 @@ test.describe("VS weekly planner UI", () => {
       "aria-selected",
       "true",
     );
+    // View tabs lock while the plan editor is open, so switch views first.
+    await openVsPodiumView(page);
+    await expect(page).toHaveURL(/view=podium/);
+    await page.getByTestId("vs-view-scores").click();
+    await expect(page.getByTestId("vs-view-scores")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     const strategy = page
@@ -763,13 +775,6 @@ test.describe("VS weekly planner UI", () => {
     await expect(
       strategy.locator("option", { hasText: "Economic Victory" }),
     ).toHaveCount(1);
-    await openVsPodiumView(page);
-    await expect(page).toHaveURL(/view=podium/);
-    await page.getByTestId("vs-view-scores").click();
-    await expect(page.getByTestId("vs-view-scores")).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
   });
 
   test("pt-BR totals entry derives and saves a result", async ({
@@ -824,7 +829,10 @@ test.describe("VS weekly planner UI", () => {
     await expect(
       page.getByText("Weekly VS plan", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("tablist")).toHaveCount(0);
+    await expect(page.getByTestId("vs-page-view-tabs")).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: "Ashed", exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Refresh matchup from Ashed" }),
     ).toHaveCount(0);
@@ -877,6 +885,7 @@ test.describe("VS weekly planner UI", () => {
       WHERE alliance_id = ${scenario.allianceId} AND date = ${thursdayTrainDate}
     `;
     await page.reload();
+    await openVsPlanCollapsible(page);
 
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     await page
