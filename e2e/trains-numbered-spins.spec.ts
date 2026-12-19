@@ -4,6 +4,10 @@ import { nanoid } from "nanoid";
 import { expect, test } from "@playwright/test";
 
 import {
+  addCalendarDays,
+  getServerCalendarDate,
+} from "../src/lib/trains/game-time";
+import {
   createAllianceMembership,
   createAllianceRosterMember,
   createAuthenticatedHqSession,
@@ -86,8 +90,9 @@ test.describe("Numbered conductor & VIP spins", () => {
     baseURL,
   }) => {
     const fx = await setupOfficerAlliance();
-    const trainDate = "2026-11-26";
-    const nonTopNDate = "2026-11-27";
+    const today = getServerCalendarDate();
+    const trainDate = addCalendarDays(today, 1);
+    const nonTopNDate = addCalendarDays(today, 2);
 
     // Seed trainDate as vr_top_n (topN: 3) directly in train_day_configs
     // (simulating a pre-painted VR Top 3 day before scores are uploaded)
@@ -234,7 +239,7 @@ test.describe("Numbered conductor & VIP spins", () => {
     baseURL,
   }) => {
     const fx = await setupOfficerAlliance();
-    const trainDate = "2026-11-26";
+    const trainDate = addCalendarDays(getServerCalendarDate(), 1);
 
     const paintRes = await request.patch(`${baseURL}/api/trains/schedule/days`, {
       headers: {
@@ -276,7 +281,25 @@ test.describe("Numbered conductor & VIP spins", () => {
     ]);
     expect(rollResponse.ok()).toBe(true);
 
-    // Reload to verify the pending numbered rank is persisted and rendered
+    await expect(page.getByTestId("trains-wheel-modal")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByTestId("trains-numbered-spin-wheel-subtitle"),
+    ).toContainText("#1");
+    await expect(
+      page.getByRole("button", { name: /^continue$/i }),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: /^continue$/i }).click();
+
+    // Closing the numbered wheel must keep the pending rank, not a fake member.
+    await expect(page.getByTestId("trains-numbered-spin-pending")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByTestId("trains-numbered-spin-pending"),
+    ).toContainText(/#[1-3] of 3 \(awaiting scores\)/);
+
     await page.reload();
     await expect(page.getByTestId("trains-numbered-spin-pending")).toBeVisible({
       timeout: 15_000,
