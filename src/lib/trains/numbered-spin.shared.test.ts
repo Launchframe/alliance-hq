@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildNumberedWheelCandidates,
   isNumberedSpinFallbackEligible,
+  hasPendingNumberedConductorPick,
+  hasPendingNumberedVipPick,
+  isNumberedSpinSyntheticMemberId,
   numberedSpinCandidateId,
   resolveMemberAtNumberedRank,
   resolveNumberedSpinPoolSize,
@@ -141,6 +144,51 @@ describe("buildNumberedWheelCandidates", () => {
       { memberId: numberedSpinCandidateId(3), memberName: "#3" },
     ]);
     expect(buildNumberedWheelCandidates(0)).toEqual([]);
+  });
+});
+
+describe("pending numbered picks", () => {
+  it("detects synthetic member ids and pending conductor/vip slots", () => {
+    expect(isNumberedSpinSyntheticMemberId(numberedSpinCandidateId(2))).toBe(
+      true,
+    );
+    expect(isNumberedSpinSyntheticMemberId("m-real")).toBe(false);
+    expect(
+      hasPendingNumberedConductorPick({
+        conductorMemberId: null,
+        conductorNumberedRank: 2,
+        conductorNumberedPoolSize: 10,
+      }),
+    ).toBe(true);
+    expect(
+      hasPendingNumberedConductorPick({
+        conductorMemberId: "m1",
+        conductorNumberedRank: 2,
+        conductorNumberedPoolSize: 10,
+      }),
+    ).toBe(false);
+    expect(
+      hasPendingNumberedVipPick({
+        vipMemberId: null,
+        vipNumberedRank: 1,
+        vipNumberedPoolSize: 3,
+      }),
+    ).toBe(true);
+    expect(
+      hasPendingNumberedVipPick({
+        noVip: true,
+        vipNumberedRank: 1,
+        vipNumberedPoolSize: 3,
+      }),
+    ).toBe(false);
+    expect(
+      hasPendingNumberedConductorPick({
+        conductorMemberId: null,
+        conductorNumberedRank: 2,
+        conductorNumberedPoolSize: null,
+      }),
+    ).toBe(false);
+    expect(isNumberedSpinSyntheticMemberId(null)).toBe(false);
   });
 });
 

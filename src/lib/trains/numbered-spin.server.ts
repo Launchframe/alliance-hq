@@ -70,10 +70,29 @@ export async function rollNumberedForTrain(input: {
     throw new Error("Conductor is already locked for this day.");
   }
 
+  if (input.role === "conductor" && existing?.conductorMemberId) {
+    throw new TrainRollError(
+      "A conductor is already assigned for this day.",
+      { code: "NO_WHEEL_CANDIDATES" },
+    );
+  }
+
+  if (input.role === "vip" && existing?.noVip) {
+    throw new TrainRollError("This train is marked without a VIP.", {
+      code: "NO_WHEEL_CANDIDATES",
+    });
+  }
+
+  if (input.role === "vip" && existing?.vipMemberId) {
+    throw new TrainRollError("A VIP is already assigned for this day.", {
+      code: "NO_WHEEL_CANDIDATES",
+    });
+  }
+
   if (input.role === "vip" && existing?.lockedAt) {
     // Allow recording a pending numbered VIP on a locked train when VIP is still unset.
     const db = getDb();
-    await db
+    const updated = await db
       .update(schema.trainConductorRecords)
       .set({
         vipNumberedRank: rank,
@@ -87,8 +106,16 @@ export async function rollNumberedForTrain(input: {
         and(
           eq(schema.trainConductorRecords.id, existing.id),
           isNull(schema.trainConductorRecords.vipMemberId),
+          eq(schema.trainConductorRecords.noVip, 0),
         ),
-      );
+      )
+      .returning({ id: schema.trainConductorRecords.id });
+
+    if (updated.length === 0) {
+      throw new TrainRollError("A VIP is already assigned for this day.", {
+        code: "NO_WHEEL_CANDIDATES",
+      });
+    }
   } else if (input.role === "vip") {
     await upsertConductorDraft({
       allianceId: input.allianceId,

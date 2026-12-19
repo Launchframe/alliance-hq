@@ -17,6 +17,12 @@ export type GuidedFlowInput = {
   /** Conductor assigned for the selected day. */
   hasConductor: boolean;
   /**
+   * Lock is allowed only with a real assigned conductor.
+   * Pending numbered-spin ranks occupy the conductor step without enabling lock.
+   * Defaults to `hasConductor` when omitted.
+   */
+  readyToLock?: boolean;
+  /**
    * VIP outcome recorded: a member, or an explicit "no VIP".
    * Every train records one of those. A selection rule is not required.
    */
@@ -86,6 +92,9 @@ export function currentGuidedStep(input: GuidedFlowInput): GuidedFlowStep {
   if (guidedFlowPrerequisitesBlocking(input)) return "prerequisites";
   if (!input.hasConductor) return "conductor";
   if (!input.hasVip) return "vip";
-  if (!input.locked) return "lock";
+  if (!input.locked) {
+    const readyToLock = input.readyToLock ?? input.hasConductor;
+    return readyToLock ? "lock" : "vip";
+  }
   return "done";
 }
