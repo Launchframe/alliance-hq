@@ -84,6 +84,37 @@ describe("handleDiscordWhatIsMyVr", () => {
     expect(result.reply).not.toMatch(link.gameUid);
   });
 
+  it("adds the weekly pass default and Faction War Rank bonus to effective VR", async () => {
+    vi.mocked(listDiscordLinksForUser).mockResolvedValue([link]);
+    vi.mocked(resolveSeasonKey).mockResolvedValue("6");
+    vi.mocked(getMemberSeasonHigh).mockResolvedValue(8000);
+    vi.mocked(getCommanderByAshedMemberId).mockResolvedValue({
+      weeklyPassActive: true,
+      warRankVrBonus: 500,
+    } as never);
+
+    const result = await handleDiscordWhatIsMyVr({
+      allianceId: "a1",
+      discordUserId: "d1",
+      locale: "en-US",
+    });
+    expect(result.reply).toMatch(/8750/);
+  });
+
+  it("treats a missing commander row as weekly pass on", async () => {
+    vi.mocked(listDiscordLinksForUser).mockResolvedValue([link]);
+    vi.mocked(resolveSeasonKey).mockResolvedValue("6");
+    vi.mocked(getMemberSeasonHigh).mockResolvedValue(8000);
+    vi.mocked(getCommanderByAshedMemberId).mockResolvedValue(null);
+
+    const result = await handleDiscordWhatIsMyVr({
+      allianceId: "a1",
+      discordUserId: "d1",
+      locale: "en-US",
+    });
+    expect(result.reply).toMatch(/8250/);
+  });
+
   it("lists every linked commander in one public reply", async () => {
     const secondLink = {
       ...link,

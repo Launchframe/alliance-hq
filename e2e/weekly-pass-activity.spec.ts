@@ -137,6 +137,12 @@ test.describe("weekly pass writes activity", () => {
     });
     const headers = { Cookie: authCookieHeader(session) };
 
+    const untouched = await sql<{ active: boolean; source: string | null }[]>`
+      SELECT weekly_pass_active AS active, weekly_pass_source AS source
+      FROM commanders WHERE id = ${commanderId}
+    `;
+    expect(untouched[0]).toMatchObject({ active: true, source: null });
+
     const enable = await request.post("/api/vr/weekly-pass", {
       headers,
       data: { active: true },
@@ -285,7 +291,7 @@ test.describe("weekly pass writes activity", () => {
       SELECT weekly_pass_active AS active
       FROM commanders WHERE id = ${target.commanderId}
     `;
-    expect(commander[0]?.active).toBe(false);
+    expect(commander[0]?.active).toBe(true);
     expect(await activityCount(sql, alliance.allianceId)).toBe(0);
   });
 
@@ -402,8 +408,88 @@ test.describe("weekly pass writes activity", () => {
       SELECT weekly_pass_active AS active
       FROM commanders WHERE id = ${foreign.commanderId}
     `;
-    expect(commander[0]?.active).toBe(false);
+    expect(commander[0]?.active).toBe(true);
     expect(await activityCount(sql, alliance.allianceId)).toBe(0);
     expect(await activityCount(sql, foreign.alliance.allianceId)).toBe(0);
+  });
+});
+
+test.describe("Faction War Rank VR bonus", () => {
+  test("self-reported bonus saves on the caller's own commander only", async ({
+    request,
+  }) => {
+    const { sql, alliance, session, commanderId } = await seedLinkedMember({
+      tagPrefix: "WR",
+      roleName: "member",
+    });
+    const other = await seedLinkedMember({
+      tagPrefix: "WS",
+      roleName: "member",
+      alliance,
+    });
+    const headers = { Cookie: authCookieHeader(session) };
+
+    const save = await request.post("/api/vr/war-rank-bonus", {
+      headers,
+      data: { warRankVrBonus: 500 },
+    });
+    expect(save.status()).toBe(200);
+
+    const rows = await sql<{ id: string; bonus: number }[]>`
+      SELECT id, war_rank_vr_bonus AS bonus FROM commanders
+      WHERE id = ANY(${[commanderId, other.commanderId]})
+    `;
+    expect(rows.find((row) => row.id === commanderId)?.bonus).toBe(500);
+    expect(rows.find((row) => row.id === other.commanderId)?.bonus).toBe(0);
+
+    for (const data of [
+      { warRankVrBonus: -1 },
+      { warRankVrBonus: 1.5 },
+      { warRankVrBonus: 10_000_000 },
+      { warRankVrBonus: "500" },
+      {},
+    ]) {
+      const invalid = await request.post("/api/vr/war-rank-bonus", {
+        headers,
+        data,
+      });
+      expect(invalid.status()).toBe(400);
+    }
+    const after = await sql<{ bonus: number }[]>`
+      SELECT war_rank_vr_bonus AS bonus FROM commanders WHERE id = ${commanderId}
+    `;
+    expect(after[0]?.bonus).toBe(500);
+  });
+
+  test("workspace-only cookies and identity mismatches are denied", async ({
+    request,
+  }) => {
+    const { sql, session, commanderId } = await seedLinkedMember({
+      tagPrefix: "WD",
+      roleName: "member",
+    });
+    const other = await createAuthenticatedHqSession(
+      sql,
+      `wp-activity-other-${nanoid(6)}@e2e.test`,
+    );
+
+    const workspaceOnly = await request.post("/api/vr/war-rank-bonus", {
+      headers: { Cookie: `alliance_hq_session=${session.sessionId}` },
+      data: { warRankVrBonus: 500 },
+    });
+    expect(workspaceOnly.status()).toBe(403);
+
+    const mismatched = await request.post("/api/vr/war-rank-bonus", {
+      headers: {
+        Cookie: `alliance_hq_session=${session.sessionId}; authjs.session-token=${other.nextAuthToken}`,
+      },
+      data: { warRankVrBonus: 500 },
+    });
+    expect(mismatched.status()).toBe(403);
+
+    const rows = await sql<{ bonus: number }[]>`
+      SELECT war_rank_vr_bonus AS bonus FROM commanders WHERE id = ${commanderId}
+    `;
+    expect(rows[0]?.bonus).toBe(0);
   });
 });
