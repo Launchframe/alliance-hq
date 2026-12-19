@@ -107,3 +107,38 @@ export function resolveMemberAtNumberedRank<T extends RankedScoreMember>(
     : rankedMembers;
   return filtered[rank - 1] ?? null;
 }
+
+export function isNumberedSpinSyntheticMemberId(
+  memberId: string | null | undefined,
+): boolean {
+  return (
+    typeof memberId === "string" &&
+    memberId.startsWith(NUMBERED_SPIN_CANDIDATE_PREFIX)
+  );
+}
+
+export function hasPendingNumberedConductorPick(record: {
+  conductorMemberId?: string | null;
+  conductorNumberedRank?: number | null;
+  conductorNumberedPoolSize?: number | null;
+}): boolean {
+  return (
+    !record.conductorMemberId &&
+    record.conductorNumberedRank != null &&
+    record.conductorNumberedPoolSize != null
+  );
+}
+
+export function hasPendingNumberedVipPick(record: {
+  vipMemberId?: string | null;
+  noVip?: boolean;
+  vipNumberedRank?: number | null;
+  vipNumberedPoolSize?: number | null;
+}): boolean {
+  return (
+    !record.vipMemberId &&
+    !record.noVip &&
+    record.vipNumberedRank != null &&
+    record.vipNumberedPoolSize != null
+  );
+}

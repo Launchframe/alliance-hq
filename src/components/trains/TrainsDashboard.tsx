@@ -187,6 +187,7 @@ import {
   applyOptimisticClearPendingConductor,
   applyOptimisticConductorPick,
   applyOptimisticConductorRoll,
+  applyOptimisticNumberedSpinRoll,
   applyOptimisticNoVip,
   applyOptimisticConductorSwap,
   applyOptimisticLock,
@@ -216,6 +217,11 @@ import {
   canSpinConductorForRule,
   hasValidConductorPickForDay,
 } from "@/lib/trains/conductor-mechanism.shared";
+import {
+  hasPendingNumberedConductorPick,
+  hasPendingNumberedVipPick,
+  isNumberedSpinSyntheticMemberId,
+} from "@/lib/trains/numbered-spin.shared";
 import {
   allianceTrainWeekFromRow,
   getTrainWeekStart,
@@ -355,6 +361,9 @@ export function TrainsDashboard({
     null,
   );
   const [wheelRoleLabel, setWheelRoleLabel] = useState<string | null>(null);
+  const [wheelNumberedPoolSize, setWheelNumberedPoolSize] = useState<
+    number | null
+  >(null);
   const [wheelReport, setWheelReport] = useState<EconomicVictoryReport | null>(
     null,
   );
@@ -727,18 +736,36 @@ export function TrainsDashboard({
       setWheelOpen(false);
       setWheelDayLabel(null);
       setWheelRoleLabel(null);
+      setWheelNumberedPoolSize(null);
     }
     if (!pending) return;
     if (pending.result.draftPersisted === false) return;
 
-    applySnapshot(
-      applyOptimisticConductorRoll(
-        snapshotRef.current,
-        pending.date,
-        pending.role,
-        pending.result,
-      ),
-    );
+    if (
+      pending.result.numberedRank != null &&
+      pending.result.numberedPoolSize != null
+    ) {
+      applySnapshot(
+        applyOptimisticNumberedSpinRoll(
+          snapshotRef.current,
+          pending.date,
+          pending.role,
+          {
+            rank: pending.result.numberedRank,
+            poolSize: pending.result.numberedPoolSize,
+          },
+        ),
+      );
+    } else if (!isNumberedSpinSyntheticMemberId(pending.result.memberId)) {
+      applySnapshot(
+        applyOptimisticConductorRoll(
+          snapshotRef.current,
+          pending.date,
+          pending.role,
+          pending.result,
+        ),
+      );
+    }
     if (pending.result.poolRefreshed) {
       presentPoolRefreshedHints([pending.result.poolRefreshed]);
     }
@@ -1651,6 +1678,7 @@ export function TrainsDashboard({
       setWheelQualification(body.result.qualification ?? null);
       setWheelReport(body.result.economicVictoryReport ?? null);
       setWheelDayLabel(spinWeekDayLabel(selectedDate));
+      setWheelNumberedPoolSize(body.result.numberedPoolSize ?? null);
       setWheelOpen(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("rollFailed"));
@@ -3080,6 +3108,10 @@ export function TrainsDashboard({
     dayRule: selectedConductorRule,
     recordHasRule: selectedRecord?.conductorRule != null,
   });
+  const hasConductorForGuided = Boolean(
+    hasValidConductor ||
+      (selectedRecord && hasPendingNumberedConductorPick(selectedRecord)),
+  );
   const canClearPending = canClearPendingConductor(selectedRecord);
   const announceOnLock =
     data.trainDiscordConfigured &&
@@ -3279,10 +3311,12 @@ export function TrainsDashboard({
     canSpinConductorForRule(selectedConductorRule, locked);
   const canSpinVipWheel =
     canRoll && canSpinVip(selectedVipRule, hasValidConductor);
-  const guidedHasVip = Boolean(selectedRecord?.vipMemberId);
+  const guidedHasVip =
+    Boolean(selectedRecord?.vipMemberId) ||
+    Boolean(selectedRecord && hasPendingNumberedVipPick(selectedRecord));
   const guidedVipAbsent = Boolean(selectedRecord?.noVip);
   const guidedStep = currentGuidedStep({
-    hasConductor: hasValidConductor,
+    hasConductor: hasConductorForGuided,
     hasVip: guidedHasVip || guidedVipAbsent,
     locked,
     rosterDataRequired:
@@ -4045,7 +4079,8 @@ export function TrainsDashboard({
                 rosterDataStatus={
                   selectedDate === data.today ? data.rosterDataStatus : null
                 }
-                hasConductor={hasValidConductor}
+                hasConductor={hasConductorForGuided}
+                readyToLock={hasValidConductor}
                 conductorName={
                   selectedRecord?.conductorMemberName ??
                   (selectedRecord?.conductorNumberedRank != null &&
@@ -4641,6 +4676,7 @@ export function TrainsDashboard({
         dayLabel={wheelDayLabel}
         rule={wheelRule}
         roleLabel={wheelRoleLabel}
+        numberedSpinPoolSize={wheelNumberedPoolSize}
         report={wheelReport}
         speedMultiplier={wheelAnimMultiplier}
         onClose={handleWheelClose}
