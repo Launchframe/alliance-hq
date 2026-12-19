@@ -335,8 +335,11 @@ async function buildResponse(
     canAttach,
     canWriteScores,
     canProcessImage: canEditMatch && vsVideoJobReadyForEvidence(access.job),
+    // No draft yet is owned by the current editor (empty slate). A stored draft
+    // is own only when this actor last wrote it — otherwise auto-include must
+    // stay off so we do not commit another officer's in-progress review.
     draftIsOwn:
-      row?.draft != null && row.updatedByHqUserId === access.actor.hqUserId,
+      row?.draft == null || row.updatedByHqUserId === access.actor.hqUserId,
     today: getServerCalendarDate(),
     ashedLinked,
     canImportAshed,
