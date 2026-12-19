@@ -13,7 +13,7 @@ import {
   type VsMembersViewQuery,
 } from "@/lib/vs-performance/member-performance-view.shared";
 import type { VsMemberDay, VsMemberRow } from "@/lib/vs-performance/member-performance.shared";
-import { VsDayBadge } from "./VsDayBadge";
+import { policyCellShadeClass, VsDayBadge } from "./VsDayBadge";
 
 type SortableKey = "name" | "rank" | "day0" | "day1" | "day2" | "day3" | "day4" | "day5" | "total";
 
@@ -29,8 +29,11 @@ type Props = {
 };
 
 function DayCell({ day, dayName }: { day: VsMemberDay; dayName: string }) {
+  const shade = policyCellShadeClass(day.policyAttention);
   return (
-    <td className="relative whitespace-nowrap px-2 py-2 text-center text-xs">
+    <td
+      className={`relative whitespace-nowrap px-2 py-2 text-center text-xs ${shade}`}
+    >
       <VsDayBadge day={day} dayName={dayName} />
     </td>
   );

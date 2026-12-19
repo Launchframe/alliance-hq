@@ -7,7 +7,14 @@ import { clampTrainConductorLeadTimeDays } from "@/lib/trains/vs-week-days.share
 export const VS_WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export const VS_DAY_POINTS = [1, 2, 2, 2, 2, 4] as const;
 export const VS_PLATFORMS = ["price_is_freight", "save_week", "strategic_victory", "all_out_domination"] as const;
-export const VS_DAY_STRATEGIES = ["undecided", "push", "hard_save", "soft_save", "unrestricted"] as const;
+export const VS_DAY_STRATEGIES = [
+  "undecided",
+  "push",
+  "hard_save",
+  "soft_save",
+  "economic_victory",
+  "unrestricted",
+] as const;
 export const vsTopNSchema = z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(10)]);
 export type VsTopN = z.infer<typeof vsTopNSchema>;
 export type VsPlatform = (typeof VS_PLATFORMS)[number];
@@ -78,7 +85,7 @@ export function buildVsPlatformDraft(weekStart: string, platform: VsPlatform, de
   const days = vsDatesForWeek(weekStart).map((scoreDate, index): VsPlanDay => ({
     scoreDate,
     strategy: platform === "price_is_freight" ? index < 4 ? "hard_save" : "unrestricted"
-      : platform === "save_week" ? "soft_save"
+      : platform === "save_week" ? "economic_victory"
         : platform === "all_out_domination" ? "push" : "undecided",
     pushTopN: defaults[VS_WEEKDAYS[index]],
     heavyHitterReward: platform === "price_is_freight" && index === 4,
@@ -91,9 +98,56 @@ export function conductorRuleForVsPlanDay(day: VsPlanDay): ConductorRule | undef
     case "push": return { kind: "vs_top_n", topN: day.pushTopN };
     case "hard_save": return { kind: "price_is_freight", board: "weekday" };
     case "soft_save": return { kind: "rank_pool", pool: "r3", draw: "wheel" };
+    case "economic_victory": return { kind: "economic_victory" };
     case "unrestricted": return day.heavyHitterReward ? { kind: "price_is_freight", board: "heavy_hitter" } : undefined;
     case "undecided": return undefined;
   }
+}
+
+/** Officer-rotation baseline for train days not mapped from this VS week's plan. */
+export const VS_TRAIN_BASELINE_R4_RULE: ConductorRule = {
+  kind: "rank_pool",
+  pool: "r4_plus",
+  draw: "wheel",
+};
+
+/**
+ * Train dates that receive this week's planned VS day rules, keyed by train date.
+ * Uses `vsTrainDate(scoreDate, leadDays)` — with leadDays=1 that is Wed–Mon(next).
+ */
+export function vsPlanTrainRuleByDate(
+  days: readonly VsPlanDay[],
+  leadDays: number,
+): Map<string, ConductorRule | null> {
+  const map = new Map<string, ConductorRule | null>();
+  for (const day of days) {
+    const trainDate = vsTrainDate(day.scoreDate, leadDays);
+    map.set(trainDate, conductorRuleForVsPlanDay(day) ?? null);
+  }
+  return map;
+}
+
+/**
+ * Mon–Sun train dates in every Monday week touched by the plan's train paints.
+ * Unmapped dates get the R4 baseline when applying to trains.
+ */
+export function vsTrainApplyDates(
+  days: readonly VsPlanDay[],
+  leadDays: number,
+): { planned: Map<string, ConductorRule | null>; baselineDates: string[] } {
+  const planned = vsPlanTrainRuleByDate(days, leadDays);
+  const weekStarts = new Set<string>();
+  for (const trainDate of planned.keys()) {
+    weekStarts.add(getWeekStartMonday(trainDate));
+  }
+  const baselineDates: string[] = [];
+  for (const weekStart of [...weekStarts].sort()) {
+    for (let i = 0; i < 7; i++) {
+      const date = addCalendarDays(weekStart, i);
+      if (!planned.has(date)) baselineDates.push(date);
+    }
+  }
+  return { planned, baselineDates };
 }
 
 export function vsPlannedPushPoints(days: readonly VsPlanDay[], weekStart: string): number {

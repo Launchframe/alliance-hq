@@ -125,9 +125,15 @@ export function VsPerformanceClient({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<"native" | "ashed">("native");
+  const viewParam = searchParams.get("view");
+  const pageView = viewParam === "podium" ? "podium" : "scores";
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [captureOpen, setCaptureOpen] = useState(false);
   const [spreadsheetOpen, setSpreadsheetOpen] = useState(false);
+  const [opponentOpen, setOpponentOpen] = useState(
+    () => initial.matchup == null,
+  );
+  const [planOpen, setPlanOpen] = useState(() => initial.plan == null);
   const [autoPull, setAutoPull] = useState<{ attemptedScope: string | null; pullingScope: string | null; errorScope: string | null }>({ attemptedScope: null, pullingScope: null, errorScope: null });
   const autoPullSeq = useRef(0);
   const payloadRevision = useRef(0);
@@ -141,6 +147,7 @@ export function VsPerformanceClient({
       prev[key] === dirty ? prev : { ...prev, [key]: dirty },
     );
   }, []);
+
   const hasDraft = editing || Object.values(flags).some(Boolean);
   const needsAutoPull =
     tab === "native" &&
@@ -153,6 +160,19 @@ export function VsPerformanceClient({
     needsAutoPull,
     autoPulling: autoPull.pullingScope === payload.scope,
   });
+
+  const setPageView = useCallback(
+    (next: "scores" | "podium") => {
+      if (navLocked || next === pageView) return;
+      const params = new URLSearchParams(searchParams.toString());
+      if (next === "scores") params.delete("view");
+      else params.set("view", next);
+      const query = params.toString();
+      router.push(query ? `${pathname}?${query}` : pathname);
+    },
+    [navLocked, pageView, pathname, router, searchParams],
+  );
+
   const hasDraftRef = useRef(hasDraft);
   useEffect(() => {
     hasDraftRef.current = hasDraft;
@@ -521,49 +541,117 @@ export function VsPerformanceClient({
         </div>
       ) : (
         <div className={loading ? "space-y-4 opacity-60" : "space-y-4"}>
-          {canViewMembers ? (
-            <VsMemberPerformance weekStart={weekStart} searchParams={searchParams} />
-          ) : null}
-          {autoPull.errorScope === payload.scope ? (
-            <div className="flex flex-wrap items-center gap-3" role="alert">
-              <p className="text-sm text-hq-danger">{t("matchup.importFailed")}</p>
-              <p className="text-xs text-hq-warning">{tAshed("unexpectedErrorHint")}</p>
-              <button
-                type="button"
-                onClick={() => showReportIssue()}
-                className="rounded-lg border border-hq-accent bg-hq-accent/10 px-3 py-1.5 text-xs font-medium text-hq-accent hover:bg-hq-accent/20"
+          <div
+            className="flex gap-1 rounded-xl border border-hq-border bg-hq-surface p-1"
+            role="tablist"
+            aria-label={tNav("vsPerformance")}
+            data-testid="vs-page-view-tabs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pageView === "scores"}
+              onClick={() => setPageView("scores")}
+              disabled={navLocked}
+              className={tabCls(pageView === "scores")}
+              data-testid="vs-view-scores"
+            >
+              {t("views.scores")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pageView === "podium"}
+              onClick={() => setPageView("podium")}
+              disabled={navLocked}
+              className={tabCls(pageView === "podium")}
+              data-testid="vs-view-podium"
+            >
+              {t("views.podium")}
+            </button>
+          </div>
+
+          {pageView === "podium" ? (
+            payload.pif || payload.pifError ? (
+              <WeeklyPriceIsFreightPodium
+                board={payload.pif}
+                error={payload.pifError}
+              />
+            ) : (
+              <p className="text-sm text-hq-fg-muted">{t("podium.noData")}</p>
+            )
+          ) : (
+            <>
+              <details
+                className="overflow-hidden rounded-xl border border-hq-border bg-hq-surface"
+                open={opponentOpen}
+                onToggle={(event) =>
+                  setOpponentOpen((event.target as HTMLDetailsElement).open)
+                }
+                data-testid="vs-opponent-collapsible"
               >
-                {tAshed("reportProblem")}
-              </button>
-            </div>
-          ) : null}
-          {matchupImportBusy ? (
-            <p role="status" className="text-sm text-hq-fg-muted">
-              {t("actions.loading")}
-            </p>
-          ) : null}
-          <VsMatchupResults
-            key={`${payload.scope}:results`}
-            payload={payload}
-            onSaved={handleSaved}
-            setDraftFlag={setDraftFlag}
-            navBusy={navLocked || matchupImportBusy}
-          />
-          <WeeklyVsPlan
-            key={`${payload.scope}:plan`}
-            payload={payload}
-            editing={editing}
-            onEditingChange={setEditing}
-            onSaved={handleSaved}
-            reportDirty={(dirty) => setDraftFlag("plan", dirty)}
-            navBusy={navLocked}
-          />
-          {payload.pif || payload.pifError ? (
-            <WeeklyPriceIsFreightPodium
-              board={payload.pif}
-              error={payload.pifError}
-            />
-          ) : null}
+                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-hq-fg marker:content-none [&::-webkit-details-marker]:hidden">
+                  {t("sections.opponent")}
+                </summary>
+                <div className="border-t border-hq-border px-1 pb-2">
+                  {autoPull.errorScope === payload.scope ? (
+                    <div className="flex flex-wrap items-center gap-3 px-3 pt-3" role="alert">
+                      <p className="text-sm text-hq-danger">{t("matchup.importFailed")}</p>
+                      <p className="text-xs text-hq-warning">{tAshed("unexpectedErrorHint")}</p>
+                      <button
+                        type="button"
+                        onClick={() => showReportIssue()}
+                        className="rounded-lg border border-hq-accent bg-hq-accent/10 px-3 py-1.5 text-xs font-medium text-hq-accent hover:bg-hq-accent/20"
+                      >
+                        {tAshed("reportProblem")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {matchupImportBusy ? (
+                    <p role="status" className="px-3 pt-3 text-sm text-hq-fg-muted">
+                      {t("actions.loading")}
+                    </p>
+                  ) : null}
+                  <VsMatchupResults
+                    key={`${payload.scope}:results`}
+                    payload={payload}
+                    onSaved={handleSaved}
+                    setDraftFlag={setDraftFlag}
+                    navBusy={navLocked || matchupImportBusy}
+                  />
+                </div>
+              </details>
+
+              <details
+                className="overflow-hidden rounded-xl border border-hq-border bg-hq-surface"
+                open={planOpen}
+                onToggle={(event) =>
+                  setPlanOpen((event.target as HTMLDetailsElement).open)
+                }
+                data-testid="vs-plan-collapsible"
+              >
+                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-hq-fg marker:content-none [&::-webkit-details-marker]:hidden">
+                  {t("sections.plan")}
+                </summary>
+                <div className="border-t border-hq-border p-4">
+                  <WeeklyVsPlan
+                    key={`${payload.scope}:plan`}
+                    payload={payload}
+                    editing={editing}
+                    onEditingChange={setEditing}
+                    onSaved={handleSaved}
+                    reportDirty={(dirty) => setDraftFlag("plan", dirty)}
+                    navBusy={navLocked}
+                  />
+                </div>
+              </details>
+
+              {canViewMembers ? (
+                <VsMemberPerformance weekStart={weekStart} searchParams={searchParams} />
+              ) : null}
+            </>
+          )}
+
           <VsScreenshotCapture
             key={payload.contextScope}
             payload={payload}
