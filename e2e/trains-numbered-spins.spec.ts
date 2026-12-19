@@ -196,13 +196,17 @@ test.describe("Numbered conductor & VIP spins", () => {
     expect(beforeBackfill?.conductor_numbered_rank).toBe(drawnRank);
     expect(beforeBackfill?.conductor_numbered_pool_size).toBe(3);
 
-    // 4. Upload VR scores for the 3 members via officer override -> triggers auto-backfill
+    // 4. Upload VR scores for the 3 members via officer override -> triggers auto-backfill.
+    // POST /api/vr/officer derives base VR from institute level and ignores any
+    // request baseVr, so each member needs a distinct level or the Top-3 order
+    // is an unstable tie and backfill can lock the wrong rank.
     const scores = [
-      { member: fx.members[0]!, baseVr: 3000 },
-      { member: fx.members[1]!, baseVr: 2000 },
-      { member: fx.members[2]!, baseVr: 1000 },
+      { member: fx.members[0]!, instituteLevel: 15 },
+      { member: fx.members[1]!, instituteLevel: 11 },
+      { member: fx.members[2]!, instituteLevel: 7 },
     ];
-    for (const { member, baseVr } of scores) {
+    let previousBaseVr = Number.POSITIVE_INFINITY;
+    for (const { member, instituteLevel } of scores) {
       const vrRes = await request.post(`${baseURL}/api/vr/officer`, {
         headers: {
           cookie: fx.cookieHeader,
@@ -210,12 +214,15 @@ test.describe("Numbered conductor & VIP spins", () => {
         },
         data: {
           ashedMemberId: member.ashedMemberId,
-          baseVr,
-          instituteLevel: 10,
+          instituteLevel,
           reason: "e2e numbered spin backfill",
         },
       });
-      expect(vrRes.ok()).toBe(true);
+      const vrText = await vrRes.text();
+      expect(vrRes.ok(), vrText).toBe(true);
+      const vrBody = JSON.parse(vrText) as { baseVr: number };
+      expect(vrBody.baseVr).toBeLessThan(previousBaseVr);
+      previousBaseVr = vrBody.baseVr;
     }
 
     const expectedWinner = scores[drawnRank - 1]!.member;
