@@ -5083,7 +5083,12 @@
       "startNewRotationAndRespin": "Iniciar nova rodada e girar de novo",
       "skipLastAndRespin": "Pular e iniciar nova rodada",
       "reseedAndRespinBusy": "Iniciando nova rodada…",
+      "spinNumberedFallback": "Girar #1–{max} em vez disso",
       "close": "Fechar"
+    },
+    "numberedSpin": {
+      "pendingBadge": "#{rank} de {total} (aguardando placares)",
+      "wheelSubtitle": "Os placares ainda não foram enviados — sorteando uma posição de #1 a #{total}"
     },
     "errorBanner": {
       "dismiss": "Dispensar"

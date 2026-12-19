@@ -187,6 +187,7 @@ import {
   applyOptimisticClearPendingConductor,
   applyOptimisticConductorPick,
   applyOptimisticConductorRoll,
+  applyOptimisticNumberedSpinRoll,
   applyOptimisticNoVip,
   applyOptimisticConductorSwap,
   applyOptimisticLock,
@@ -216,6 +217,11 @@ import {
   canSpinConductorForRule,
   hasValidConductorPickForDay,
 } from "@/lib/trains/conductor-mechanism.shared";
+import {
+  hasPendingNumberedConductorPick,
+  hasPendingNumberedVipPick,
+  isNumberedSpinSyntheticMemberId,
+} from "@/lib/trains/numbered-spin.shared";
 import {
   allianceTrainWeekFromRow,
   getTrainWeekStart,
@@ -355,6 +361,9 @@ export function TrainsDashboard({
     null,
   );
   const [wheelRoleLabel, setWheelRoleLabel] = useState<string | null>(null);
+  const [wheelNumberedPoolSize, setWheelNumberedPoolSize] = useState<
+    number | null
+  >(null);
   const [wheelReport, setWheelReport] = useState<EconomicVictoryReport | null>(
     null,
   );
@@ -727,18 +736,36 @@ export function TrainsDashboard({
       setWheelOpen(false);
       setWheelDayLabel(null);
       setWheelRoleLabel(null);
+      setWheelNumberedPoolSize(null);
     }
     if (!pending) return;
     if (pending.result.draftPersisted === false) return;
 
-    applySnapshot(
-      applyOptimisticConductorRoll(
-        snapshotRef.current,
-        pending.date,
-        pending.role,
-        pending.result,
-      ),
-    );
+    if (
+      pending.result.numberedRank != null &&
+      pending.result.numberedPoolSize != null
+    ) {
+      applySnapshot(
+        applyOptimisticNumberedSpinRoll(
+          snapshotRef.current,
+          pending.date,
+          pending.role,
+          {
+            rank: pending.result.numberedRank,
+            poolSize: pending.result.numberedPoolSize,
+          },
+        ),
+      );
+    } else if (!isNumberedSpinSyntheticMemberId(pending.result.memberId)) {
+      applySnapshot(
+        applyOptimisticConductorRoll(
+          snapshotRef.current,
+          pending.date,
+          pending.role,
+          pending.result,
+        ),
+      );
+    }
     if (pending.result.poolRefreshed) {
       presentPoolRefreshedHints([pending.result.poolRefreshed]);
     }
@@ -1469,6 +1496,7 @@ export function TrainsDashboard({
     options?: {
       acknowledgePollFallback?: boolean;
       confirmSkipLastAndReseed?: boolean;
+      numberedFallback?: boolean;
     },
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
@@ -1488,11 +1516,12 @@ export function TrainsDashboard({
         role,
         date: selectedDate,
         track: selectedTrackRef.current,
+        ...(options?.numberedFallback ? { numberedFallback: true } : {}),
       };
       if (options?.confirmSkipLastAndReseed) {
         requestBody.confirmSkipLastAndReseed = true;
       }
-      if (eventRule?.kind === "event_scores") {
+      if (!options?.numberedFallback && eventRule?.kind === "event_scores") {
         // Fenced draw: preview first for the fingerprint + wheel candidates,
         // then roll with a fresh request id.
         const previewRes = await coverageFetch(
@@ -1649,6 +1678,7 @@ export function TrainsDashboard({
       setWheelQualification(body.result.qualification ?? null);
       setWheelReport(body.result.economicVictoryReport ?? null);
       setWheelDayLabel(spinWeekDayLabel(selectedDate));
+      setWheelNumberedPoolSize(body.result.numberedPoolSize ?? null);
       setWheelOpen(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("rollFailed"));
@@ -3078,6 +3108,10 @@ export function TrainsDashboard({
     dayRule: selectedConductorRule,
     recordHasRule: selectedRecord?.conductorRule != null,
   });
+  const hasConductorForGuided = Boolean(
+    hasValidConductor ||
+      (selectedRecord && hasPendingNumberedConductorPick(selectedRecord)),
+  );
   const canClearPending = canClearPendingConductor(selectedRecord);
   const announceOnLock =
     data.trainDiscordConfigured &&
@@ -3277,10 +3311,12 @@ export function TrainsDashboard({
     canSpinConductorForRule(selectedConductorRule, locked);
   const canSpinVipWheel =
     canRoll && canSpinVip(selectedVipRule, hasValidConductor);
-  const guidedHasVip = Boolean(selectedRecord?.vipMemberId);
+  const guidedHasVip =
+    Boolean(selectedRecord?.vipMemberId) ||
+    Boolean(selectedRecord && hasPendingNumberedVipPick(selectedRecord));
   const guidedVipAbsent = Boolean(selectedRecord?.noVip);
   const guidedStep = currentGuidedStep({
-    hasConductor: hasValidConductor,
+    hasConductor: hasConductorForGuided,
     hasVip: guidedHasVip || guidedVipAbsent,
     locked,
     rosterDataRequired:
@@ -3977,6 +4013,40 @@ export function TrainsDashboard({
             </p>
           ) : null}
 
+          {/* Pending numbered-spin rank (awaiting scores for auto-backfill) */}
+          {(selectedRecord?.conductorNumberedRank != null &&
+            selectedRecord?.conductorNumberedPoolSize != null &&
+            !selectedRecord?.conductorMemberId) ||
+          (selectedRecord?.vipNumberedRank != null &&
+            selectedRecord?.vipNumberedPoolSize != null &&
+            !selectedRecord?.vipMemberId) ? (
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100"
+              data-testid="trains-numbered-spin-pending"
+            >
+              {selectedRecord?.conductorNumberedRank != null &&
+              selectedRecord?.conductorNumberedPoolSize != null &&
+              !selectedRecord?.conductorMemberId ? (
+                <span>
+                  {t("numberedSpin.pendingBadge", {
+                    rank: selectedRecord.conductorNumberedRank,
+                    total: selectedRecord.conductorNumberedPoolSize,
+                  })}
+                </span>
+              ) : null}
+              {selectedRecord?.vipNumberedRank != null &&
+              selectedRecord?.vipNumberedPoolSize != null &&
+              !selectedRecord?.vipMemberId ? (
+                <span>
+                  {t("numberedSpin.pendingBadge", {
+                    rank: selectedRecord.vipNumberedRank,
+                    total: selectedRecord.vipNumberedPoolSize,
+                  })}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
           {/* Quick actions */}
           {showQuickActions ? (
             data.simpleModeEnabled ? (
@@ -4009,14 +4079,33 @@ export function TrainsDashboard({
                 rosterDataStatus={
                   selectedDate === data.today ? data.rosterDataStatus : null
                 }
-                hasConductor={hasValidConductor}
-                conductorName={selectedRecord?.conductorMemberName}
+                hasConductor={hasConductorForGuided}
+                readyToLock={hasValidConductor}
+                conductorName={
+                  selectedRecord?.conductorMemberName ??
+                  (selectedRecord?.conductorNumberedRank != null &&
+                  selectedRecord?.conductorNumberedPoolSize != null
+                    ? t("numberedSpin.pendingBadge", {
+                        rank: selectedRecord.conductorNumberedRank,
+                        total: selectedRecord.conductorNumberedPoolSize,
+                      })
+                    : null)
+                }
                 eligibilityOverridden={Boolean(
                   selectedRecord?.eligibilityOverridden,
                 )}
                 hasVip={guidedHasVip}
                 vipAbsent={guidedVipAbsent}
-                vipName={selectedRecord?.vipMemberName}
+                vipName={
+                  selectedRecord?.vipMemberName ??
+                  (selectedRecord?.vipNumberedRank != null &&
+                  selectedRecord?.vipNumberedPoolSize != null
+                    ? t("numberedSpin.pendingBadge", {
+                        rank: selectedRecord.vipNumberedRank,
+                        total: selectedRecord.vipNumberedPoolSize,
+                      })
+                    : null)
+                }
                 conductorInvite={showConductorCard ? null : conductorInvite}
                 locked={locked}
                 canRoll={canRoll}
@@ -4587,6 +4676,7 @@ export function TrainsDashboard({
         dayLabel={wheelDayLabel}
         rule={wheelRule}
         roleLabel={wheelRoleLabel}
+        numberedSpinPoolSize={wheelNumberedPoolSize}
         report={wheelReport}
         speedMultiplier={wheelAnimMultiplier}
         onClose={handleWheelClose}
@@ -4870,7 +4960,9 @@ export function TrainsDashboard({
         details={wheelBlocked}
         uploadHref={missingScoresSpinCta.href}
         uploadLabelKey={wheelBlockedUploadLabelKey}
-        rule={selectedConductorRule}
+        rule={
+          wheelBlockedRole === "vip" ? selectedVipRule : selectedConductorRule
+        }
         eventHref={eventRuleOccurrenceHref}
         onConfigureEvent={() =>
           openEventRuleConfig(
@@ -4915,6 +5007,9 @@ export function TrainsDashboard({
           setPickOpen(true);
         }}
         onRetrySpin={() => void runRollRef.current(wheelBlockedRole)}
+        onSpinNumbered={() =>
+          void runRollRef.current(wheelBlockedRole, { numberedFallback: true })
+        }
         canSyncRoster={showWheelRosterSync}
         onSyncRoster={() => void handleRosterSync()}
       />

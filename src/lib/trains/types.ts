@@ -140,6 +140,9 @@ export type RollResult = {
   rule?: ConductorRule | VipRule | null;
   /** Day report attached to an Economic Victory draw. */
   economicVictoryReport?: import("@/lib/trains/economic-victory-report.shared").EconomicVictoryReport;
+  /** Set when this roll was a 1..N numbered-spin fallback without scores. */
+  numberedRank?: number | null;
+  numberedPoolSize?: number | null;
 };
 
 export type PoolRefreshedInfo = {
