@@ -27,6 +27,9 @@ import {
   videoQueueFrameProgress,
 } from "@/lib/video/video-queue-display.shared";
 import { JobScoreTargetControl } from "@/components/video/JobScoreTargetControl";
+import { buildVideoQueueReviewHref } from "@/lib/trains/pending-vs-video-cta.shared";
+import { parseVideoUploadReturnToParam } from "@/lib/video/score-target-nav";
+import { useSearchParams } from "next/navigation";
 
 type Props = {
   initialJobs: AllianceQueueJob[];
@@ -61,6 +64,10 @@ export function VideoQueueClient({
   const timezoneLabel = useAccountTimezoneLabel();
   const uploadedColumnLabel = t("table.time", { zone: timezoneLabel });
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inboundReturnTo = parseVideoUploadReturnToParam(
+    searchParams.get("returnTo"),
+  );
   const [jobs, setJobs] = useState<AllianceQueueJob[]>(initialJobs);
   const [actingJobId, setActingJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,9 +112,17 @@ export function VideoQueueClient({
 
   const goReview = useCallback(
     (jobId: string) => {
-      router.push(`/tools/video-upload/${jobId}/review`);
+      const job = jobs.find((row) => row.id === jobId);
+      router.push(
+        buildVideoQueueReviewHref({
+          jobId,
+          scoreTarget: job?.scoreTarget,
+          recordedDate: job?.recordedDate,
+          inboundReturnTo,
+        }),
+      );
     },
-    [router],
+    [router, jobs, inboundReturnTo],
   );
 
   async function toggleHqOcrOnly(next: boolean) {
@@ -715,6 +730,7 @@ function JobActions({
         <button
           type="button"
           onClick={onReview}
+          data-testid={`video-queue-review-${job.id}`}
           className="rounded-md border border-hq-green px-2.5 py-1 text-xs font-medium text-hq-green hover:bg-[#3fb95020]"
         >
           {tUpload("reviewLink")}

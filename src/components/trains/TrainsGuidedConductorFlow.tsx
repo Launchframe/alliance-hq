@@ -17,6 +17,7 @@ import type { TrainsRosterDataStatus } from "@/lib/trains/roster-data-status.sha
 import type { TrainDayScoreStats } from "@/lib/trains/day-score-stats.shared";
 import type { TrainsVsDataStatus } from "@/lib/trains/vs-data-status.shared";
 import type { ConductorMinimumsDataStatus } from "@/lib/trains/train-conductor-minimums.shared";
+import type { PendingVsVideoCta } from "@/lib/trains/pending-vs-video-cta.shared";
 import {
   conductorRuleLabelKey,
   eventUnboundLabelKey,
@@ -104,6 +105,11 @@ export type TrainsGuidedConductorFlowProps = {
   /** Rendered inside the "Show advanced actions" disclosure (swap / reseed / unlock, etc). */
   advancedActions?: ReactNode;
   videoUploadHref?: string;
+  /**
+   * When a VS video for the score day is already pending/ready, prefer
+   * Finalize / View video job over Upload (entry-aware returnTo baked in).
+   */
+  pendingVsVideoCta?: PendingVsVideoCta | null;
   /** Inline VS score upload. Replaces the prerequisites link when today's scores are missing. */
   scoreUpload?: ReactNode;
   rosterSyncBusy?: boolean;
@@ -309,6 +315,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     poolPanel,
     advancedActions,
     videoUploadHref,
+    pendingVsVideoCta = null,
     scoreUpload,
     rosterSyncBusy = false,
     rosterSyncNotice = null,
@@ -806,15 +813,33 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                   data-testid="trains-guided-missing-scores"
                 >
                   <p className="text-sm text-hq-fg">
-                    {t("steps.prerequisites.bodyMissing")}
+                    {pendingVsVideoCta?.kind === "finalize"
+                      ? t("steps.prerequisites.bodyPendingReview")
+                      : pendingVsVideoCta?.kind === "processing"
+                        ? t("steps.prerequisites.bodyProcessing")
+                        : t("steps.prerequisites.bodyMissing")}
                   </p>
                   {scoreUpload ?? (
                     <Link
-                      href={videoUploadHref ?? DEFAULT_VIDEO_UPLOAD_HREF}
-                      data-testid="trains-guided-missing-scores-upload"
+                      href={
+                        pendingVsVideoCta?.href ??
+                        videoUploadHref ??
+                        DEFAULT_VIDEO_UPLOAD_HREF
+                      }
+                      data-testid={
+                        pendingVsVideoCta?.kind === "finalize"
+                          ? "trains-guided-missing-scores-review"
+                          : pendingVsVideoCta?.kind === "processing"
+                            ? "trains-guided-missing-scores-processing"
+                            : "trains-guided-missing-scores-upload"
+                      }
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-400 sm:w-auto"
                     >
-                      {t("steps.prerequisites.uploadLink")}
+                      {pendingVsVideoCta?.kind === "finalize"
+                        ? t("steps.prerequisites.linkReview")
+                        : pendingVsVideoCta?.kind === "processing"
+                          ? t("steps.prerequisites.linkProcessing")
+                          : t("steps.prerequisites.uploadLink")}
                     </Link>
                   )}
                 </div>
