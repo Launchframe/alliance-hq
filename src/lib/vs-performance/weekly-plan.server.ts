@@ -14,7 +14,11 @@ import { lockAllianceAvailability, type AvailabilityTransaction } from "@/lib/ti
 import { loadAllianceTrainLeadTimeDays } from "@/lib/trains/alliance-train-lead-time.server";
 import { listActiveAllianceMembersForPool } from "@/lib/members/roster.server";
 import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
-import { getConductorRecord, type TrainsDb } from "@/lib/trains/repository";
+import {
+  getConductorRecord,
+  listDayConfigsForWeek,
+  type TrainsDb,
+} from "@/lib/trains/repository";
 import {
   addCalendarDays,
   getServerCalendarDate,
@@ -206,6 +210,21 @@ async function resolveBaselineTrainDays(input: {
 }): Promise<BaselineTrainResolution[]> {
   const { baselineDates } = vsTrainApplyDates(input.days, input.leadDays);
   const today = getServerCalendarDate();
+  const overrideDates = new Set<string>();
+  const weekStarts = [
+    ...new Set(baselineDates.map((date) => getWeekStartMonday(date))),
+  ];
+  for (const weekStart of weekStarts) {
+    const rows = await listDayConfigsForWeek(
+      input.allianceId,
+      weekStart,
+      addCalendarDays(weekStart, 6),
+      input.db,
+    );
+    for (const row of rows) {
+      if (row.isOverride === 1) overrideDates.add(row.date);
+    }
+  }
   const out: BaselineTrainResolution[] = [];
   for (const trainDate of baselineDates) {
     const config = await resolveRollDayConfig(
@@ -225,7 +244,8 @@ async function resolveBaselineTrainDays(input: {
       trainDate,
       currentRule: config.conductorRule,
       locked,
-      editable: trainDate >= today && !locked,
+      editable:
+        trainDate >= today && !locked && !overrideDates.has(trainDate),
     });
   }
   return out;
@@ -318,13 +338,9 @@ function buildTrainWeekPreviews(input: {
       const date = addCalendarDays(weekStart, index);
       const paint = preparedByTrainDate.get(date);
       const before = beforeByDate.get(date) ?? null;
-      const after = paint
-        ? paint.mergedRules.conductorRule
-        : planned.has(date)
-          ? (planned.get(date) ?? null)
-          : baselineDates.includes(date)
-            ? VS_TRAIN_BASELINE_R4_RULE
-            : before;
+      // No prepared paint means this date is not being committed. Show the
+      // rule that will remain, including locked, past, and override days.
+      const after = paint ? paint.mergedRules.conductorRule : before;
       return { date, before, after };
     }),
   }));

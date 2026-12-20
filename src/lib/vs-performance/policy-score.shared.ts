@@ -37,8 +37,10 @@ export function economicVictoryIndividualTarget(
   }
   if (opponent < BigInt(0)) throw new VsPerformanceError("invalid");
   const target = opponent / BigInt(eligiblePlayerCount);
+  // VS totals are numeric(30,0). A quotient above MAX_SAFE_INTEGER is still
+  // valid evidence; Number cannot represent it, so the target is unavailable.
   if (target > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new VsPerformanceError("invalid");
+    return null;
   }
   return Number(target);
 }

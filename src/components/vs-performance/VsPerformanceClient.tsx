@@ -290,9 +290,17 @@ export function VsPerformanceClient({
   );
 
   const startEditing = useCallback(() => {
-    if (payload.canEdit && !editing && !navLocked && tab === "native")
+    if (
+      payload.canEdit &&
+      !editing &&
+      !navLocked &&
+      tab === "native" &&
+      pageView === "scores"
+    ) {
+      setPlanOpen(true);
       setEditing(true);
-  }, [payload.canEdit, editing, navLocked, tab]);
+    }
+  }, [payload.canEdit, editing, navLocked, tab, pageView]);
 
   useRegisterPageHotkeys(
     {
@@ -670,7 +678,11 @@ export function VsPerformanceClient({
               </details>
 
               {canViewMembers ? (
-                <VsMemberPerformance weekStart={weekStart} searchParams={searchParams} />
+                <VsMemberPerformance
+                  key={`${weekStart}:${payload.plan?.version ?? 0}:${payload.matchup?.version ?? 0}`}
+                  weekStart={weekStart}
+                  searchParams={searchParams}
+                />
               ) : null}
             </>
           )}

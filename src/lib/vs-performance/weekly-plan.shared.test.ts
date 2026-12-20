@@ -170,16 +170,25 @@ describe("vsTrainApplyDates", () => {
       "2026-09-28", // Mon next ← Sat
     ]);
     expect(planned.get("2026-09-23")).toEqual({ kind: "economic_victory" });
-    // Train week Mon 2026-09-21 and Tue 2026-09-22 are unmapped in the first week;
-    // next week's Tue 2026-09-29 is also unmapped.
-    expect(baselineDates).toEqual(
-      expect.arrayContaining(["2026-09-21", "2026-09-22", "2026-09-29"]),
-    );
+    // Lead-1 break slots: Tue 2026-09-22 (before this week's first train) and
+    // Tue 2026-09-29 (after Saturday's Monday train). Monday 2026-09-21 belongs
+    // to the previous week's Saturday train; Wed 2026-09-30 onward belong to
+    // the following week's plan.
+    expect(baselineDates).toEqual(["2026-09-22", "2026-09-29"]);
+    expect(baselineDates).not.toContain("2026-09-21");
+    expect(baselineDates).not.toContain("2026-09-30");
+    expect(baselineDates).not.toContain("2026-10-04");
     expect(VS_TRAIN_BASELINE_R4_RULE).toEqual({
       kind: "rank_pool",
       pool: "r4_plus",
       draw: "wheel",
     });
+  });
+
+  it("lead 0 baselines only the Monday break slot of the VS week", () => {
+    const draft = buildVsPlatformDraft(WEEK, "save_week");
+    const { baselineDates } = vsTrainApplyDates(draft.days, 0);
+    expect(baselineDates).toEqual(["2026-09-21"]);
   });
 });
 

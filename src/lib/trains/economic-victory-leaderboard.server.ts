@@ -5,8 +5,11 @@ import {
   economicVictoryIndividualTarget,
   rankClosestToTarget,
 } from "@/lib/vs-performance/policy-score.shared";
+import { getWeekStartMonday } from "@/lib/trains/game-time";
 import { loadAllianceTrainLeadTimeDays } from "@/lib/trains/alliance-train-lead-time.server";
 import { loadEconomicVictoryMatchSplit } from "@/lib/trains/economic-victory-report.server";
+import { loadVsMatchup } from "@/lib/vs-performance/match-results.repository.server";
+import { vsDatesForWeek } from "@/lib/vs-performance/weekly-plan.shared";
 import {
   ECONOMIC_VICTORY_BOARD_LIMIT,
 } from "@/lib/trains/economic-victory.shared";
@@ -75,6 +78,14 @@ export async function loadEconomicVictoryLeaderboard(input: {
       scoreDate,
     );
     opponentTotal = split?.opponentScore ?? null;
+    if (opponentTotal == null) {
+      const weekStart = getWeekStartMonday(scoreDate);
+      const matchup = await loadVsMatchup(input.allianceId, weekStart);
+      const dayIndex = vsDatesForWeek(weekStart).indexOf(scoreDate);
+      const matchupScore =
+        dayIndex >= 0 ? (matchup?.opponentDailyScores?.[dayIndex] ?? null) : null;
+      opponentTotal = matchupScore != null ? String(matchupScore) : null;
+    }
   } catch {
     opponentTotal = null;
   }
