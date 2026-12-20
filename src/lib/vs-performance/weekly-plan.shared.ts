@@ -127,9 +127,22 @@ export function vsPlanTrainRuleByDate(
   return map;
 }
 
+function adjacentVsTrainDates(weekStart: string, leadDays: number): Set<string> {
+  const owned = new Set<string>();
+  for (const adjacentWeek of [
+    addCalendarDays(weekStart, -7),
+    addCalendarDays(weekStart, 7),
+  ]) {
+    for (const scoreDate of vsDatesForWeek(adjacentWeek)) {
+      owned.add(vsTrainDate(scoreDate, leadDays));
+    }
+  }
+  return owned;
+}
+
 /**
- * Mon–Sun train dates in every Monday week touched by the plan's train paints.
- * Unmapped dates get the R4 baseline when applying to trains.
+ * Break-day train slots this VS week may paint to the R4 baseline.
+ * Dates mapped by the previous or next VS week stay with those plans.
  */
 export function vsTrainApplyDates(
   days: readonly VsPlanDay[],
@@ -140,11 +153,19 @@ export function vsTrainApplyDates(
   for (const trainDate of planned.keys()) {
     weekStarts.add(getWeekStartMonday(trainDate));
   }
+  const vsWeekStart =
+    days[0] != null ? getWeekStartMonday(days[0].scoreDate) : null;
+  const adjacentOwned =
+    vsWeekStart == null
+      ? new Set<string>()
+      : adjacentVsTrainDates(vsWeekStart, leadDays);
   const baselineDates: string[] = [];
   for (const weekStart of [...weekStarts].sort()) {
     for (let i = 0; i < 7; i++) {
       const date = addCalendarDays(weekStart, i);
-      if (!planned.has(date)) baselineDates.push(date);
+      if (!planned.has(date) && !adjacentOwned.has(date)) {
+        baselineDates.push(date);
+      }
     }
   }
   return { planned, baselineDates };

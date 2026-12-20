@@ -23,6 +23,20 @@ describe("economicVictoryIndividualTarget", () => {
     expect(economicVictoryIndividualTarget("100", -1)).toBeNull();
   });
 
+  it("returns null when a valid 30-digit total yields a target above MAX_SAFE_INTEGER", () => {
+    const opponent = "9".repeat(30);
+    expect(economicVictoryIndividualTarget(opponent, 1)).toBeNull();
+    expect(() =>
+      classifyVsPolicyScore({
+        score: 8_000_000,
+        kind: "economic_victory",
+        floor: 7_000_000,
+        qualifiedScores: [8_000_000],
+        opponentTotal: opponent,
+      }),
+    ).not.toThrow();
+  });
+
   it("rejects negative opponent totals", () => {
     expect(() => economicVictoryIndividualTarget("-1", 2)).toThrow();
   });
