@@ -14,11 +14,14 @@ export const NUMBERED_SPIN_CANDIDATE_PREFIX = "numbered-rank:";
  * Supported rules:
  * - `vs_top_n` (conductor or VIP)
  * - `vr_top_n` (conductor)
- * - `event_top_x` (conductor or VIP)
  * - `event_scores` with a numeric `topN` (conductor or VIP)
  *
+ * `event_top_x` is history-only and has no event binding or backfill path, so
+ * it is not a numbered-fallback rule.
+ *
  * Returns `null` for non-Top-N rules (rank pools, Price Is Freight, donations,
- * `vs_min_score`, `event_scores` with `topN: "all"`, `none`, or free choice).
+ * `vs_min_score`, `event_scores` with `topN: "all"`, `event_top_x`, `none`,
+ * or free choice).
  */
 export function resolveNumberedSpinPoolSize(
   rule: ConductorRule | VipRule | null | undefined,
@@ -27,7 +30,6 @@ export function resolveNumberedSpinPoolSize(
   switch (rule.kind) {
     case "vs_top_n":
     case "vr_top_n":
-    case "event_top_x":
       return Number.isInteger(rule.topN) && rule.topN >= 1 ? rule.topN : null;
     case "event_scores":
       return typeof rule.topN === "number" &&

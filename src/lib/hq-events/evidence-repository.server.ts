@@ -759,7 +759,7 @@ export async function confirmEventReadiness(
   input: ConfirmEventReadinessInput,
 ): Promise<{ readyVersion: number | null }> {
   const db = getDb();
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [event] = await tx
       .select({ id: schema.hqEvents.id })
       .from(schema.hqEvents)
@@ -925,6 +925,21 @@ export async function confirmEventReadiness(
     });
     return { readyVersion: board.evidenceVersion };
   });
+
+  if (input.action === "mark") {
+    const { backfillNumberedSpinsForScoreSource } = await import(
+      "@/lib/trains/numbered-spin-backfill.server"
+    );
+    await backfillNumberedSpinsForScoreSource({
+      allianceId: actor.allianceId,
+      source: "event",
+      occurrenceId: input.eventId,
+    }).catch((error) => {
+      console.error("[train-numbered-spin] event backfill failed", error);
+    });
+  }
+
+  return result;
 }
 
 /**

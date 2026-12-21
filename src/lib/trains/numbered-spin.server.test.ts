@@ -4,11 +4,16 @@ const mocks = vi.hoisted(() => ({
   resolveRollDayConfig: vi.fn(),
   getConductorRecord: vi.fn(),
   upsertConductorDraft: vi.fn(),
+  assertNumberedSpinFallbackAllowed: vi.fn(),
   dbUpdateReturning: [] as Array<{ id: string }>,
 }));
 
 vi.mock("@/lib/trains/day-config-resolve.server", () => ({
   resolveRollDayConfig: mocks.resolveRollDayConfig,
+}));
+
+vi.mock("@/lib/trains/numbered-spin-eligibility.server", () => ({
+  assertNumberedSpinFallbackAllowed: mocks.assertNumberedSpinFallbackAllowed,
 }));
 
 vi.mock("@/lib/trains/repository", () => ({
@@ -49,6 +54,7 @@ describe("rollNumberedForTrain", () => {
       dayConfigId: "dc-1",
     });
     mocks.upsertConductorDraft.mockResolvedValue(undefined);
+    mocks.assertNumberedSpinFallbackAllowed.mockResolvedValue(undefined);
   });
 
   it("rejects when a real conductor is already assigned", async () => {
