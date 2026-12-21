@@ -11,6 +11,10 @@ export const SCOREBOARD_MANUAL_MATCH_METHOD = "manual";
 export const SCOREBOARD_MEMBER_NAME_CONFLICT_CODE =
   "scoreboard_member_name_conflict";
 
+/** API `code` when a confirmed name is already another active member's current name. */
+export const SCOREBOARD_MEMBER_NAME_TAKEN_CODE =
+  "scoreboard_member_name_taken";
+
 /** Floor for Ashed “Did you mean…?” near-matches during scoreboard create. */
 export const SCOREBOARD_ASHED_SUGGEST_MIN = MEMBER_FUZZY_AUTO_MATCH_MIN;
 

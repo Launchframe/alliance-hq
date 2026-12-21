@@ -107,6 +107,8 @@ import {
   applyScoreboardMemberNamesFromReview,
   createScoreboardMembersFromReview,
   ScoreboardMemberActionError,
+  ScoreboardMemberClientError,
+  ScoreboardMemberNameTakenError,
   scoreboardMemberActionFailure,
 } from "./scoreboard-member-actions.server";
 
@@ -209,6 +211,8 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
     ]);
     // alliance member lookup inside the bind transaction
     selectQueue.push([]);
+    // roster collision check
+    selectQueue.push([]);
     // fresh parsed row lock
     selectQueue.push([
       {
@@ -274,6 +278,7 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
       },
     ]);
     selectQueue.push([]);
+    selectQueue.push([]);
     selectQueue.push([
       {
         id: "row-1",
@@ -328,6 +333,7 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
         deleted: 0,
       },
     ]);
+    selectQueue.push([]);
     selectQueue.push([]);
     selectQueue.push([
       {
@@ -385,6 +391,14 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
         ashedMemberId: "ashed-existing",
         currentName: "Alice",
         previousNamesJson: ["Allie"],
+        status: "active",
+      },
+    ]);
+    selectQueue.push([
+      {
+        ashedMemberId: "ashed-existing",
+        currentName: "Alice",
+        status: "active",
       },
     ]);
     selectQueue.push([
@@ -441,6 +455,14 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
         ashedMemberId: "ashed-existing",
         currentName: "Bat Pig",
         previousNamesJson: ["BatPig"],
+        status: "active",
+      },
+    ]);
+    selectQueue.push([
+      {
+        ashedMemberId: "ashed-existing",
+        currentName: "Bat Pig",
+        status: "active",
       },
     ]);
     selectQueue.push([
@@ -503,6 +525,14 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
         ashedMemberId: "ashed-existing",
         currentName: "Bat Pig",
         previousNamesJson: ["BatPig"],
+        status: "active",
+      },
+    ]);
+    selectQueue.push([
+      {
+        ashedMemberId: "ashed-existing",
+        currentName: "Bat Pig",
+        status: "active",
       },
     ]);
     selectQueue.push([
@@ -650,6 +680,131 @@ describe("createScoreboardMembersFromReview dedicated lock", () => {
     ).rejects.toBeInstanceOf(ScoreboardMemberActionError);
     expect(updateSet).not.toHaveBeenCalled();
   });
+
+  it("rejects a rename that would take another active member's current name", async () => {
+    selectQueue.push([
+      {
+        id: "row-1",
+        ocrName: "Alice",
+        memberId: "m1",
+        memberName: "Old",
+        matchMethod: "manual",
+        deleted: 0,
+      },
+    ]);
+    selectQueue.push([
+      {
+        id: "hq-1",
+        ashedMemberId: "m1",
+        currentName: "Old",
+        previousNamesJson: [],
+        status: "active",
+      },
+    ]);
+    selectQueue.push([
+      { ashedMemberId: "m1", currentName: "Old", status: "active" },
+      { ashedMemberId: "m2", currentName: "Alice", status: "active" },
+    ]);
+
+    await expect(
+      applyScoreboardMemberNamesFromReview({
+        sessionId: "sess-1",
+        allianceId: "alliance-1",
+        parseSessionId: "parse-1",
+        rows: [{ id: "row-1", confirmedName: "Alice" }],
+      }),
+    ).rejects.toBeInstanceOf(ScoreboardMemberNameTakenError);
+    expect(updateSet).not.toHaveBeenCalled();
+  });
+
+  it("does not rename a former HQ member", async () => {
+    selectQueue.push([
+      {
+        id: "row-1",
+        ocrName: "Alice",
+        memberId: "m1",
+        memberName: "Old",
+        matchMethod: "manual",
+        deleted: 0,
+      },
+    ]);
+    selectQueue.push([
+      {
+        id: "hq-1",
+        ashedMemberId: "m1",
+        currentName: "Old",
+        previousNamesJson: [],
+        status: "former",
+      },
+    ]);
+
+    await expect(
+      applyScoreboardMemberNamesFromReview({
+        sessionId: "sess-1",
+        allianceId: "alliance-1",
+        parseSessionId: "parse-1",
+        rows: [{ id: "row-1", confirmedName: "Alice" }],
+      }),
+    ).rejects.toBeInstanceOf(ScoreboardMemberClientError);
+    expect(updateSet).not.toHaveBeenCalled();
+  });
+
+  it("merges Ashed history when renaming from scoreboard review", async () => {
+    base44ListMembers.mockResolvedValue([
+      {
+        id: "m1",
+        current_name: "OldAshed",
+        previous_names: ["PriorAshed"],
+      },
+    ]);
+    selectQueue.push([
+      {
+        id: "row-1",
+        ocrName: "NewName",
+        memberId: "m1",
+        memberName: "OldHq",
+        matchMethod: "manual",
+        deleted: 0,
+      },
+    ]);
+    selectQueue.push([
+      {
+        id: "hq-1",
+        ashedMemberId: "m1",
+        currentName: "OldHq",
+        previousNamesJson: ["PriorHq"],
+        status: "active",
+      },
+    ]);
+    selectQueue.push([
+      { ashedMemberId: "m1", currentName: "OldHq", status: "active" },
+    ]);
+
+    const result = await applyScoreboardMemberNamesFromReview({
+      sessionId: "sess-1",
+      allianceId: "alliance-1",
+      parseSessionId: "parse-1",
+      rows: [{ id: "row-1", confirmedName: "NewName" }],
+    });
+
+    expect(updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentName: "NewName",
+        previousNamesJson: ["PriorAshed", "PriorHq", "OldHq", "OldAshed"],
+      }),
+    );
+    expect(syncCommanderFromAllianceMember).toHaveBeenCalled();
+    expect(syncMemberNameToAshed).toHaveBeenCalledWith(
+      { token: "t" },
+      "m1",
+      "NewName",
+      ["PriorAshed", "PriorHq", "OldHq", "OldAshed"],
+    );
+    expect(result.members[0]).toMatchObject({
+      id: "m1",
+      current_name: "NewName",
+    });
+  });
 });
 
 describe("scoreboardMemberActionFailure", () => {
@@ -666,6 +821,29 @@ describe("scoreboardMemberActionFailure", () => {
     ).toEqual({
       status: 409,
       body: { error: "conflict", code: "scoreboard_member_name_conflict" },
+    });
+    expect(
+      scoreboardMemberActionFailure(
+        new ScoreboardMemberNameTakenError("Alice"),
+        "job-1",
+        { nameConflict: "conflict" },
+      ),
+    ).toEqual({
+      status: 409,
+      body: {
+        error: "Alice is already another member's current name.",
+        code: "scoreboard_member_name_taken",
+      },
+    });
+    expect(
+      scoreboardMemberActionFailure(
+        new ScoreboardMemberClientError("Matched member not found.", 404),
+        "job-1",
+        { nameConflict: "conflict" },
+      ),
+    ).toEqual({
+      status: 404,
+      body: { error: "Matched member not found." },
     });
     expect(
       scoreboardMemberActionFailure(

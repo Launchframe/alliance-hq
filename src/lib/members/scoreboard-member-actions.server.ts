@@ -24,6 +24,7 @@ import {
   sameScoreboardNameList,
   SCOREBOARD_MANUAL_MATCH_METHOD,
   SCOREBOARD_MEMBER_NAME_CONFLICT_CODE,
+  SCOREBOARD_MEMBER_NAME_TAKEN_CODE,
   scoreboardAshedNameSuggestions,
   scoreboardAshedRenameNeedsSync,
   scoreboardConfirmedNamesConflict,
@@ -41,6 +42,15 @@ export class ScoreboardMemberActionError extends Error {
   }
 }
 
+export class ScoreboardMemberNameTakenError extends Error {
+  readonly code = SCOREBOARD_MEMBER_NAME_TAKEN_CODE;
+
+  constructor(readonly memberName: string) {
+    super(SCOREBOARD_MEMBER_NAME_TAKEN_CODE);
+    this.name = "ScoreboardMemberNameTakenError";
+  }
+}
+
 /** Client/input failures that must not surface as HTTP 500. */
 export class ScoreboardMemberClientError extends Error {
   readonly status: 400 | 404;
@@ -55,7 +65,7 @@ export class ScoreboardMemberClientError extends Error {
 export function scoreboardMemberActionFailure(
   error: unknown,
   jobId: string,
-  messages: { nameConflict: string },
+  messages: { nameConflict: string; nameTaken?: string },
 ): {
   status: 400 | 404 | 409;
   body: { error: string; code?: string; connectUrl?: string };
@@ -64,6 +74,17 @@ export function scoreboardMemberActionFailure(
     return {
       status: 409,
       body: { error: messages.nameConflict, code: error.code },
+    };
+  }
+  if (error instanceof ScoreboardMemberNameTakenError) {
+    return {
+      status: 409,
+      body: {
+        error:
+          messages.nameTaken ??
+          `${error.memberName} is already another member's current name.`,
+        code: error.code,
+      },
     };
   }
   if (error instanceof ScoreboardMemberClientError) {
@@ -231,14 +252,32 @@ async function findHqMemberIdByNormalizedName(
     .select({
       ashedMemberId: schema.allianceMembers.ashedMemberId,
       currentName: schema.allianceMembers.currentName,
+      status: schema.allianceMembers.status,
     })
     .from(schema.allianceMembers)
     .where(eq(schema.allianceMembers.allianceId, allianceId));
   const match = roster.find(
     (member) =>
+      member.status !== "former" &&
       normalizeScoreboardMemberName(member.currentName) === normalizedName,
   );
   return match?.ashedMemberId ?? null;
+}
+
+async function assertScoreboardCurrentNameAvailable(
+  db: ScoreboardDb,
+  allianceId: string,
+  nextName: string,
+  exceptMemberId: string | null,
+): Promise<void> {
+  const takenId = await findHqMemberIdByNormalizedName(
+    db,
+    allianceId,
+    normalizeScoreboardMemberName(nextName),
+  );
+  if (takenId && takenId !== exceptMemberId) {
+    throw new ScoreboardMemberNameTakenError(nextName);
+  }
 }
 
 async function loadHqAshedMemberIds(
@@ -501,6 +540,11 @@ export async function createScoreboardMembersFromReview(input: {
               )
               .limit(1)
               .for("update");
+            if (existing?.status === "former") {
+              throw new ScoreboardMemberClientError(
+                "Suggested Ashed member was not found. Refresh and try again.",
+              );
+            }
             const resolvedId =
               existing?.ashedMemberId ?? group.bindAshedMemberId!;
 
@@ -517,6 +561,13 @@ export async function createScoreboardMembersFromReview(input: {
               existing && !group.nameOverride
                 ? (existing.previousNamesJson ?? [])
                 : mergedPrevious;
+
+            await assertScoreboardCurrentNameAvailable(
+              tx,
+              input.allianceId,
+              displayName,
+              resolvedId,
+            );
 
             if (!existing) {
               await insertHqAllianceMember(tx, {
@@ -793,6 +844,15 @@ export async function applyScoreboardMemberNamesFromReview(input: {
       }
     }
 
+    const claimedNames = new Set<string>();
+    for (const group of grouped.values()) {
+      const key = normalizeScoreboardMemberName(group.nextName);
+      if (claimedNames.has(key)) {
+        throw new ScoreboardMemberNameTakenError(group.nextName);
+      }
+      claimedNames.add(key);
+    }
+
     const members: ScoreboardMemberActionResult["members"] = [];
     const patchedRows: ScoreboardMemberActionResult["rows"] = [];
 
@@ -812,6 +872,16 @@ export async function applyScoreboardMemberNamesFromReview(input: {
       if (!existing) {
         throw new ScoreboardMemberClientError("Matched member not found.", 404);
       }
+      if (existing.status === "former") {
+        throw new ScoreboardMemberClientError("Matched member not found.", 404);
+      }
+
+      await assertScoreboardCurrentNameAvailable(
+        tx,
+        input.allianceId,
+        nextName,
+        memberId,
+      );
 
       const remote = ashedById.get(memberId);
       const nextPrevious = previousNamesForScoreboardBind({
