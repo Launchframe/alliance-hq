@@ -76,3 +76,6 @@ eng.traineddata
 /workers/ocr/.cache/
 __pycache__/
 *.pyc
+
+# Local QA notes (agents)
+.qa/
