@@ -19,7 +19,7 @@ export async function loadVsWeekEvidence(allianceId: string, weekEnding: string)
   const byMember = new Map<string, VsEvidence[]>();
   const add = (memberId: string, evidence: VsEvidence) => { const rows = byMember.get(memberId) ?? []; rows.push(evidence); byMember.set(memberId, rows); };
   const local = new Map(heads.map((head) => [JSON.stringify([head.memberId, head.period, head.recordedDate]), head]));
-  for (const head of heads) if (head.origin === "hq" && head.score != null) add(head.memberId, { id: `hq:${head.id}:${head.version}`, recordedDate: head.recordedDate, period: head.period, score: head.score });
+  for (const head of heads) if ((head.origin === "hq" || head.origin === "ashed") && head.score != null) add(head.memberId, { id: `${head.origin}:${head.id}:${head.version}`, recordedDate: head.recordedDate, period: head.period, score: head.score });
   const rosterIds = new Set(roster.map((row) => row.id));
   let externalAvailable = false;
   try {
@@ -29,7 +29,7 @@ export async function loadVsWeekEvidence(allianceId: string, weekEnding: string)
       for (const snapshot of snapshots) for (const row of snapshot.rows) {
         if (!rosterIds.has(row.memberId)) continue;
         const head = local.get(JSON.stringify([row.memberId, snapshot.period, snapshot.date]));
-        if (head?.origin === "hq") continue;
+        if (head?.origin === "hq" || head?.origin === "ashed") continue;
         if (head?.origin === "derived") {
           const scope = scopes.find((scope) => scope.period === "daily" && scope.recordedDate === snapshot.date);
           const managed = scope?.managedScores && Object.hasOwn(scope.managedScores, row.memberId) ? scope.managedScores[row.memberId] : undefined;

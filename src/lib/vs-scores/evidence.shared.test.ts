@@ -39,6 +39,10 @@ describe("daily source priority", () => {
     expect(mergeVsDailySources([{ memberId: "m", score: null, origin: "derived" }], new Map([["m", 12]]), { m: { previous: 8, desired: 12 } }).has("m")).toBe(false);
     expect(mergeVsDailySources([{ memberId: "m", score: 0, origin: "hq" }], new Map([["m", 12]])).get("m")).toBe(0);
   });
+  it("keeps a stored Ashed replica only when the live remote row is absent", () => {
+    expect(mergeVsDailySources([{ memberId: "m", score: 9, origin: "ashed" }], new Map([["m", 12]])).get("m")).toBe(12);
+    expect(mergeVsDailySources([{ memberId: "m", score: 9, origin: "ashed" }], new Map()).get("m")).toBe(9);
+  });
 });
 
 describe("weekly VS evidence", () => {
