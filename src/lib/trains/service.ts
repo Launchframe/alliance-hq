@@ -1888,6 +1888,7 @@ export async function rollForConductor(input: {
         throwNoWheelCandidates(
           "vs",
           "Everyone in today's Top VS board was already drawn. Try again tomorrow or pick manually.",
+          { spinBlockReason: "day_spin_exhausted" },
         );
       }
       const winner = eligible[Math.floor(Math.random() * eligible.length)]!;
@@ -1926,6 +1927,7 @@ export async function rollForConductor(input: {
       throwNoWheelCandidates(
         "vr",
         "Everyone in today's Top VR board was already drawn. Try again tomorrow or pick manually.",
+        { spinBlockReason: "day_spin_exhausted" },
       );
     }
     const winner = eligible[Math.floor(Math.random() * eligible.length)]!;

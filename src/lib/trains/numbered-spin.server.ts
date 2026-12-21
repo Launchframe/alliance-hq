@@ -5,6 +5,7 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { getDb, schema } from "@/lib/db";
 import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
+import { assertNumberedSpinFallbackAllowed } from "@/lib/trains/numbered-spin-eligibility.server";
 import {
   buildNumberedWheelCandidates,
   numberedSpinCandidateId,
@@ -51,6 +52,15 @@ export async function rollNumberedForTrain(input: {
       { code: "NO_WHEEL_CANDIDATES" },
     );
   }
+
+  await assertNumberedSpinFallbackAllowed({
+    allianceId: input.allianceId,
+    date: input.date,
+    role: input.role,
+    seasonKey: input.seasonKey,
+    track,
+    rule: dayRule,
+  });
 
   const rank = input.drawRank
     ? input.drawRank(poolSize)

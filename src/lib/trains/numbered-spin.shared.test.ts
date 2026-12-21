@@ -21,7 +21,7 @@ const EVENT_SOURCE = {
 };
 
 describe("resolveNumberedSpinPoolSize", () => {
-  it("returns topN for vs_top_n, vr_top_n, event_top_x, and numeric event_scores", () => {
+  it("returns topN for vs_top_n, vr_top_n, and numeric event_scores", () => {
     expect(resolveNumberedSpinPoolSize({ kind: "vs_top_n", topN: 10 })).toBe(10);
     expect(resolveNumberedSpinPoolSize({ kind: "vr_top_n", topN: 3 })).toBe(3);
     expect(
@@ -30,7 +30,7 @@ describe("resolveNumberedSpinPoolSize", () => {
         eventKey: "warzone",
         topN: 5,
       }),
-    ).toBe(5);
+    ).toBeNull();
     expect(
       resolveNumberedSpinPoolSize({
         kind: "event_scores",

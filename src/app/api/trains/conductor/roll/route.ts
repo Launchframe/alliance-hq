@@ -12,6 +12,7 @@ import {
   rollForConductor,
   rollForVip,
   trainActionErrorResponse,
+  assertRollAllowed,
 } from "@/lib/trains/service";
 import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
 import { rollEventForTrain } from "@/lib/trains/event-draw.server";
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
   const numberedFallback = body.numberedFallback === true;
 
   try {
+    if (numberedFallback) assertRollAllowed(date);
     const seasonKey = await resolveTrainSeasonKey(ctx.allianceId);
     const dayConfig = await resolveRollDayConfig(
       ctx.allianceId,

@@ -20,11 +20,28 @@ import { announcePriceIsRightLeaderboardAfterVsUpload } from "@/lib/trains/price
 import { maybeNominateConductorAfterVsUpload } from "@/lib/trains/conductor-confirmation.server";
 
 import { resolveScoreUploadSpinDate } from "@/lib/trains/score-upload-spin-prompt.server";
+import { backfillNumberedSpinsForScoreSource } from "@/lib/trains/numbered-spin-backfill.server";
 
 import { vsEvidenceErrorResponse } from "./errors.server";
 export { vsEvidenceErrorResponse } from "./errors.server";
 
 /** Never fails the save: the spin hand-off is a convenience. */
+async function backfillNumberedSpinsAfterVsSave(
+  allianceId: string,
+  period: "daily" | "weekly",
+  recordedDate: string | undefined,
+  replayed: boolean,
+): Promise<void> {
+  if (replayed || period !== "daily" || !recordedDate) return;
+  await backfillNumberedSpinsForScoreSource({
+    allianceId,
+    source: "vs",
+    vsRecordedDate: recordedDate,
+  }).catch((error) => {
+    console.error("[train-numbered-spin] vs backfill failed", error);
+  });
+}
+
 async function trainSpinDateAfterSave(
   sessionId: string,
   allianceId: string,
@@ -82,6 +99,12 @@ export async function submitVsReview(input: {
         ? "local"
         : ((vsEvidence.matchup as { sync?: { status?: string } } | null)?.sync?.status ?? "idle");
       const feedback = await getSolicitedEligibility({ hqUserId: input.hqUserId, videoJobId: input.job.id }).catch(() => ({ showSolicitedFeedback: false, completedUploadCount: 0 }));
+      await backfillNumberedSpinsAfterVsSave(
+        allianceId,
+        period,
+        input.body.recordedDate,
+        scoreResult.replayed === true,
+      );
       const trainSpinDate = await trainSpinDateAfterSave(input.sessionId, allianceId, period, input.body.recordedDate);
       return NextResponse.json({ ok: true, ...scoreResult, storage: "hq", vsEvidence, matchResultsSaved: true, matchSyncStatus, trainSpinDate, ...feedback });
     }
@@ -100,6 +123,12 @@ export async function submitVsReview(input: {
       ]);
     });
     const feedback = await getSolicitedEligibility({ hqUserId: input.hqUserId, videoJobId: input.job.id }).catch(() => ({ showSolicitedFeedback: false, completedUploadCount: 0 }));
+    await backfillNumberedSpinsAfterVsSave(
+      allianceId,
+      period,
+      input.body.recordedDate,
+      result.replayed === true,
+    );
     const trainSpinDate = await trainSpinDateAfterSave(input.sessionId, allianceId, period, input.body.recordedDate);
     return NextResponse.json({ ok: true, ...result, storage: "hq", trainSpinDate, ...feedback });
   } catch (error) {

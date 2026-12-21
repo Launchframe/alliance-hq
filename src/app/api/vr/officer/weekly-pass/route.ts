@@ -87,6 +87,7 @@ export async function POST(request: Request) {
   await backfillNumberedSpinsForScoreSource({
     allianceId,
     source: "vr",
+    settled: true,
   }).catch((error) => {
     console.error("[train-numbered-spin] vr backfill failed", error);
   });
