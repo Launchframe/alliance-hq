@@ -1496,6 +1496,20 @@
     {
       "idx": 213,
       "version": "7",
+      "when": 1791900000230,
+      "tag": "0230_donation_score_heads",
+      "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1791900000231,
+      "tag": "0231_inbound_score_sync_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
       "when": 1791900000232,
       "tag": "0232_scoreboard_member_offers_default_on",
       "breakpoints": true

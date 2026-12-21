@@ -9332,5 +9332,14 @@
     "announcementCopy": "Copy announcement",
     "loadFailed": "Could not load your VS calculator.",
     "saveFailed": "Could not save your bag counts."
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: missing VS scores or donations",
+    "intro": "These alliances are missing score uploads in Alliance HQ after the latest Ashed sync. Officers were not emailed.",
+    "missingVsDaily": "Missing daily VS scores for {dates}.",
+    "missingVsWeekly": "Missing weekly VS totals for {dates}.",
+    "missingDonations": "Missing donation scores for {dates}.",
+    "syncBlocked": "Ashed sync could not run, so HQ may be behind Ashed.",
+    "footer": "This digest goes to platform maintainers only."
   }
 }
