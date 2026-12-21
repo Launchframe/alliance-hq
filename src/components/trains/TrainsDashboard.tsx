@@ -168,6 +168,7 @@ import { recordTrainsRosterSyncTransaction } from "@/lib/connect/ashed-network-l
 import { rosterSyncCapabilityAllowsInPageSync } from "@/lib/trains/roster-data-status.shared";
 
 import { buildTrainsGuidedVideoUploadHref } from "@/lib/trains/guided-video-upload.shared";
+import { buildPendingVsVideoCta } from "@/lib/trains/pending-vs-video-cta.shared";
 import { shouldConfirmEconomyWeekWithoutScores } from "@/lib/trains/vs-data-status.shared";
 import {
   WEEK_TEMPLATES,
@@ -3439,6 +3440,46 @@ export function TrainsDashboard({
       data.trainConductorLeadTimeDays,
     ],
   );
+  const selectedPendingVsVideo = useMemo(() => {
+    const scoreDate =
+      selectedDayScoreStats?.scoreDate ??
+      vsDataStatusForSelectedDay?.scoreDate ??
+      null;
+    if (!scoreDate) return null;
+    return data.pendingVsVideoByScoreDate?.[scoreDate] ?? null;
+  }, [
+    selectedDayScoreStats?.scoreDate,
+    vsDataStatusForSelectedDay?.scoreDate,
+    data.pendingVsVideoByScoreDate,
+  ]);
+  /** Banner / guided prerequisites — confirm dialog on return. */
+  const missingScoresBannerCta = useMemo(
+    () =>
+      buildPendingVsVideoCta({
+        pending: selectedPendingVsVideo,
+        trainDate: selectedDate,
+        returnMode: "scoresReady",
+        uploadHref: guidedVideoUploadHref,
+      }),
+    [selectedPendingVsVideo, selectedDate, guidedVideoUploadHref],
+  );
+  /** Spin / wheel-blocked — auto-start the wheel on return. */
+  const missingScoresSpinCta = useMemo(
+    () =>
+      buildPendingVsVideoCta({
+        pending: selectedPendingVsVideo,
+        trainDate: selectedDate,
+        returnMode: "autoSpin",
+        uploadHref: guidedVideoUploadHref,
+      }),
+    [selectedPendingVsVideo, selectedDate, guidedVideoUploadHref],
+  );
+  const wheelBlockedUploadLabelKey =
+    missingScoresSpinCta.kind === "finalize"
+      ? "wheelBlocked.finalizeScores"
+      : missingScoresSpinCta.kind === "processing"
+        ? "wheelBlocked.viewVideoJob"
+        : "wheelBlocked.uploadScoreVideo";
   const conductorMinimumsDataStatus =
     data.weekConductorMinimumsDataStatus?.[selectedDate] ?? null;
   const conductorMinimumsUploadHref = useMemo(() => {
@@ -3459,7 +3500,9 @@ export function TrainsDashboard({
   ]);
 
   // VS video upload only — VR prerequisites must not get this uploader.
+  // Prefer Finalize / View video job when a pending job already covers the day.
   const inlineScoreUpload =
+    selectedPendingVsVideo == null &&
     selectedDate === data.today &&
     data.vsDataStatus?.required &&
     data.vsDataStatus.kind === "prior_day_vs" &&
@@ -4085,6 +4128,7 @@ export function TrainsDashboard({
                   </>
                 }
                 videoUploadHref={guidedVideoUploadHref}
+                pendingVsVideoCta={missingScoresBannerCta}
                 scoreUpload={inlineScoreUpload}
               />
               </>
@@ -4141,17 +4185,32 @@ export function TrainsDashboard({
                   data-testid="trains-upload-scores-banner"
                 >
                   <p className="text-sm text-hq-fg">
-                    {t("uploadScoresBanner.body")}
+                    {missingScoresBannerCta.kind === "finalize"
+                      ? t("uploadScoresBanner.bodyPendingReview")
+                      : missingScoresBannerCta.kind === "processing"
+                        ? t("uploadScoresBanner.bodyProcessing")
+                        : t("uploadScoresBanner.body")}
                   </p>
                   {selectedDayScoreStats ? (
                     <TrainDayScoreStatsSummary stats={selectedDayScoreStats} />
                   ) : null}
                   {inlineScoreUpload ?? (
                     <Link
-                      href={guidedVideoUploadHref}
+                      href={missingScoresBannerCta.href}
+                      data-testid={
+                        missingScoresBannerCta.kind === "finalize"
+                          ? "trains-upload-scores-banner-review"
+                          : missingScoresBannerCta.kind === "processing"
+                            ? "trains-upload-scores-banner-processing"
+                            : "trains-upload-scores-banner-upload"
+                      }
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-400 sm:w-auto"
                     >
-                      {t("uploadScoresBanner.link")}
+                      {missingScoresBannerCta.kind === "finalize"
+                        ? t("uploadScoresBanner.linkReview")
+                        : missingScoresBannerCta.kind === "processing"
+                          ? t("uploadScoresBanner.linkProcessing")
+                          : t("uploadScoresBanner.link")}
                     </Link>
                   )}
                 </div>
@@ -4809,7 +4868,8 @@ export function TrainsDashboard({
       <WheelBlockedDialog
         open={wheelBlocked != null}
         details={wheelBlocked}
-        uploadHref={guidedVideoUploadHref}
+        uploadHref={missingScoresSpinCta.href}
+        uploadLabelKey={wheelBlockedUploadLabelKey}
         rule={selectedConductorRule}
         eventHref={eventRuleOccurrenceHref}
         onConfigureEvent={() =>

@@ -7133,7 +7133,11 @@
           "bodyMissing": "No scores found yet for this day's VS check.",
           "bodyReady": "{count} commanders have scores ready.",
           "title": "Upload scores",
-          "uploadLink": "Upload scores"
+          "uploadLink": "Upload scores",
+          "bodyPendingReview": "A VS score video for this day is ready to review. Spin will unlock once those scores are in.",
+          "linkReview": "Finalize scores",
+          "bodyProcessing": "The VS score video for this day is still processing.",
+          "linkProcessing": "View video job"
         },
         "roster": {
           "bodyConductorMinimums": "Members are on the roster, but none who match today's {rankLabel} eligibility also meet conductor minimums yet.",
@@ -7879,7 +7883,11 @@
     "unlocking": "Unlocking…",
     "uploadScoresBanner": {
       "body": "No scores found yet for this day's VS check.",
-      "link": "Upload scores"
+      "link": "Upload scores",
+      "bodyPendingReview": "A VS score video for this day is ready to review and finalize.",
+      "linkReview": "Finalize scores",
+      "bodyProcessing": "The VS score video for this day is still processing.",
+      "linkProcessing": "View video job"
     },
     "userSettings": {
       "advancedSettings": "Advanced Settings",
@@ -8027,6 +8035,8 @@
       "syncRoster": "Sync roster from Ashed",
       "title": "Can't spin the wheel",
       "uploadScoreVideo": "Upload score video",
+      "finalizeScores": "Finalize scores",
+      "viewVideoJob": "View video job",
       "spinAgainLastRemaining": "This person is the last one left in the current rotation. Skip them and start a new rotation for a fully random draw?",
       "skipLastAndRespin": "Skip & start new rotation"
     },
@@ -8933,6 +8943,7 @@
       "saved": "Disimpan",
       "saving": "Menyimpan…"
     },
+    "moreActions": "Lainnya",
     "ashedSync": {
       "action": "Sync with Ashed",
       "conflict": "Opponent information changed in Ashed. Review it before syncing your HQ changes.",
@@ -9284,6 +9295,12 @@
       "identityMismatch": "The screenshot’s alliance tags do not match the saved matchup. Confirm the sides and correct the tags before saving.",
       "identitySaved": "Opponent information is already saved for this week.",
       "includeResults": "Save reviewed match results with these scores.",
+      "partialDay": "Skor ini masih sebagian (hari belum selesai)",
+      "advanced": "Opsi lanjutan",
+      "tagPlaceholder": "Tag",
+      "namePlaceholder": "Nama",
+      "serverPlaceholder": "Server",
+      "noOpponentMatches": "Tidak ada lawan yang cocok.",
       "matchSaved": "Match results saved in HQ.",
       "matchSyncLabel": "Opponent-info sync",
       "meanError": "Mean error",

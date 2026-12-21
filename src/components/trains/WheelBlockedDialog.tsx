@@ -23,8 +23,13 @@ type Props = {
   fallbackPoolType?: PoolType | null;
   /** Day paint — suppresses reseed for Price Is Freight with-replacement. */
   rule?: ConductorRule | null;
-  /** Deep-link for VS score upload (vs-performance + recorded date). */
+  /** Deep-link for VS score upload / pending job (vs-performance + recorded date). */
   uploadHref?: string;
+  /**
+   * i18n key under `trains` for the primary upload/review link.
+   * Defaults to `wheelBlocked.uploadScoreVideo`.
+   */
+  uploadLabelKey?: string;
   busy?: boolean;
   rosterSyncBusy?: boolean;
   rosterSyncNotice?: string | null;
@@ -104,6 +109,7 @@ function primaryLinkCta(
     canSyncRoster?: boolean;
     rosterSyncSucceeded?: boolean;
     uploadHref?: string;
+    uploadLabelKey?: string;
   },
 ): { href: string; labelKey: string } | null {
   if (details.code === "POOL_EMPTY") {
@@ -126,7 +132,7 @@ function primaryLinkCta(
       href:
         options?.uploadHref ??
         "/tools/video-upload?scoreTarget=vs-performance",
-      labelKey: "wheelBlocked.uploadScoreVideo",
+      labelKey: options?.uploadLabelKey ?? "wheelBlocked.uploadScoreVideo",
     };
   }
   if (details.code === "NO_WHEEL_CANDIDATES" && details.candidateKind === "vr") {
@@ -180,6 +186,7 @@ export function WheelBlockedDialog({
   fallbackPoolType = null,
   rule = null,
   uploadHref,
+  uploadLabelKey,
   busy = false,
   rosterSyncBusy = false,
   rosterSyncNotice = null,
@@ -217,6 +224,7 @@ export function WheelBlockedDialog({
     canSyncRoster,
     rosterSyncSucceeded,
     uploadHref,
+    uploadLabelKey,
   });
   const showLeadTimeLink = shouldShowWheelBlockedLeadTimeLink(details);
   const showSyncRoster =

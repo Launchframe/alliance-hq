@@ -19,6 +19,8 @@ export type DayCoverageLink = {
   href: string;
   /** False when the source file is gone. `href` still opens the job or results. */
   videoAvailable: boolean;
+  /** Present when `jobId` is set (video job row status). */
+  status?: string | null;
 };
 
 export type DayCoverage = {
