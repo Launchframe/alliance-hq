@@ -249,7 +249,7 @@ function RevisionHistory({ memberId, weekStart }: { memberId: string; weekStart:
                     {" · "}
                     {revision.manual
                       ? t("manualSource")
-                      : revision.origin === "derived" ? tMembers("derived") : all("vsPerformance.results.sourceHq")}
+                      : revision.origin === "derived" ? tMembers("derived") : revision.origin === "ashed" ? all("vsPerformance.results.sourceAshed") : all("vsPerformance.results.sourceHq")}
                     {revision.actorName ? ` · ${revision.actorName}` : ""}
                   </p>
                   {revision.manual && revision.reason ? (

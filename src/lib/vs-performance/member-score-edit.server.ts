@@ -73,8 +73,9 @@ export function manualScoreSnapshot(input: {
   const cells: VsManualCell[] = [...dates.map((date, index) => {
     const head = heads.find((row) => row.period === "daily" && row.recordedDate === date);
     const day = resolved.daily[index];
-    const source = head?.origin === "hq" ? "hq" as const : day.source;
-    const score = head?.origin === "hq" ? head.score : day.score;
+    const localStored = head?.origin === "hq" || head?.origin === "ashed";
+    const source = head?.origin === "hq" ? "hq" as const : head?.origin === "ashed" ? "ashed" as const : day.source;
+    const score = localStored ? head.score : day.score;
     return {
       recordedDate: date, period: "daily" as const,
       score: score === null || score === undefined ? null : String(score),
@@ -87,7 +88,8 @@ export function manualScoreSnapshot(input: {
     const head = heads.find((row) => row.period === "weekly" && row.recordedDate === weekEnding);
     const remoteWeekly = remote.filter((row) => row.period === "weekly" && row.recordedDate === weekEnding);
     const unique = new Set(remoteWeekly.map((row) => row.score));
-    const score = head?.origin === "hq" ? head.score : unique.size === 1 ? remoteWeekly[0].score : null;
+    const localStored = head?.origin === "hq" || head?.origin === "ashed";
+    const score = localStored ? head.score : unique.size === 1 ? remoteWeekly[0].score : null;
     const source = head?.origin === "hq" ? "hq" as const : score !== null ? "ashed" as const : null;
     return {
       recordedDate: weekEnding, period: "weekly" as const,

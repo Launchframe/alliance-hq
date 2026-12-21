@@ -9316,5 +9316,14 @@
     "announcementCopy": "Copiar anúncio",
     "loadFailed": "Não foi possível carregar a calculadora VS.",
     "saveFailed": "Não foi possível salvar as quantidades da mochila."
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: pontuações de VS ou doações ausentes",
+    "intro": "Estas alianças estão sem envios de pontuação no Alliance HQ após a última sincronização com o Ashed. Os oficiais não receberam e-mail.",
+    "missingVsDaily": "Faltam pontuações diárias de VS em {dates}.",
+    "missingVsWeekly": "Faltam totais semanais de VS em {dates}.",
+    "missingDonations": "Faltam pontuações de doação em {dates}.",
+    "syncBlocked": "A sincronização com o Ashed não pôde ser executada, então o Alliance HQ pode estar atrasado em relação ao Ashed.",
+    "footer": "Este resumo vai apenas para os mantenedores da plataforma."
   }
 }

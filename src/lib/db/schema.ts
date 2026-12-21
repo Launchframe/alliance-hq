@@ -5675,7 +5675,7 @@ export const vsScoreHeads = pgTable("vs_score_heads", {
   recordedDate: text("recorded_date").notNull(),
   period: text("period").$type<"daily" | "weekly">().notNull(),
   score: bigint("score", { mode: "number" }),
-  origin: text("origin").$type<"hq" | "derived">().notNull(),
+  origin: text("origin").$type<"hq" | "derived" | "ashed">().notNull(),
   version: integer("version").notNull().default(0),
   batchId: text("batch_id"),
   sourceJobId: text("source_job_id"),
@@ -5693,7 +5693,7 @@ export const vsScoreRevisions = pgTable("vs_score_revisions", {
   allianceId: text("alliance_id").notNull().references(() => alliances.id, { onDelete: "cascade" }),
   version: integer("version").notNull(),
   score: bigint("score", { mode: "number" }),
-  origin: text("origin").$type<"hq" | "derived">().notNull(),
+  origin: text("origin").$type<"hq" | "derived" | "ashed">().notNull(),
   batchId: text("batch_id"),
   sourceJobId: text("source_job_id"),
   basis: jsonb("basis").$type<Array<{ id: string; version: number }>>().notNull().default([]),
@@ -5751,6 +5751,23 @@ export const vsScoreSyncScopes = pgTable("vs_score_sync_scopes", {
   managedMemberIds: jsonb("managed_member_ids").$type<string[]>().notNull().default([]),
   managedScores: jsonb("managed_scores").$type<Record<string, { previous: number | null; desired: number | null }>>().notNull().default({}),
 }, (table) => [unique("vs_score_sync_scopes_key_unique").on(table.allianceId, table.period, table.recordedDate)]);
+
+export const donationScoreHeads = pgTable("donation_score_heads", {
+  id: text("id").primaryKey(),
+  allianceId: text("alliance_id").notNull().references(() => alliances.id, { onDelete: "cascade" }),
+  memberId: text("member_id").notNull(),
+  memberName: text("member_name").notNull(),
+  recordedDate: text("recorded_date").notNull(),
+  amount: bigint("amount", { mode: "number" }),
+  origin: text("origin").$type<"hq" | "ashed">().notNull(),
+  version: integer("version").notNull().default(0),
+  batchId: text("batch_id"),
+  sourceJobId: text("source_job_id"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("donation_score_heads_key_unique").on(table.allianceId, table.memberId, table.recordedDate),
+  index("donation_score_heads_scope_idx").on(table.allianceId, table.recordedDate),
+]);
 
 export const vsCompliancePolicies = pgTable("vs_compliance_policies", {
   id: text("id").primaryKey(),

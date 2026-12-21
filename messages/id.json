@@ -9316,5 +9316,14 @@
       "previous": "Previous week",
       "title": "Week of {date}"
     }
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: skor VS atau donasi yang hilang",
+    "intro": "Aliansi ini belum mengunggah skor di Alliance HQ setelah sinkronisasi Ashed terbaru. Petugas aliansi tidak dikirimi email.",
+    "missingVsDaily": "Skor VS harian hilang untuk {dates}.",
+    "missingVsWeekly": "Total VS mingguan hilang untuk {dates}.",
+    "missingDonations": "Skor donasi hilang untuk {dates}.",
+    "syncBlocked": "Sinkronisasi Ashed tidak dapat berjalan, jadi HQ mungkin tertinggal dari Ashed.",
+    "footer": "Ringkasan ini hanya dikirim ke pemelihara platform."
   }
 }

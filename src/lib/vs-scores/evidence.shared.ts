@@ -11,12 +11,16 @@ export type VsWeekEvidence = {
   derivedSaturday: { score: number; basis: string[] } | null;
 };
 
-export function mergeVsDailySources(local: ReadonlyArray<{ memberId: string; score: number | null; origin: "hq" | "derived" }>, remote: ReadonlyMap<string, number>, managed: Record<string, { previous: number | null; desired: number | null }> = {}): Map<string, number> {
+export function mergeVsDailySources(local: ReadonlyArray<{ memberId: string; score: number | null; origin: "hq" | "derived" | "ashed" }>, remote: ReadonlyMap<string, number>, managed: Record<string, { previous: number | null; desired: number | null }> = {}): Map<string, number> {
   const scores = new Map(remote);
   for (const row of local) {
     const previous = Object.hasOwn(managed, row.memberId) ? managed[row.memberId] : undefined;
     const upstream = remote.get(row.memberId);
     const owned = previous && (upstream === previous.previous || upstream === previous.desired);
+    if (row.origin === "ashed") {
+      if (upstream == null && row.score != null) scores.set(row.memberId, row.score);
+      continue;
+    }
     if (row.origin === "derived" && upstream != null && !owned) continue;
     if (row.score == null) scores.delete(row.memberId); else scores.set(row.memberId, row.score);
   }
