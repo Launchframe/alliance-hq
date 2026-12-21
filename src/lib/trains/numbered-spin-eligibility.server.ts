@@ -124,10 +124,14 @@ export async function assertNumberedSpinFallbackAllowed(input: {
 
   if (rule.kind === "vr_top_n") {
     const reporterCount = await countAllianceVrReporters(input.allianceId);
+    // Locked Top-N scope means the normal wheel cannot form yet — the same
+    // missing-reports condition the numbered fallback is meant to cover.
     if (!isVrTopScopeUnlocked(rule.topN, reporterCount)) {
-      throw new Error(
-        `Need ${2 * rule.topN} VR reports for Top ${rule.topN} (have ${reporterCount}).`,
+      allowIfMissingEvidence(
+        { code: "NO_WHEEL_CANDIDATES", candidateKind: "vr" },
+        rule,
       );
+      return;
     }
     const top = await fetchNativeVrTopScorers(
       input.allianceId,
