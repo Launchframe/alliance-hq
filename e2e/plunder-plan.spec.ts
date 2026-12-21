@@ -82,12 +82,25 @@ test("regular events appear read-only and can be hidden", async ({ page, context
   const f = await fixture();
   const dates = Array.from({ length: 8 }, (_, i) => addCalendarDays(getServerCalendarDate(), i));
   await f.sql`INSERT INTO regular_event_schedule_rules (id, alliance_id, event_key, schedule_kind, one_shot_dates, anchor_time_st) VALUES (${randomUUID()}, ${f.allianceId}, 'zombie_siege', 'once', ${f.sql.json(dates)}, '20:00')`;
-  await context.addCookies(playwrightAuthCookies(f.user)); await page.goto("/en-US/plunder-plan");
+  const planLoaded = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/plunder-plan" &&
+      response.request().method() === "GET" &&
+      response.ok(),
+  );
+  await context.addCookies(playwrightAuthCookies(f.user));
+  await page.goto("/en-US/plunder-plan");
+  expect((await planLoaded).ok()).toBe(true);
   const markers = page.getByRole("region", { name: "Alliance calendar", exact: true }).getByRole("button", { name: /Zombie Siege/ });
-  await expect(markers.first()).toBeVisible(); await markers.first().click();
-  const modal = page.getByRole("dialog");
+  await expect(markers.first()).toBeVisible();
+  await markers.first().click();
+  const modal = page.getByRole("dialog", { name: "Plunder Plan", exact: true });
+  await expect(modal).toBeVisible();
   await expect(modal.getByRole("button", { name: "Edit my Plunder Plan", exact: true })).toHaveCount(0);
-  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  const close = modal.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeEnabled();
+  await close.click();
+  await expect(modal).not.toBeVisible();
   await page.getByLabel("Show regular alliance events", { exact: true }).uncheck();
   await expect(markers).toHaveCount(0);
 });
