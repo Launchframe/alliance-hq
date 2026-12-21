@@ -16,7 +16,6 @@ import {
   linkHqMember,
   maybeSetOwnerMemberExternalId,
   saveHqMemberLinkPending,
-  syncPrimaryGameUidFromHqMemberLink,
 } from "@/lib/member-link/repository.server";
 import {
   toMemberLinkApiResponse,
@@ -213,6 +212,7 @@ async function persistHqLinkTarget(
     ashedMemberId: linkTarget.ashedMemberId,
     memberDisplayName: linkTarget.memberDisplayName,
     gameUid: linkTarget.gameUid,
+    gameAvatarUrl: linkTarget.gameAvatarUrl,
   });
 
   if (!linked.ok) {
@@ -245,8 +245,6 @@ async function persistHqLinkTarget(
   } catch (error) {
     console.error("[member-link] owner externalId sync failed", error);
   }
-
-  await syncPrimaryGameUidFromHqMemberLink(ctx.hqUserId, linkTarget.gameUid);
 
   if (linkTarget.gameUserLevel != null) {
     try {
@@ -663,6 +661,7 @@ export async function runWebMemberLinkSubmit(input: {
           ashedMemberId: target.ashedMemberId,
           memberDisplayName: target.memberDisplayName,
           gameUid: target.gameUid,
+          gameAvatarUrl: lookup.avatarUrl,
         });
         if (!linked.ok) {
           return { ok: false, reason: "member_taken" as const };
@@ -677,10 +676,6 @@ export async function runWebMemberLinkSubmit(input: {
         } catch (error) {
           console.error("[member-link] owner externalId sync failed", error);
         }
-        await syncPrimaryGameUidFromHqMemberLink(
-          input.hqUserId,
-          target.gameUid,
-        );
         if (target.gameUserLevel != null) {
           try {
             await syncAllianceMemberGameLevelFromLastWar({
@@ -827,7 +822,20 @@ export async function runWebMemberLinkSubmit(input: {
     }
   }
 
-  return finishMemberLinkSubmit(ctx, await finalizeCommandResult(ctx, resolvedResult));
+  const withAvatar: LinkCommandResult =
+    resolvedResult.linkTarget && lookup.ok && lookup.avatarUrl
+      ? {
+          ...resolvedResult,
+          linkTarget: {
+            ...resolvedResult.linkTarget,
+            gameAvatarUrl: lookup.avatarUrl,
+          },
+        }
+      : resolvedResult;
+  return finishMemberLinkSubmit(
+    ctx,
+    await finalizeCommandResult(ctx, withAvatar),
+  );
 }
 
 export async function runWebMemberLinkWalkthroughDone(input: {

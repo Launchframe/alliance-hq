@@ -9,10 +9,17 @@ const mocks = vi.hoisted(() => ({
   loadPriceIsRightTicketSettings: vi.fn(),
   buildPriceIsRightWeightedCandidates: vi.fn(),
   fetchAlliancePriorDayVsScoresByMember: vi.fn(),
+  loadTrainTopScoreEligibility: vi.fn(),
 }));
 
 vi.mock("@/lib/members/game-roster", () => ({
   loadActiveAlliancePoolMembers: mocks.loadActiveAlliancePoolMembers,
+}));
+
+// Price Is Freight reads the alliance's minimum-rank slider (and ignores the
+// R4+ checkbox); the DB-backed loader is replaced here.
+vi.mock("@/lib/trains/train-top-score-eligibility.server", () => ({
+  loadTrainTopScoreEligibility: mocks.loadTrainTopScoreEligibility,
 }));
 
 vi.mock("@/lib/trains/rank-history", async (importOriginal) => {
@@ -52,6 +59,43 @@ describe("loadPriceIsFreightR3Candidates", () => {
       { ashedMemberId: "m2", allianceRank: 3 },
     ]);
     mocks.filterMemberIdsByConductorMinimums.mockResolvedValue(["m1"]);
+    mocks.loadTrainTopScoreEligibility.mockResolvedValue({
+      trainTopScoreMinRank: 3,
+      trainTopScoreIncludesR4Plus: true,
+      canManage: false,
+    });
+  });
+
+  it("keeps R4+ out of the weekday pool even when Top VS includes R4+, and follows the minimum-rank slider", async () => {
+    mocks.filterMemberIdsByConductorMinimums.mockResolvedValue(null);
+    mocks.loadActiveAlliancePoolMembers.mockResolvedValue([
+      { ashedMemberId: "r2", currentName: "Two", allianceRank: 2 },
+      { ashedMemberId: "r3", currentName: "Three", allianceRank: 3 },
+      { ashedMemberId: "r4", currentName: "Four", allianceRank: 4 },
+      { ashedMemberId: "r5", currentName: "Five", allianceRank: 5 },
+    ]);
+    mocks.getAllianceRanksAsOf.mockResolvedValue([
+      { ashedMemberId: "r2", allianceRank: 2 },
+      { ashedMemberId: "r3", allianceRank: 3 },
+      { ashedMemberId: "r4", allianceRank: 4 },
+      { ashedMemberId: "r5", allianceRank: 5 },
+    ]);
+    const input = {
+      allianceId: "ally-1",
+      date: "2026-06-10",
+      rule: { kind: "price_is_freight", board: "weekday" },
+    } as const;
+
+    const atR3 = await loadPriceIsFreightR3Candidates(input);
+    expect(atR3.map((candidate) => candidate.memberId)).toEqual(["r3"]);
+
+    mocks.loadTrainTopScoreEligibility.mockResolvedValue({
+      trainTopScoreMinRank: 2,
+      trainTopScoreIncludesR4Plus: true,
+      canManage: false,
+    });
+    const atR2 = await loadPriceIsFreightR3Candidates(input);
+    expect(atR2.map((candidate) => candidate.memberId)).toEqual(["r2", "r3"]);
   });
 
   it.each([false, true])("filters away R3s from PIF with weighting=%s without changing minimums", async (weighted) => {
@@ -64,6 +108,9 @@ describe("loadPriceIsFreightR3Candidates", () => {
     const result = await rollPriceIsFreightConductor({ allianceId: "ally-1", date: "2026-06-10", rule: { kind: "price_is_freight", board: "weekday" } });
     expect(result.memberId).toBe("m2");
     expect(result.wheelCandidates?.map((candidate) => candidate.memberId)).toEqual(["m2"]);
+    if (!weighted) {
+      expect(result.wheelCandidates?.[0]?.priorDayVsScore).toBe(7_200_000);
+    }
     expect(mocks.loadTimeOffAvailability).toHaveBeenCalledWith("ally-1", "2026-06-10");
   });
 
@@ -92,6 +139,34 @@ describe("loadPriceIsFreightR3Candidates", () => {
       ["m1", "m2"],
       { rule: { kind: "price_is_freight", board: "weekday" }, leadDays: 1 },
     );
+  });
+
+  it("draws a paired VIP from the weekday VS Save Days list when requested", async () => {
+    mocks.filterMemberIdsByConductorMinimums.mockResolvedValue(null);
+    mocks.loadPriceIsRightTicketSettings.mockResolvedValue({
+      weightingEnabled: false,
+      maxTicketMemberIds: [],
+    });
+    mocks.fetchAlliancePriorDayVsScoresByMember.mockResolvedValue(
+      new Map([
+        ["m1", 7200000],
+        ["m2", 7200000],
+      ]),
+    );
+    vi.spyOn(Math, "random").mockReturnValue(0);
+
+    const result = await rollPriceIsFreightConductor({
+      allianceId: "ally-1",
+      date: "2026-06-10",
+      rule: { kind: "price_is_freight", board: "weekday" },
+      drawPairedVip: true,
+    });
+
+    expect(result.memberId).not.toBe(result.pairedVip?.memberId);
+    expect(result.pairedVip?.wheelCandidates?.map((row) => row.memberId)).not.toContain(
+      result.memberId,
+    );
+    vi.restoreAllMocks();
   });
 
   it("returns minimum-qualified R3 candidates", async () => {

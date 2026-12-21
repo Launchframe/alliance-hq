@@ -23,6 +23,10 @@ export function AllianceTrainLeadTimeSettings({
   const t = useTranslations("settings.trains.leadTime");
   const [leadDays, setLeadDays] = useState(initialLeadDays ?? 0);
   const [confirmationEnabled, setConfirmationEnabled] = useState(false);
+  const [seasonPhase, setSeasonPhase] = useState<"season" | "off_season">(
+    "season",
+  );
+  const [track1Alternation, setTrack1Alternation] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadedTag, setLoadedTag] = useState<string | null>(null);
@@ -38,6 +42,8 @@ export function AllianceTrainLeadTimeSettings({
         const body = (await res.json()) as {
           trainConductorLeadTimeDays?: number;
           trainConductorConfirmationEnabled?: boolean;
+          trainSeasonPhase?: "season" | "off_season";
+          trainTrack1SaveCompetitionAlternation?: boolean;
           canManage?: boolean;
           error?: string;
         };
@@ -54,6 +60,12 @@ export function AllianceTrainLeadTimeSettings({
           onLeadDaysChange?.(loadedDays);
           setConfirmationEnabled(
             body.trainConductorConfirmationEnabled === true,
+          );
+          setSeasonPhase(
+            body.trainSeasonPhase === "off_season" ? "off_season" : "season",
+          );
+          setTrack1Alternation(
+            body.trainTrack1SaveCompetitionAlternation === true,
           );
           setCanManage(body.canManage === true);
           setError(null);
@@ -82,11 +94,15 @@ export function AllianceTrainLeadTimeSettings({
         body: JSON.stringify({
           trainConductorLeadTimeDays: leadDays,
           trainConductorConfirmationEnabled: confirmationEnabled,
+          trainSeasonPhase: seasonPhase,
+          trainTrack1SaveCompetitionAlternation: track1Alternation,
         }),
       });
       const body = (await res.json()) as {
         trainConductorLeadTimeDays?: number;
         trainConductorConfirmationEnabled?: boolean;
+        trainSeasonPhase?: "season" | "off_season";
+        trainTrack1SaveCompetitionAlternation?: boolean;
         error?: string;
       };
       if (!res.ok) {
@@ -98,6 +114,12 @@ export function AllianceTrainLeadTimeSettings({
       onLeadDaysChange?.(nextDays);
       setConfirmationEnabled(
         body.trainConductorConfirmationEnabled ?? confirmationEnabled,
+      );
+      setSeasonPhase(
+        body.trainSeasonPhase === "off_season" ? "off_season" : "season",
+      );
+      setTrack1Alternation(
+        body.trainTrack1SaveCompetitionAlternation ?? track1Alternation,
       );
       if (previousDays === 0 && nextDays >= 1) {
         setShowApplyTemplateHint(true);
@@ -158,6 +180,46 @@ export function AllianceTrainLeadTimeSettings({
               onChange={(e) => setConfirmationEnabled(e.target.checked)}
             />
             <span>{t("confirmationToggle")}</span>
+          </label>
+
+          <fieldset className="space-y-2" disabled={!canManage || busy}>
+            <legend className="text-sm font-medium text-hq-fg">
+              {t("seasonPhase")}
+            </legend>
+            <div className="flex flex-wrap gap-3">
+              <label className="flex items-center gap-2 text-sm text-hq-fg">
+                <input
+                  type="radio"
+                  name="train-season-phase"
+                  checked={seasonPhase === "season"}
+                  onChange={() => setSeasonPhase("season")}
+                  data-testid="train-season-phase-season"
+                />
+                {t("seasonPhaseSeason")}
+              </label>
+              <label className="flex items-center gap-2 text-sm text-hq-fg">
+                <input
+                  type="radio"
+                  name="train-season-phase"
+                  checked={seasonPhase === "off_season"}
+                  onChange={() => setSeasonPhase("off_season")}
+                  data-testid="train-season-phase-off"
+                />
+                {t("seasonPhaseOff")}
+              </label>
+            </div>
+          </fieldset>
+
+          <label className="flex items-start gap-2 text-sm text-hq-fg">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={track1Alternation}
+              disabled={!canManage || busy}
+              data-testid="train-track1-alternation"
+              onChange={(e) => setTrack1Alternation(e.target.checked)}
+            />
+            <span>{t("track1Alternation")}</span>
           </label>
 
           {showApplyTemplateHint ? (

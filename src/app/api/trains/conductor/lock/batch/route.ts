@@ -6,6 +6,7 @@ import { lockConductorsForDates } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
 import { resolveTrainActorHqUserId } from "@/lib/trains/train-ownership.server";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ async function post(request: Request) {
   const ctx = await resolveTrainRequestContext();
   if (ctx instanceof NextResponse) return ctx;
 
-  const body = (await request.json()) as { dates?: string[] };
+  const body = (await request.json()) as { dates?: string[]; track?: unknown };
   const dates = Array.isArray(body.dates)
     ? body.dates.filter((date) => typeof date === "string" && date.trim())
     : [];
@@ -38,6 +39,7 @@ async function post(request: Request) {
       allianceId: ctx.allianceId,
       dates,
       lockedByHqUserId: await resolveTrainActorHqUserId(session.id),
+      track: parseTrainTrack(body.track),
     });
     await writeTrainsOfficerAudit({
       sessionId: session.id,

@@ -21,9 +21,17 @@ export type LastRankAllianceMember = {
   originServerId: number | null;
 };
 
+/** Alliance tag + server as LastRank currently lists them for an alliance id. */
+export type LastRankAllianceIdentity = {
+  tag: string;
+  gameServerNumber: number;
+};
+
 export type LastRankAlliancePage = {
   lastrankAllianceId: string;
   members: LastRankAllianceMember[];
+  /** `null` when the page metadata could not be read. */
+  identity?: LastRankAllianceIdentity | null;
 };
 
 export type LastRankHqRosterRow = {
@@ -72,11 +80,15 @@ export type LastRankUnmatchedRow = {
   status: "unmatched" | "ambiguous";
   lastRank: LastRankAllianceMember;
   hqCommanderIds: string[];
-  /** Best fuzzy scores against current/previous for operator hints. */
+  /**
+   * Operator hints ranked by name similarity plus in-game stats (THP, country,
+   * profession). Never auto-matched.
+   */
   suggestions: Array<{
     commanderId: string;
     name: string;
     score: number;
+    signals?: LastRankSuggestionSignals;
   }>;
 };
 
@@ -341,6 +353,40 @@ export function applyProfessionBadgesToMembers(
   });
 }
 
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/&#(\d+);/g, (_, dec: string) =>
+      String.fromCodePoint(Number.parseInt(dec, 10)),
+    )
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * Reads `[TAG]` and server from the page description, e.g.
+ * `Alliance [LFgo] Live Free Die Hard on server 1203 — 100 members, …`.
+ */
+export function parseLastRankAllianceIdentity(
+  html: string,
+): LastRankAllianceIdentity | null {
+  const pattern =
+    /<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content="Alliance \[([^\]"]+)\][^"]*? on server (\d+)\b/g;
+  for (const match of html.matchAll(pattern)) {
+    const tag = decodeHtmlEntities(match[1]).trim();
+    const gameServerNumber = Number.parseInt(match[2], 10);
+    if (tag && Number.isFinite(gameServerNumber) && gameServerNumber > 0) {
+      return { tag, gameServerNumber };
+    }
+  }
+  return null;
+}
+
 export function parseLastRankAllianceHtml(
   html: string,
   lastrankAllianceId: string,
@@ -375,6 +421,7 @@ export function parseLastRankAllianceHtml(
             applySectionRanksToMembers(members, sectionRanks),
             parseLastRankProfessionBadges(html),
           ),
+          identity: parseLastRankAllianceIdentity(html),
         };
       }
     } catch {
@@ -512,8 +559,125 @@ function fuzzyHits(
   return scored;
 }
 
+/**
+ * Suggestion weights. Renames share no name, so in-game stats carry most of
+ * the signal: THP is near-unique, country narrows it further. Profession and
+ * profession level (capped at 100) match most of the alliance, so they only
+ * break ties.
+ */
+export const LASTRANK_SUGGESTION_WEIGHTS = {
+  name: 0.4,
+  thp: 0.35,
+  country: 0.15,
+  profession: 0.05,
+  professionLevel: 0.05,
+} as const;
+
+/** Relative THP difference at which the THP signal reaches zero. */
+export const LASTRANK_SUGGESTION_THP_TOLERANCE = 0.15;
+
+export type LastRankSuggestionSignals = {
+  name: number;
+  /** |LastRank − HQ| / max, or null when either side is unknown. */
+  thpRelDiff: number | null;
+  sameCountry: boolean | null;
+  sameProfession: boolean | null;
+  sameProfessionLevel: boolean | null;
+};
+
+function normalizeCountry(value: string | null | undefined): string | null {
+  const trimmed = value?.trim().toLowerCase();
+  return trimmed ? trimmed : null;
+}
+
+export function lastRankSuggestionSignals(
+  lastRank: Pick<
+    LastRankAllianceMember,
+    "heroPower" | "country" | "profession" | "professionLevel"
+  >,
+  hq: Pick<
+    LastRankHqRosterRow,
+    "hqThp" | "lastrankCountry" | "hqProfession" | "hqProfessionLevel"
+  >,
+  nameScore: number,
+): LastRankSuggestionSignals {
+  const lrThp = lastRank.heroPower;
+  const hqThp = hq.hqThp;
+  const thpRelDiff =
+    lrThp != null && hqThp != null && lrThp > 0 && hqThp > 0
+      ? Math.abs(lrThp - hqThp) / Math.max(lrThp, hqThp)
+      : null;
+  const lrCountry = normalizeCountry(lastRank.country);
+  const hqCountry = normalizeCountry(hq.lastrankCountry);
+  return {
+    name: nameScore,
+    thpRelDiff,
+    sameCountry:
+      lrCountry != null && hqCountry != null ? lrCountry === hqCountry : null,
+    sameProfession:
+      lastRank.profession != null && hq.hqProfession
+        ? lastRank.profession === hq.hqProfession
+        : null,
+    sameProfessionLevel:
+      lastRank.professionLevel != null && hq.hqProfessionLevel != null
+        ? lastRank.professionLevel === hq.hqProfessionLevel
+        : null,
+  };
+}
+
+/**
+ * Weighted mean over the signals both sides know; unknown signals drop out of
+ * the denominator so a sparse HQ row is scored on name alone.
+ */
+export function scoreLastRankSuggestion(signals: LastRankSuggestionSignals): number {
+  const w = LASTRANK_SUGGESTION_WEIGHTS;
+  let total = w.name * signals.name;
+  let weight: number = w.name;
+  if (signals.thpRelDiff != null) {
+    const thp = Math.max(
+      0,
+      1 - signals.thpRelDiff / LASTRANK_SUGGESTION_THP_TOLERANCE,
+    );
+    total += w.thp * thp;
+    weight += w.thp;
+  }
+  if (signals.sameCountry != null) {
+    total += w.country * (signals.sameCountry ? 1 : 0);
+    weight += w.country;
+  }
+  if (signals.sameProfession != null) {
+    total += w.profession * (signals.sameProfession ? 1 : 0);
+    weight += w.profession;
+  }
+  if (signals.sameProfessionLevel != null) {
+    total += w.professionLevel * (signals.sameProfessionLevel ? 1 : 0);
+    weight += w.professionLevel;
+  }
+  return total / weight;
+}
+
+/** Short operator hint, e.g. `name 0.12, THP ±1.4%, same country, same profession`. */
+export function formatLastRankSuggestionSignals(
+  signals: LastRankSuggestionSignals,
+): string {
+  const parts = [`name ${signals.name.toFixed(2)}`];
+  if (signals.thpRelDiff != null) {
+    parts.push(`THP ±${(signals.thpRelDiff * 100).toFixed(1)}%`);
+  }
+  if (signals.sameCountry != null) {
+    parts.push(signals.sameCountry ? "same country" : "other country");
+  }
+  if (signals.sameProfession != null) {
+    parts.push(signals.sameProfession ? "same profession" : "other profession");
+  }
+  if (signals.sameProfessionLevel != null && signals.sameProfessionLevel) {
+    parts.push("same profession level");
+  }
+  return parts.join(", ");
+}
+
 function buildSuggestions(
-  canon: string,
+  lastRank: LastRankAllianceMember,
   hqRows: LastRankHqRosterRow[],
   claimed: Set<string>,
   limit = 5,
@@ -525,17 +689,19 @@ function buildSuggestions(
     let bestScore = 0;
     let bestName = hq.currentNames[0] ?? hq.previousNames[0] ?? "";
     for (const name of names) {
-      const score = stringSimilarity(canon, name);
+      const score = stringSimilarity(lastRank.name, name);
       if (score > bestScore) {
         bestScore = score;
         bestName = name;
       }
     }
     if (bestName) {
+      const signals = lastRankSuggestionSignals(lastRank, hq, bestScore);
       scored.push({
         commanderId: hq.commanderId,
         name: bestName,
-        score: bestScore,
+        score: scoreLastRankSuggestion(signals),
+        signals,
       });
     }
   }
@@ -643,7 +809,7 @@ export function matchLastRankMembersToHq(
         status: "ambiguous",
         lastRank,
         hqCommanderIds: publicUnique.map((row) => row.commanderId),
-        suggestions: buildSuggestions(lastRank.name, hqRows, claimed),
+        suggestions: buildSuggestions(lastRank, hqRows, claimed),
       });
       continue;
     }
@@ -670,7 +836,7 @@ export function matchLastRankMembersToHq(
         status: "ambiguous",
         lastRank,
         hqCommanderIds: exactCurrent.map((row) => row.commanderId),
-        suggestions: buildSuggestions(lastRank.name, hqRows, claimed),
+        suggestions: buildSuggestions(lastRank, hqRows, claimed),
       });
       continue;
     }
@@ -697,7 +863,7 @@ export function matchLastRankMembersToHq(
         status: "ambiguous",
         lastRank,
         hqCommanderIds: exactPrevious.map((row) => row.commanderId),
-        suggestions: buildSuggestions(lastRank.name, hqRows, claimed),
+        suggestions: buildSuggestions(lastRank, hqRows, claimed),
       });
       continue;
     }
@@ -716,7 +882,7 @@ export function matchLastRankMembersToHq(
         status: "ambiguous",
         lastRank,
         hqCommanderIds: fuzzyCurrent.map((row) => row.hq.commanderId),
-        suggestions: buildSuggestions(lastRank.name, hqRows, claimed),
+        suggestions: buildSuggestions(lastRank, hqRows, claimed),
       });
       continue;
     }
@@ -733,7 +899,7 @@ export function matchLastRankMembersToHq(
         status: "ambiguous",
         lastRank,
         hqCommanderIds: fuzzyPrevious.map((row) => row.hq.commanderId),
-        suggestions: buildSuggestions(lastRank.name, hqRows, claimed),
+        suggestions: buildSuggestions(lastRank, hqRows, claimed),
       });
       continue;
     }
@@ -742,7 +908,7 @@ export function matchLastRankMembersToHq(
       status: "unmatched",
       lastRank,
       hqCommanderIds: [],
-      suggestions: buildSuggestions(lastRank.name, hqRows, claimed),
+      suggestions: buildSuggestions(lastRank, hqRows, claimed),
     });
   }
 
@@ -797,6 +963,8 @@ export function resolveHqNameToRosterRow(
 export type LastRankInteractiveChoice = {
   name: string;
   score: number | null;
+  /** Signal breakdown for suggestions, e.g. `name 0.12, THP ±1.4%, same country`. */
+  detail?: string;
 };
 
 /** Numbered menu for `--interactive`: fuzzy suggestions, then other unmatched HQ. */
@@ -813,7 +981,13 @@ export function buildInteractiveHqChoices(input: {
     const name = suggestion.name.trim();
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    choices.push({ name, score: suggestion.score });
+    choices.push({
+      name,
+      score: suggestion.score,
+      ...(suggestion.signals
+        ? { detail: formatLastRankSuggestionSignals(suggestion.signals) }
+        : {}),
+    });
   }
 
   for (const raw of input.remainingHqNames) {
@@ -827,13 +1001,24 @@ export function buildInteractiveHqChoices(input: {
 }
 
 /**
- * Parse interactive CLI input: blank → skip, `c`/`C` → create member,
- * 1-based index → menu choice, otherwise typed HQ roster name.
+ * Parse interactive CLI input: blank → skip, `u`/`undo` → undo last answer,
+ * `c`/`C` → create member, 1-based index → menu choice, otherwise typed HQ
+ * roster name.
  */
 export type LastRankInteractiveAnswer =
   | { kind: "skip" }
+  | { kind: "undo" }
   | { kind: "create" }
   | { kind: "match"; hqName: string };
+
+/** 1-based position of a manual-match prompt among all prompts in this run. */
+export type LastRankPromptPosition = { current: number; total: number };
+
+export function formatLastRankPromptPosition(
+  position: LastRankPromptPosition | undefined,
+): string {
+  return position ? `[${position.current}/${position.total}] ` : "";
+}
 
 export function resolveInteractiveHqNameAnswer(
   answer: string,
@@ -841,6 +1026,7 @@ export function resolveInteractiveHqNameAnswer(
 ): LastRankInteractiveAnswer {
   const trimmed = answer.trim();
   if (!trimmed) return { kind: "skip" };
+  if (/^(u|undo)$/i.test(trimmed)) return { kind: "undo" };
   if (/^c$/i.test(trimmed)) return { kind: "create" };
   if (/^\d+$/.test(trimmed)) {
     const index = Number.parseInt(trimmed, 10);
@@ -849,6 +1035,14 @@ export function resolveInteractiveHqNameAnswer(
     }
   }
   return { kind: "match", hqName: trimmed };
+}
+
+/** True when an interactive link will rename the HQ commander to the LastRank name. */
+export function isLastRankInteractiveRename(
+  priorHqName: string,
+  lastRankName: string,
+): boolean {
+  return priorHqName.trim().toLowerCase() !== lastRankName.trim().toLowerCase();
 }
 
 export function applyInteractiveMatches(

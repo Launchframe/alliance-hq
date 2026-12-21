@@ -6,8 +6,11 @@ import { useLocale, useTranslations } from "next-intl";
 
 import {
   ConductorWheelSharePreviewDialog,
+  releaseConductorWheelSharePreview,
   type ConductorWheelSharePreview,
 } from "@/components/trains/ConductorWheelSharePreviewDialog";
+import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
+import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
 import {
   buildConductorWheelReelSession,
   restingShareViewport,
@@ -16,10 +19,12 @@ import {
 import { renderConductorWheelSharePngBlob } from "@/lib/client/conductor-wheel-share-image.client";
 import type { ConductorRule, VipRule } from "@/lib/trains/rules/catalog.shared";
 import { formatEventScore } from "@/lib/hq-events/workspace.shared";
+import { PRICE_IS_RIGHT_MIN_VS_SCORE } from "@/lib/trains/train-economy-threshold.shared";
+import { formatPriceIsRightVsScoreDelta } from "@/lib/trains/train-price-is-right-tickets.shared";
 import {
   formatWheelShareEligibilityLine,
   resolveWheelShareEligibility,
-  rankedWheelShareLeaderboard,
+  wheelShareScoreBoard,
   formatWheelShareScore,
   winProbabilityFromTicketPool,
 } from "@/lib/trains/conductor-wheel-share.shared";
@@ -57,6 +62,12 @@ type Props = {
   dayLabel?: string | null;
   /** Rule this roll was drawn under (conductor or VIP). */
   rule?: ConductorRule | VipRule | null;
+  /** Shown under the title when one click spins conductor, then VIP. */
+  roleLabel?: string | null;
+  /** When set, shows numbered-spin fallback subtitle above the reel. */
+  numberedSpinPoolSize?: number | null;
+  /** Day report exported beside an Economic Victory winner card. */
+  report?: EconomicVictoryReport | null;
   speedMultiplier?: number;
   automated?: boolean;
   onAutomatedRevealComplete?: () => void;
@@ -102,7 +113,10 @@ function vsScoreColor(score: number): string {
   return "text-hq-fg-muted";
 }
 
-function formatVsScore(score: number): string {
+function formatVsScore(score: number, opts?: { tpifDelta?: boolean; locale?: string }): string {
+  if (opts?.tpifDelta) {
+    return formatPriceIsRightVsScoreDelta(score, opts.locale ?? "en-US");
+  }
   if (score >= 1_000_000) return `${(score / 1_000_000).toFixed(1)}M`;
   if (score >= 1_000) return `${(score / 1_000).toFixed(0)}K`;
   return String(score);
@@ -116,6 +130,9 @@ export function ConductorWheelModal({
   qualification,
   dayLabel,
   rule = null,
+  roleLabel = null,
+  numberedSpinPoolSize = null,
+  report = null,
   speedMultiplier = 1,
   automated = false,
   onAutomatedRevealComplete,
@@ -124,6 +141,7 @@ export function ConductorWheelModal({
   onOverride,
 }: Props) {
   const t = useTranslations("trains.wheel");
+  const tNumberedSpin = useTranslations("trains.numberedSpin");
   const tEvent = useTranslations("eventEvidence");
   const locale = useLocale();
   const reelRef = useRef<HTMLDivElement>(null);
@@ -142,17 +160,32 @@ export function ConductorWheelModal({
     qualification != null && qualification.qualified === false;
 
   const boardKind = scoreBoardKind(rule);
-  const showScoreValidation = boardKind != null;
   const scoreSuffix = boardKind === "vr" ? "VR" : "VS";
+  const isTpifWeekday =
+    rule?.kind === "price_is_freight" && rule.board === "weekday";
   const winnerScore = winner
     ? (candidates.find((c) => c.memberId === winner.memberId)
         ?.priorDayVsScore ?? winner.priorDayVsScore)
     : undefined;
 
-  const rankedCandidates = useMemo(
-    () => rankedWheelShareLeaderboard(candidates),
-    [candidates],
+  const scoreBoard = useMemo(
+    () => wheelShareScoreBoard(rule, candidates),
+    [rule, candidates],
   );
+  const rankedCandidates = useMemo(() => scoreBoard?.rows ?? [], [scoreBoard]);
+  const scoreBoardTitle =
+    scoreBoard?.kind === "economic_draw"
+      ? t("share.drawTitle")
+      : scoreBoard?.kind === "closest_above_cliff"
+      ? t("vsValidation.closestAboveCliffTitle", {
+          count: rankedCandidates.length,
+          cliff: formatWheelShareScore(PRICE_IS_RIGHT_MIN_VS_SCORE, locale),
+        })
+      : boardKind === "vr"
+        ? t("vsValidation.topNVrTitle", { count: rankedCandidates.length })
+        : rankedCandidates.length === 1
+          ? t("vsValidation.top1Title")
+          : t("vsValidation.topNVsTitle", { count: rankedCandidates.length });
 
   const reelSession = useMemo((): ReelSessionView | null => {
     if (!open || !winner || candidates.length === 0) return null;
@@ -175,7 +208,7 @@ export function ConductorWheelModal({
   const shareEligibilityLine = useMemo(() => {
     if (!winner) return null;
     const leaderboardRank =
-      showScoreValidation && rankedCandidates.length > 0
+      scoreBoard?.kind === "top" && rankedCandidates.length > 0
         ? rankedCandidates.find((candidate) => candidate.memberId === winner.memberId)
             ?.rank ?? null
         : null;
@@ -202,6 +235,8 @@ export function ConductorWheelModal({
           t("share.eligibilityTpif", { score, sweetSpot }),
         tpifWithChance: (score, chance) =>
           t("share.eligibilityTpifWithChance", { score, chance }),
+        economicVictory: (score, chance) =>
+          t("share.eligibilityEconomicVictory", { score, chance }),
         vsLeaderboardRank: (rank, score, suffix) =>
           t("share.eligibilityVsLeaderboardRank", { rank, score, suffix }),
         vsLeaderboardScore: (score, suffix) =>
@@ -215,7 +250,7 @@ export function ConductorWheelModal({
     candidates,
     rule,
     qualification,
-    showScoreValidation,
+    scoreBoard,
     rankedCandidates,
     locale,
     t,
@@ -223,7 +258,7 @@ export function ConductorWheelModal({
 
   const closeSharePreview = useCallback(() => {
     setSharePreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url);
+      releaseConductorWheelSharePreview(prev);
       return null;
     });
   }, []);
@@ -245,6 +280,25 @@ export function ConductorWheelModal({
               count: stats.conductsThisYear,
             })
           : null;
+      const reportBlob = report
+        ? await renderEconomicVictoryReportPngBlob(
+            report,
+            {
+              title: t("share.reportTitle"),
+              economicVictory: t("share.economicVictory"),
+              overshot: t("share.overshot"),
+              overcooked: t("share.overcooked"),
+              pyrrhic: t("share.pyrrhic"),
+              noMatch: t("share.noMatch"),
+              highFlyers: t("share.highFlyers"),
+              highFlyersEmpty: t("share.highFlyersEmpty"),
+              leftHanging: t("share.leftHanging"),
+              leftHangingEmpty: t("share.leftHangingEmpty"),
+              andMore: (count) => t("share.andMore", { count }),
+            },
+            locale,
+          )
+        : null;
       const blob = await renderConductorWheelSharePngBlob({
         title: t("title"),
         dayLabel,
@@ -255,23 +309,17 @@ export function ConductorWheelModal({
         locale,
         winnerScoreLabel:
           winnerScore != null && winnerScore > 0
-            ? `${formatWheelShareScore(winnerScore, locale)} ${scoreSuffix}`
+            ? isTpifWeekday
+              ? formatPriceIsRightVsScoreDelta(winnerScore, locale)
+              : `${formatWheelShareScore(winnerScore, locale)} ${scoreSuffix}`
             : null,
         leaderboard:
-          showScoreValidation && rankedCandidates.length > 0
+          rankedCandidates.length > 0
             ? {
-                title:
-                  boardKind === "vr"
-                    ? t("vsValidation.topNVrTitle", {
-                        count: rankedCandidates.length,
-                      })
-                    : rankedCandidates.length === 1
-                      ? t("vsValidation.top1Title")
-                      : t("vsValidation.topNVsTitle", {
-                          count: rankedCandidates.length,
-                        }),
+                title: scoreBoardTitle,
                 winnerMemberId: winner.memberId,
                 rows: rankedCandidates,
+                scoreFormat: isTpifWeekday ? "tpif_delta" : "compact",
               }
             : null,
       });
@@ -279,9 +327,16 @@ export function ConductorWheelModal({
         dayLabel?.replace(/[^\w-]+/g, "-").toLowerCase() ?? "conductor";
       const filename = `conductor-wheel-${safeDate}.png`;
       const url = URL.createObjectURL(blob);
+      const companion = reportBlob
+        ? {
+            blob: reportBlob,
+            url: URL.createObjectURL(reportBlob),
+            filename: `economic-victory-${safeDate}.png`,
+          }
+        : null;
       setSharePreview((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return { blob, url, filename };
+        releaseConductorWheelSharePreview(prev);
+        return { blob, url, filename, companion };
       });
     } catch {
       setShareError(t("share.failed"));
@@ -297,9 +352,10 @@ export function ConductorWheelModal({
     locale,
     winnerScore,
     scoreSuffix,
-    showScoreValidation,
+    isTpifWeekday,
     rankedCandidates,
-    boardKind,
+    scoreBoardTitle,
+    report,
     t,
   ]);
 
@@ -465,6 +521,19 @@ export function ConductorWheelModal({
         >
           {disqualified && phase === "revealed" ? t("disqualifiedTitle") : t("title")}
         </h2>
+        {roleLabel ? (
+          <p className="mt-1 text-center text-xs font-medium uppercase tracking-wide text-hq-fg-muted">
+            {roleLabel}
+          </p>
+        ) : null}
+        {numberedSpinPoolSize != null ? (
+          <p
+            className="mt-2 text-center text-sm text-amber-900 dark:text-amber-100"
+            data-testid="trains-numbered-spin-wheel-subtitle"
+          >
+            {tNumberedSpin("wheelSubtitle", { total: numberedSpinPoolSize })}
+          </p>
+        ) : null}
         {dayLabel ? (
           <p className="mt-1 text-center text-base font-semibold text-hq-fg">
             {dayLabel}
@@ -505,7 +574,11 @@ export function ConductorWheelModal({
                     <span
                       className={`mt-0.5 text-sm font-semibold ${vsScoreColor(winnerScore!)}`}
                     >
-                      {formatVsScore(winnerScore!)} {scoreSuffix}
+                      {formatVsScore(winnerScore!, {
+                        tpifDelta: isTpifWeekday,
+                        locale,
+                      })}
+                      {isTpifWeekday ? null : ` ${scoreSuffix}`}
                     </span>
                   ) : null}
                 </div>
@@ -533,19 +606,10 @@ export function ConductorWheelModal({
 
         {phase === "revealed" &&
           !disqualified &&
-          showScoreValidation &&
           rankedCandidates.length > 0 ? (
           <div className="mt-4">
             <p className="mb-2 text-center text-xs font-medium uppercase tracking-wide text-hq-fg-muted">
-              {boardKind === "vr"
-                ? t("vsValidation.topNVrTitle", {
-                    count: rankedCandidates.length,
-                  })
-                : rankedCandidates.length === 1
-                  ? t("vsValidation.top1Title")
-                  : t("vsValidation.topNVsTitle", {
-                      count: rankedCandidates.length,
-                    })}
+              {scoreBoardTitle}
             </p>
             <div className="overflow-hidden rounded-lg border border-hq-border">
               <ul className="divide-y divide-hq-border/60">
@@ -576,7 +640,10 @@ export function ConductorWheelModal({
                       <span
                         className={`shrink-0 text-sm font-semibold ${vsScoreColor(candidate.score)}`}
                       >
-                        {formatVsScore(candidate.score)}
+                        {formatVsScore(candidate.score, {
+                          tpifDelta: isTpifWeekday,
+                          locale,
+                        })}
                       </span>
                     </li>
                   );

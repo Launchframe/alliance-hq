@@ -22,7 +22,8 @@ import {
 } from "@/lib/trains/rules/catalog.shared";
 import { validateConductorRuleOnDate } from "@/lib/trains/rules/derive.shared";
 import {
-  DAY_RULE_PALETTE,
+  dayRuleMenuSections,
+  defaultScopeForPaletteId,
   paletteEntryOpensEventPicker,
   paletteEntryRequiresScope,
   paletteIdForRule,
@@ -37,6 +38,8 @@ const VIP_CHOICES: Array<VipRule | null> = [
   null,
   { kind: "none" },
   { kind: "donations_second" },
+  { kind: "donations_top_n", topN: 10, window: "previous_week" },
+  { kind: "recognition" },
 ];
 
 type Props = {
@@ -56,6 +59,8 @@ type Props = {
   initialEventId?: string | null;
   /** Open straight into the event rule picker for this role. */
   initialEventRole?: "conductor" | "vip" | null;
+  /** Initial Change target (Conductor / VIP / Both). */
+  initialTarget?: PaintTarget;
 };
 
 export function DayMechanismPickerDialog({
@@ -72,18 +77,26 @@ export function DayMechanismPickerDialog({
   onSelect,
   initialEventId = null,
   initialEventRole = null,
+  initialTarget = "conductor",
 }: Props) {
   const t = useTranslations("trains");
   const tRules = useTranslations("trains.rules");
   const tDayMenu = useTranslations("trains.dayTemplateMenu");
   const tEventEvidence = useTranslations("eventEvidence");
-  const [target, setTarget] = useState<PaintTarget>("conductor");
+  const [target, setTarget] = useState<PaintTarget>(
+    initialTarget ??
+      (initialEventRole === "vip"
+        ? "both"
+        : initialEventRole === "conductor"
+          ? "conductor"
+          : "conductor"),
+  );
   const [selected, setSelected] = useState<ConductorRule | null>(currentRule);
   const [selectedVip, setSelectedVip] = useState<VipRule | null>(
     currentVipRule,
   );
   const [scopeBoard, setScopeBoard] = useState<
-    "vs_top_n" | "vr_top_n" | null
+    "vs_top_n" | "vr_top_n" | "thp_week_pct_gain" | null
   >(null);
   const [eventPickerRole, setEventPickerRole] = useState<
     "conductor" | "vip" | null
@@ -129,7 +142,9 @@ export function DayMechanismPickerDialog({
     }
     const rule = ruleForPaletteSelection(
       paletteId,
-      paletteId === selectedPaletteId ? scopeForRule(selected) : null,
+      paletteId === selectedPaletteId
+        ? (scopeForRule(selected) ?? defaultScopeForPaletteId(paletteId))
+        : defaultScopeForPaletteId(paletteId),
     );
     if (paletteId === "free_choice") return tRules("freeChoice");
     return ruleLabelText(conductorRuleLabelKey(rule), tRules, tEventEvidence);
@@ -293,7 +308,25 @@ export function DayMechanismPickerDialog({
                     </p>
                   ) : null}
                   <div role="listbox" aria-label={tDayMenu("conductorSection")}>
-                    {DAY_RULE_PALETTE.map((entry) => {
+                    {dayRuleMenuSections().map((section) => (
+                      <div
+                        key={section.id ?? "ungrouped"}
+                        role="group"
+                        aria-label={
+                          section.id
+                            ? tDayMenu(`ruleGroups.${section.id}`)
+                            : undefined
+                        }
+                      >
+                        {section.id ? (
+                          <p
+                            className="px-1 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wide text-hq-fg-muted"
+                            data-testid={`trains-day-rule-group-${section.id}`}
+                          >
+                            {tDayMenu(`ruleGroups.${section.id}`)}
+                          </p>
+                        ) : null}
+                    {section.entries.map((entry) => {
                       const isSelected = selectedPaletteId === entry.id;
                       const scope = isSelected ? scopeForRule(selected) : null;
                       const detailKey = `ruleDetails.${entry.id}` as const;
@@ -322,7 +355,10 @@ export function DayMechanismPickerDialog({
                             onClick={() => {
                               if (paletteEntryRequiresScope(entry.id)) {
                                 setScopeBoard(
-                                  entry.id as "vs_top_n" | "vr_top_n",
+                                  entry.id as
+                                    | "vs_top_n"
+                                    | "vr_top_n"
+                                    | "thp_week_pct_gain",
                                 );
                                 return;
                               }
@@ -405,6 +441,8 @@ export function DayMechanismPickerDialog({
                         </div>
                       );
                     })}
+                      </div>
+                    ))}
                   </div>
                   {selected?.kind === "event_top_x" ? (
                     <div

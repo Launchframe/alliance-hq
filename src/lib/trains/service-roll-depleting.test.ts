@@ -21,7 +21,10 @@ const mocks = vi.hoisted(() => ({
   assignVipOnLockedConductor: vi.fn(),
   getMemberRankAsOf: vi.fn(),
   refreshExhaustedPoolIfNeeded: vi.fn(),
+  skipPoolMembers: vi.fn(),
   loadAllianceTrainLeadTimeDays: vi.fn(),
+  listDaySpinExcludedMemberIds: vi.fn(async () => [] as string[]),
+  recordDaySpinExclusion: vi.fn(async () => undefined),
   withConductorPoolClaimLock: vi.fn(
     async (_key: unknown, run: () => Promise<unknown>) => run(),
   ),
@@ -59,6 +62,7 @@ vi.mock("@/lib/trains/pool", () => ({
   pickWeightedPoolEntryFromRows: vi.fn(),
   releasePoolSelectionForDate: mocks.releasePoolSelectionForDate,
   seedPool: mocks.seedPool,
+  skipPoolMembers: mocks.skipPoolMembers,
   startNewPoolGeneration: mocks.startNewPoolGeneration,
 }));
 
@@ -72,10 +76,13 @@ vi.mock("@/lib/trains/train-conductor-minimums.server", () => ({
 }));
 
 vi.mock("@/lib/trains/rank-history", () => ({
-  getAllianceRanksAsOf: vi.fn(),
+  getAllianceRanksAsOf: vi.fn(async () => []),
   getMemberRankAsOf: mocks.getMemberRankAsOf,
-  resolveMemberPoolAllianceRank: vi.fn(),
-  isMemberEligibleForPool: vi.fn(),
+  resolveMemberPoolAllianceRank: vi.fn(
+    (_member: { allianceRank?: number | null }, _event: unknown) =>
+      _member.allianceRank ?? 4,
+  ),
+  isMemberEligibleForPool: vi.fn(() => true),
   memberIdsEligibleForPoolType: vi.fn(
     async (_allianceId: string, _poolType: string, _date: string, memberIds: string[]) =>
       new Set(memberIds),
@@ -104,8 +111,8 @@ vi.mock("@/lib/trains/price-is-freight-roll.server", () => ({
 }));
 
 vi.mock("@/lib/trains/day-spin-exclusions.server", () => ({
-  listDaySpinExcludedMemberIds: vi.fn(async () => []),
-  recordDaySpinExclusion: vi.fn(async () => undefined),
+  listDaySpinExcludedMemberIds: mocks.listDaySpinExcludedMemberIds,
+  recordDaySpinExclusion: mocks.recordDaySpinExclusion,
 }));
 
 vi.mock("@/lib/trains/vs-scores.server", () => ({
@@ -180,6 +187,8 @@ describe("rollForConductor depleting pool release ordering", () => {
       lockedAt: null,
     });
     mocks.refreshExhaustedPoolIfNeeded.mockResolvedValue(false);
+    mocks.listDaySpinExcludedMemberIds.mockResolvedValue([]);
+    mocks.recordDaySpinExclusion.mockResolvedValue(undefined);
   });
 
   it.each([
@@ -211,8 +220,20 @@ describe("rollForConductor depleting pool release ordering", () => {
     await expect(rollForConductor({ allianceId: "a1", date: "2099-06-20" })).rejects.toMatchObject({ details: { code: "POOL_UNAVAILABLE" } });
 
     expect(mocks.upsertConductorDraft).not.toHaveBeenCalled();
-    expect(mocks.releasePoolSelectionForDate).toHaveBeenCalledWith("a1", "2099-06-20", "m-bob");
-    expect(mocks.releasePoolSelectionForDate).not.toHaveBeenCalledWith("a1", "2099-06-20", "m-alice");
+    expect(mocks.releasePoolSelectionForDate).toHaveBeenCalledWith(
+      "a1",
+      "2099-06-20",
+      "m-bob",
+      undefined,
+      1,
+    );
+    expect(mocks.releasePoolSelectionForDate).not.toHaveBeenCalledWith(
+      "a1",
+      "2099-06-20",
+      "m-alice",
+      undefined,
+      1,
+    );
     expect(mocks.startNewPoolGeneration).not.toHaveBeenCalled();
   });
 
@@ -252,6 +273,8 @@ describe("rollForConductor depleting pool release ordering", () => {
       "a1",
       "2099-06-20",
       "m-alice",
+      undefined,
+      1,
     );
     expect(
       mocks.markPoolEntrySelected.mock.invocationCallOrder[0],
@@ -283,11 +306,15 @@ describe("rollForConductor depleting pool release ordering", () => {
       "a1",
       "2099-06-20",
       "m-bob",
+      undefined,
+      1,
     );
     expect(mocks.releasePoolSelectionForDate).not.toHaveBeenCalledWith(
       "a1",
       "2099-06-20",
       "m-alice",
+      undefined,
+      1,
     );
   });
 
@@ -309,6 +336,316 @@ describe("rollForConductor depleting pool release ordering", () => {
     expect(mocks.evaluateConductorQualification).not.toHaveBeenCalled();
     expect(mocks.markPoolEntrySelected).toHaveBeenCalledTimes(2);
     expect(mocks.upsertConductorDraft).toHaveBeenCalled();
+  });
+
+  it("keeps first R4 spin sequence-ordered even if confirmSkipLastAndReseed is set", async () => {
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
+      vipRule: { kind: "none" },
+      dayConfigId: "dc1",
+    });
+    mocks.getConductorRecord.mockResolvedValue({
+      conductorMemberId: null,
+      lockedAt: null,
+    });
+    mocks.listUnselectedPoolEntries.mockResolvedValue([
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 8,
+      },
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+    ]);
+    mocks.listPoolEntries.mockResolvedValue([
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 8,
+      },
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+    ]);
+    mocks.upsertConductorDraft.mockResolvedValue({
+      conductorMemberId: "m-caipira",
+      lockedAt: null,
+    });
+
+    const result = await rollForConductor({
+      allianceId: "a1",
+      date: "2099-06-20",
+      confirmSkipLastAndReseed: true,
+    });
+
+    expect(result.memberId).toBe("m-caipira");
+    expect(mocks.pickUniformPoolEntry).not.toHaveBeenCalled();
+    expect(mocks.markPoolEntrySelected).toHaveBeenCalledWith(
+      "e-caipira",
+      "2099-06-20",
+    );
+  });
+
+  it("draws R4 Spin Again at random among remaining non-excluded members", async () => {
+    // First R4 spin stays sequence-ordered; Spin Again must be random so
+    // release-on-replace cannot flip-flop the two earliest sequence slots.
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
+      vipRule: { kind: "none" },
+      dayConfigId: "dc1",
+    });
+    mocks.getConductorRecord.mockResolvedValue({
+      conductorMemberId: "m-boggle",
+      lockedAt: null,
+    });
+    mocks.listDaySpinExcludedMemberIds.mockResolvedValue([
+      "m-caipira",
+      "m-boggle",
+    ]);
+    const redd = {
+      id: "e-redd",
+      memberId: "m-redd",
+      memberName: "Redd",
+      allianceRank: 4,
+      sequencePosition: 8,
+    };
+    mocks.listUnselectedPoolEntries.mockResolvedValue([
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+      {
+        id: "e-boggle",
+        memberId: "m-boggle",
+        memberName: "BOGGLE",
+        allianceRank: 4,
+        sequencePosition: 7,
+      },
+      redd,
+    ]);
+    mocks.listPoolEntries.mockResolvedValue([
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+      {
+        id: "e-boggle",
+        memberId: "m-boggle",
+        memberName: "BOGGLE",
+        allianceRank: 4,
+        sequencePosition: 7,
+      },
+      redd,
+    ]);
+    mocks.getPoolSummary.mockResolvedValue({
+      total: 3,
+      selected: 0,
+      remaining: 3,
+      exhausted: false,
+    });
+    mocks.pickUniformPoolEntry.mockReturnValue(redd);
+    mocks.upsertConductorDraft.mockResolvedValue({
+      conductorMemberId: "m-redd",
+      lockedAt: null,
+    });
+
+    const result = await rollForConductor({
+      allianceId: "a1",
+      date: "2099-06-20",
+    });
+
+    expect(result.memberId).toBe("m-redd");
+    expect(mocks.pickUniformPoolEntry).toHaveBeenCalled();
+    expect(mocks.markPoolEntrySelected).toHaveBeenCalledWith(
+      "e-redd",
+      "2099-06-20",
+    );
+    expect(mocks.recordDaySpinExclusion).toHaveBeenCalledWith({
+      allianceId: "a1",
+      date: "2099-06-20",
+      memberId: "m-redd",
+      memberName: "Redd",
+      track: undefined,
+    });
+    expect(mocks.releasePoolSelectionForDate).toHaveBeenCalledWith(
+      "a1",
+      "2099-06-20",
+      "m-boggle",
+      undefined,
+      1,
+    );
+  });
+
+  it("asks to skip the last remaining member before reseeding on Spin Again", async () => {
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
+      vipRule: { kind: "none" },
+      dayConfigId: "dc1",
+    });
+    mocks.getConductorRecord.mockResolvedValue({
+      conductorMemberId: "m-boggle",
+      lockedAt: null,
+    });
+    mocks.listDaySpinExcludedMemberIds.mockResolvedValue([
+      "m-caipira",
+      "m-boggle",
+    ]);
+    mocks.listUnselectedPoolEntries.mockResolvedValue([
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+      {
+        id: "e-boggle",
+        memberId: "m-boggle",
+        memberName: "BOGGLE",
+        allianceRank: 4,
+        sequencePosition: 7,
+      },
+    ]);
+    mocks.getPoolSummary.mockResolvedValue({
+      total: 2,
+      selected: 0,
+      remaining: 2,
+      exhausted: false,
+    });
+
+    await expect(
+      rollForConductor({ allianceId: "a1", date: "2099-06-20" }),
+    ).rejects.toMatchObject({
+      details: {
+        code: "POOL_EXHAUSTED",
+        poolType: "r4_plus",
+        spinBlockReason: "spin_again_last_remaining",
+      },
+    });
+    expect(mocks.skipPoolMembers).not.toHaveBeenCalled();
+    expect(mocks.startNewPoolGeneration).not.toHaveBeenCalled();
+    expect(mocks.markPoolEntrySelected).not.toHaveBeenCalled();
+  });
+
+  it("skips the last remaining member, reseeds, and draws randomly when confirmed", async () => {
+    mocks.resolveRollDayConfig.mockResolvedValue({
+      conductorRule: { kind: "rank_pool", pool: "r4_plus", draw: "wheel" },
+      vipRule: { kind: "none" },
+      dayConfigId: "dc1",
+    });
+    mocks.getConductorRecord.mockResolvedValue({
+      conductorMemberId: "m-boggle",
+      lockedAt: null,
+    });
+    mocks.listDaySpinExcludedMemberIds.mockResolvedValue([
+      "m-caipira",
+      "m-boggle",
+    ]);
+    const beforeReseed = [
+      {
+        id: "e-caipira",
+        memberId: "m-caipira",
+        memberName: "CAIPIRA",
+        allianceRank: 4,
+        sequencePosition: 5,
+      },
+      {
+        id: "e-boggle",
+        memberId: "m-boggle",
+        memberName: "BOGGLE",
+        allianceRank: 4,
+        sequencePosition: 7,
+      },
+    ];
+    const afterReseed = [
+      {
+        id: "e-freddy",
+        memberId: "m-freddy",
+        memberName: "Freddy",
+        allianceRank: 4,
+        sequencePosition: 1,
+      },
+      {
+        id: "e-redd",
+        memberId: "m-redd",
+        memberName: "Redd",
+        allianceRank: 4,
+        sequencePosition: 2,
+      },
+    ];
+    mocks.listUnselectedPoolEntries
+      .mockResolvedValueOnce(beforeReseed) // eligibility snapshot
+      .mockResolvedValueOnce(beforeReseed) // ensureConductorPoolSeeded probe
+      .mockResolvedValueOnce(beforeReseed) // spin-again remaining check
+      .mockResolvedValue(afterReseed); // post-reseed + claim loop
+    mocks.listPoolEntries.mockResolvedValue(afterReseed);
+    mocks.getPoolSummary.mockResolvedValue({
+      total: 2,
+      selected: 0,
+      remaining: 2,
+      exhausted: false,
+    });
+    mocks.skipPoolMembers.mockResolvedValue({ skipped: ["m-boggle"] });
+    mocks.startNewPoolGeneration.mockResolvedValue({
+      generation: 5,
+      count: 2,
+    });
+    mocks.pickUniformPoolEntry.mockReturnValue(afterReseed[1]);
+    mocks.upsertConductorDraft.mockResolvedValue({
+      conductorMemberId: "m-redd",
+      lockedAt: null,
+    });
+    const { loadActiveAlliancePoolMembers } = await import(
+      "@/lib/members/game-roster"
+    );
+    vi.mocked(loadActiveAlliancePoolMembers).mockResolvedValue([
+      {
+        ashedMemberId: "m-freddy",
+        currentName: "Freddy",
+        allianceRank: 4,
+      },
+      {
+        ashedMemberId: "m-redd",
+        currentName: "Redd",
+        allianceRank: 4,
+      },
+    ] as never);
+
+    const result = await rollForConductor({
+      allianceId: "a1",
+      date: "2099-06-20",
+      confirmSkipLastAndReseed: true,
+    });
+
+    expect(mocks.skipPoolMembers).toHaveBeenCalledWith({
+      allianceId: "a1",
+      poolType: "r4_plus",
+      memberIds: ["m-boggle"],
+      selectedForDate: "2099-06-20",
+      track: 1,
+    });
+    expect(mocks.startNewPoolGeneration).toHaveBeenCalled();
+    expect(mocks.pickUniformPoolEntry).toHaveBeenCalled();
+    expect(result.memberId).toBe("m-redd");
   });
 });
 

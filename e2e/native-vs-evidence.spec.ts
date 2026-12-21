@@ -29,7 +29,7 @@ test("native VS processing preview and approval do not require Ashed", async ({ 
   const sql = getE2eSql();
   const f = await createNativeVsScenario(sql);
   await grantProcessorSlot(sql, { allianceId: f.allianceId, hqUserId: f.officer.hqUserId, grantedByHqUserId: f.owner.hqUserId });
-  const jobId = await insertPendingVideoJob(sql, { allianceId: f.allianceId, sessionId: f.member.sessionId, enqueuedByHqUserId: f.member.hqUserId, scoreTarget: "vs-performance" });
+  const jobId = await insertPendingVideoJob(sql, { allianceId: f.allianceId, sessionId: f.member.sessionId, enqueuedByHqUserId: f.member.hqUserId, scoreTarget: "vs-performance", recordedDate: monday });
   const headers = { Cookie: authCookieHeader(f.officer) };
   const preview = await request.get(`/api/tools/video-upload/${jobId}/process-preview`, { headers });
   expect(preview.status()).toBe(200);

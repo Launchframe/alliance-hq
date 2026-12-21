@@ -88,6 +88,12 @@ vi.mock("@/lib/trains/price-is-right-leaderboard-discord.server", () => ({
 vi.mock("@/lib/trains/conductor-confirmation.server", () => ({
   maybeNominateConductorAfterVsUpload: vi.fn(async () => {}),
 }));
+vi.mock("@/lib/trains/numbered-spin-backfill.server", () => ({
+  backfillNumberedSpinsForScoreSource: vi.fn(async () => ({
+    conductorBackfilled: 0,
+    vipBackfilled: 0,
+  })),
+}));
 vi.mock("@/lib/vs-scores/errors.server", () => ({
   vsEvidenceErrorResponse: (error: { status?: number }) =>
     new Response(JSON.stringify({ error: "invalid" }), {

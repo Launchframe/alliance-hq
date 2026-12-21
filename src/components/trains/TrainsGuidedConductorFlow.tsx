@@ -17,6 +17,7 @@ import type { TrainsRosterDataStatus } from "@/lib/trains/roster-data-status.sha
 import type { TrainDayScoreStats } from "@/lib/trains/day-score-stats.shared";
 import type { TrainsVsDataStatus } from "@/lib/trains/vs-data-status.shared";
 import type { ConductorMinimumsDataStatus } from "@/lib/trains/train-conductor-minimums.shared";
+import type { PendingVsVideoCta } from "@/lib/trains/pending-vs-video-cta.shared";
 import {
   conductorRuleLabelKey,
   eventUnboundLabelKey,
@@ -59,10 +60,17 @@ export type TrainsGuidedConductorFlowProps = {
   scoreStats?: TrainDayScoreStats | null;
   rosterDataStatus: TrainsRosterDataStatus | null;
   hasConductor: boolean;
+  /**
+   * Real conductor assigned. Pending numbered ranks occupy the conductor step
+   * without enabling lock.
+   */
+  readyToLock?: boolean;
   conductorName?: string | null;
   eligibilityOverridden?: boolean;
-  vipNeeded: boolean;
+  /** A member is recorded as VIP. */
   hasVip: boolean;
+  /** Officers recorded that this train has no VIP. */
+  vipAbsent?: boolean;
   vipName?: string | null;
   locked: boolean;
   canRoll: boolean;
@@ -70,6 +78,8 @@ export type TrainsGuidedConductorFlowProps = {
   canManualPickVip: boolean;
   /** Precomputed via `canSpinConductor(...)` in the dashboard — not re-derived here. */
   canSpinConductorWheel: boolean;
+  /** VS Save Days with a free-choice VIP: one click draws both. */
+  drawsPairedVip?: boolean;
   /** Precomputed via `canSpinVip(...)` in the dashboard — not re-derived here. */
   canSpinVipWheel: boolean;
   /** Used only to choose the "pick top scorer" label vs. the wheel/manual CTAs. */
@@ -84,6 +94,8 @@ export type TrainsGuidedConductorFlowProps = {
   onClearPendingConductor?: () => void;
   onRollVip: () => void;
   onPickVipManual: () => void;
+  /** Record an explicit "no VIP" and a violation against the conductor. */
+  onMarkNoVip?: () => void;
   onLock: () => void;
   /** R4 confirmation gate before lock when alliance auto-nomination is enabled. */
   pendingConfirmation?: boolean;
@@ -98,6 +110,13 @@ export type TrainsGuidedConductorFlowProps = {
   /** Rendered inside the "Show advanced actions" disclosure (swap / reseed / unlock, etc). */
   advancedActions?: ReactNode;
   videoUploadHref?: string;
+  /**
+   * When a VS video for the score day is already pending/ready, prefer
+   * Finalize / View video job over Upload (entry-aware returnTo baked in).
+   */
+  pendingVsVideoCta?: PendingVsVideoCta | null;
+  /** Inline VS score upload. Replaces the prerequisites link when today's scores are missing. */
+  scoreUpload?: ReactNode;
   rosterSyncBusy?: boolean;
   rosterSyncNotice?: string | null;
   rosterSyncNoticeTone?: "success" | "warning" | "error";
@@ -105,6 +124,8 @@ export type TrainsGuidedConductorFlowProps = {
   /** Share image export when a conductor is already assigned. */
   onShareImage?: () => void;
   shareBusy?: boolean;
+  /** Copy-paste invite shown once both the conductor and VIP are known. */
+  conductorInvite?: ReactNode;
 };
 
 type StepId =
@@ -115,26 +136,24 @@ type StepId =
   | "vip"
   | "lock"
   | "done";
-type StepStatus = "completed" | "current" | "upcoming" | "skipped";
+type StepStatus = "completed" | "current" | "upcoming" | "skipped" | "pending";
 
 const STEP_ORDER: StepId[] = [
   "template",
   "roster",
   "prerequisites",
   "conductor",
-  "lock",
   "vip",
+  "lock",
   "done",
 ];
 
 function stepStatus(
   step: StepId,
   current: GuidedFlowStep,
-  vipNeeded: boolean,
   vsDataRequired: boolean,
   rosterDataRequired: boolean,
 ): StepStatus {
-  if (step === "vip" && !vipNeeded) return "skipped";
   if (step === "prerequisites" && !vsDataRequired) return "skipped";
   if (step === "roster" && !rosterDataRequired) return "skipped";
   const stepIndex = STEP_ORDER.indexOf(step);
@@ -158,6 +177,13 @@ function StepMarker({ status }: { status: StepStatus }) {
     return (
       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-cyan-500 bg-cyan-500/15">
         <span className="h-2 w-2 rounded-full bg-cyan-500" aria-hidden />
+      </span>
+    );
+  }
+  if (status === "pending") {
+    return (
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-amber-500 bg-amber-100 dark:bg-amber-500/15">
+        <span className="h-2 w-2 rounded-full bg-amber-600 dark:bg-amber-300" aria-hidden />
       </span>
     );
   }
@@ -263,16 +289,18 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     scoreStats = null,
     rosterDataStatus,
     hasConductor,
+    readyToLock,
     conductorName,
     eligibilityOverridden = false,
-    vipNeeded,
     hasVip,
+    vipAbsent = false,
     vipName,
     locked,
     canRoll,
     canManualPick,
     canManualPickVip,
     canSpinConductorWheel,
+    drawsPairedVip = false,
     canSpinVipWheel,
     busy,
     onChangeTemplate,
@@ -282,6 +310,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     onClearPendingConductor,
     onRollVip,
     onPickVipManual,
+    onMarkNoVip,
     onLock,
     pendingConfirmation = false,
     canConfirmNomination = false,
@@ -292,12 +321,15 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     poolPanel,
     advancedActions,
     videoUploadHref,
+    pendingVsVideoCta = null,
+    scoreUpload,
     rosterSyncBusy = false,
     rosterSyncNotice = null,
     rosterSyncNoticeTone = "success",
     onSyncRoster,
     onShareImage,
     shareBusy = false,
+    conductorInvite = null,
   } = props;
   const tWheel = useTranslations("trains.wheel");
 
@@ -335,10 +367,12 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     : null;
   const prerequisiteRequired = vsRequired || eventEvidenceRequired;
   const rosterRequired = Boolean(rosterDataStatus?.required);
+  const vipResolved = hasVip || vipAbsent;
+  const lockReady = readyToLock ?? hasConductor;
   const guidedInput = {
     hasConductor,
-    vipNeeded,
-    hasVip,
+    readyToLock: lockReady,
+    hasVip: vipResolved,
     locked,
     rosterDataRequired: rosterDataStatus?.required,
     rosterDataReady: rosterDataStatus?.ready,
@@ -373,7 +407,12 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
         : null);
 
   const conductorAction: PrimaryAction = canSpinConductorWheel
-    ? { label: t("steps.conductor.spin"), onClick: onRollConductor }
+    ? {
+        label: drawsPairedVip
+          ? tTrains("spinConductorAndVip")
+          : t("steps.conductor.spin"),
+        onClick: onRollConductor,
+      }
     : canRoll &&
         (conductorRule?.kind === "vs_top_n" ||
           conductorRule?.kind === "donations_top") &&
@@ -382,7 +421,9 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : null;
 
   const showSecondaryPickConductor =
-    canManualPick && conductorAction?.onClick !== onPickConductorManual;
+    canManualPick &&
+    conductorAction != null &&
+    conductorAction.onClick !== onPickConductorManual;
 
   const vipAction: PrimaryAction = canSpinVipWheel
     ? { label: t("steps.vip.spin"), onClick: onRollVip }
@@ -391,39 +432,51 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : null;
 
   const showSecondaryPickVip =
-    canManualPickVip && vipAction?.onClick !== onPickVipManual;
+    canManualPickVip &&
+    vipAction != null &&
+    vipAction.onClick !== onPickVipManual;
 
   const prerequisitesStatus = stepStatus(
     "prerequisites",
     current,
-    vipNeeded,
     prerequisiteRequired,
     rosterRequired,
   );
   const rosterStatus = stepStatus(
     "roster",
     current,
-    vipNeeded,
     prerequisiteRequired,
     rosterRequired,
   );
   const templateStatus = stepStatus(
     "template",
     current,
-    vipNeeded,
     prerequisiteRequired,
     rosterRequired,
   );
   const conductorStatus = stepStatus(
     "conductor",
     current,
-    vipNeeded,
     prerequisiteRequired,
     rosterRequired,
   );
-  const vipStatus = stepStatus("vip", current, vipNeeded, prerequisiteRequired, rosterRequired);
-  const lockStatus = stepStatus("lock", current, vipNeeded, prerequisiteRequired, rosterRequired);
-  const doneStatus = stepStatus("done", current, vipNeeded, prerequisiteRequired, rosterRequired);
+  const vipStatus: StepStatus = !hasConductor
+    ? "upcoming"
+    : vipResolved
+      ? "completed"
+      : "current";
+  const vipDisplayStatus: StepStatus =
+    vipStatus === "completed" && !locked && hasVip && vipName ? "pending" : vipStatus;
+  const lockStatus: StepStatus = !lockReady
+    ? "upcoming"
+    : locked
+      ? "completed"
+      : "current";
+  const doneStatus = stepStatus("done", current, prerequisiteRequired, rosterRequired);
+  const lockLabel =
+    hasVip && !vipAbsent
+      ? t("steps.lock.lockWithVip")
+      : t("steps.lock.lockCta");
 
   const rosterRankLabel =
     rosterDataStatus?.poolType != null
@@ -621,6 +674,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                 {scoreStats ? (
                   <TrainDayScoreStatsSummary stats={scoreStats} />
                 ) : null}
+                {scoreUpload ?? (
                 <Link
                   href={videoUploadHref ?? DEFAULT_VIDEO_UPLOAD_HREF}
                   data-testid="trains-guided-upload-link"
@@ -628,6 +682,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                 >
                   {t("steps.prerequisites.uploadLink")}
                 </Link>
+                )}
               </div>
             ) : prerequisitesStatus === "completed" && eventEvidenceRequired ? (
               <p className="text-xs text-hq-fg-muted">
@@ -665,7 +720,11 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                 ) : null}
                 {!locked && canSpinConductorWheel ? (
                   <ChangeLink
-                    label={tWheel("spinAgain")}
+                    label={
+                      drawsPairedVip
+                        ? tTrains("spinConductorAndVip")
+                        : tWheel("spinAgain")
+                    }
                     onClick={onRollConductor}
                     testId="trains-guided-spin-again"
                   />
@@ -710,6 +769,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                     : tWheel("share.action")}
                 </button>
               ) : null}
+              {conductorInvite}
             </div>
           ) : conductorStatus === "current" ? (
             <div className="flex flex-col gap-2">
@@ -753,6 +813,45 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                   </p>
                 )
               ) : null}
+              {vsDataStatus?.required &&
+              !vsDataStatus.ready &&
+              vsDataStatus.kind === "prior_day_vs" ? (
+                <div
+                  className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2"
+                  data-testid="trains-guided-missing-scores"
+                >
+                  <p className="text-sm text-hq-fg">
+                    {pendingVsVideoCta?.kind === "finalize"
+                      ? t("steps.prerequisites.bodyPendingReview")
+                      : pendingVsVideoCta?.kind === "processing"
+                        ? t("steps.prerequisites.bodyProcessing")
+                        : t("steps.prerequisites.bodyMissing")}
+                  </p>
+                  {scoreUpload ?? (
+                    <Link
+                      href={
+                        pendingVsVideoCta?.href ??
+                        videoUploadHref ??
+                        DEFAULT_VIDEO_UPLOAD_HREF
+                      }
+                      data-testid={
+                        pendingVsVideoCta?.kind === "finalize"
+                          ? "trains-guided-missing-scores-review"
+                          : pendingVsVideoCta?.kind === "processing"
+                            ? "trains-guided-missing-scores-processing"
+                            : "trains-guided-missing-scores-upload"
+                      }
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-400 sm:w-auto"
+                    >
+                      {pendingVsVideoCta?.kind === "finalize"
+                        ? t("steps.prerequisites.linkReview")
+                        : pendingVsVideoCta?.kind === "processing"
+                          ? t("steps.prerequisites.linkProcessing")
+                          : t("steps.prerequisites.uploadLink")}
+                    </Link>
+                  )}
+                </div>
+              ) : null}
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 {conductorAction ? (
                   <PrimaryCtaButton action={conductorAction} busy={busy} />
@@ -776,6 +875,61 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                   </button>
                 ) : null}
               </div>
+            </div>
+          ) : null}
+        </StepRow>
+
+        <StepRow status={vipDisplayStatus} title={t("steps.vip.title")}>
+          {vipDisplayStatus === "pending" ? (
+            <p className="text-sm text-hq-fg" data-testid="trains-guided-vip-pending">
+              {t("steps.vip.assigned", { name: vipName ?? "—" })}
+            </p>
+          ) : vipStatus === "completed" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-hq-fg-muted">
+                {vipAbsent
+                  ? tRules("vipNone")
+                  : t("steps.vip.assigned", { name: vipName ?? "—" })}
+              </span>
+              {canManualPickVip ? (
+                <ChangeLink label={t("steps.vip.change")} onClick={onPickVipManual} />
+              ) : null}
+            </div>
+          ) : vipStatus === "current" ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              {vipAction ? (
+                <PrimaryCtaButton action={vipAction} busy={busy} />
+              ) : null}
+              {canManualPickVip && !vipAction ? (
+                <PrimaryCtaButton
+                  action={{
+                    label: t("steps.vip.pickManual"),
+                    onClick: onPickVipManual,
+                  }}
+                  busy={busy}
+                />
+              ) : null}
+              {showSecondaryPickVip ? (
+                <button
+                  type="button"
+                  onClick={onPickVipManual}
+                  data-testid="trains-guided-pick-vip"
+                  className="inline-flex w-full items-center justify-center rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface sm:w-auto"
+                >
+                  {t("steps.vip.pickManual")}
+                </button>
+              ) : null}
+              {onMarkNoVip ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onMarkNoVip}
+                  data-testid="trains-guided-no-vip"
+                  className="inline-flex w-full items-center justify-center rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface disabled:opacity-50 sm:w-auto"
+                >
+                  {tRules("vipNone")}
+                </button>
+              ) : null}
             </div>
           ) : null}
         </StepRow>
@@ -810,43 +964,12 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                   <p className="text-sm text-hq-fg-muted">{t("steps.lock.ready")}</p>
                   {lockConfirm ?? (
                     <PrimaryCtaButton
-                      action={{ label: t("steps.lock.lockCta"), onClick: onLock }}
+                      action={{ label: lockLabel, onClick: onLock }}
                       busy={busy}
                     />
                   )}
                 </>
               )}
-            </div>
-          ) : null}
-        </StepRow>
-
-        <StepRow status={vipStatus} title={t("steps.vip.title")}>
-          {vipStatus === "skipped" ? (
-            <p className="text-sm text-hq-fg-muted">{t("steps.vip.skipped")}</p>
-          ) : vipStatus === "completed" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-hq-fg-muted">
-                {t("steps.vip.assigned", { name: vipName ?? "—" })}
-              </span>
-              {canManualPickVip ? (
-                <ChangeLink label={t("steps.vip.change")} onClick={onPickVipManual} />
-              ) : null}
-            </div>
-          ) : vipStatus === "current" ? (
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              {vipAction ? (
-                <PrimaryCtaButton action={vipAction} busy={busy} />
-              ) : null}
-              {showSecondaryPickVip ? (
-                <button
-                  type="button"
-                  onClick={onPickVipManual}
-                  data-testid="trains-guided-pick-vip"
-                  className="inline-flex w-full items-center justify-center rounded-lg border border-hq-border bg-hq-canvas px-4 py-2 text-sm font-medium text-hq-fg hover:bg-hq-surface sm:w-auto"
-                >
-                  {t("steps.vip.pickManual")}
-                </button>
-              ) : null}
             </div>
           ) : null}
         </StepRow>

@@ -1,4 +1,8 @@
-import { isLastRankAllianceId } from "@/lib/lastrank/alliance-page.shared";
+import {
+  isLastRankAllianceId,
+  lastRankAllianceUrl,
+  type LastRankAllianceIdentity,
+} from "@/lib/lastrank/alliance-page.shared";
 
 /** Known LastRank alliance — tag may change; server number is stable. */
 export type LastRankSyncRegistryEntry = {
@@ -18,7 +22,7 @@ export type LastRankSyncRegistryEntry = {
 export const LASTRANK_SYNC_REGISTRY: readonly LastRankSyncRegistryEntry[] = [
   { gameServerNumber: 1203, tag: "LFgo", lastrankAllianceId: "e7d1eaefdcfc42c8ac6c84247d2dad9b", selfServiceImport: true, autoSync: true },
   { gameServerNumber: 1203, tag: "BigD", lastrankAllianceId: "605b91e26dcc4e33b82d114b1846900c", selfServiceImport: true, autoSync: false },
-  { gameServerNumber: 1211, tag: "Roar", lastrankAllianceId: "b1cf340c642947579ccbb753e7410c37", selfServiceImport: true, autoSync: false },
+  { gameServerNumber: 1211, tag: "FUze", lastrankAllianceId: "b1cf340c642947579ccbb753e7410c37", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1203, tag: "B1GG", lastrankAllianceId: "3eb55e69381b459db332262f187a7d9a", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1203, tag: "MOT0", lastrankAllianceId: "4dfb6edfc33e4b2a935d0dbb70a42fe5", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1203, tag: "OMFG", lastrankAllianceId: "56467f87fc80423ba5faefd2c99f2976", selfServiceImport: true, autoSync: false },
@@ -30,7 +34,7 @@ export const LASTRANK_SYNC_REGISTRY: readonly LastRankSyncRegistryEntry[] = [
   { gameServerNumber: 1211, tag: "bOoM", lastrankAllianceId: "9b495998c41d42a4a2fc38971e9c4b35", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1211, tag: "bOND", lastrankAllianceId: "806be0616a5544888e42e7a95b3fc16b", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1211, tag: "TFw", lastrankAllianceId: "81883dfc87b0490384cd0a24decd96cc", selfServiceImport: true, autoSync: false },
-  { gameServerNumber: 1211, tag: "CuT3", lastrankAllianceId: "dc5ce8fef23c408f9de64c6ea0eb96e3", selfServiceImport: true, autoSync: false },
+  { gameServerNumber: 1211, tag: "RIs3", lastrankAllianceId: "dc5ce8fef23c408f9de64c6ea0eb96e3", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1211, tag: "KiLR", lastrankAllianceId: "703295dbb69d490887627fcf2d6c2918", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1211, tag: "RIsE", lastrankAllianceId: "c8e8098e9d0b49f49a6f57cb11b49315", selfServiceImport: true, autoSync: false },
   { gameServerNumber: 1211, tag: "99BR", lastrankAllianceId: "3d74df8221cc464ea912d28fe6ddf358", selfServiceImport: true, autoSync: false },
@@ -176,4 +180,57 @@ export function resolveLastRankSyncCliTarget(input: {
   throw new Error(
     "Pass --id <lastrankAllianceId> or both --server <number> and --tag <tag>.",
   );
+}
+
+/** True when the operator supplied an id plus a tag and/or server that must agree with it. */
+export function lastRankCliIdNeedsIdentityCheck(input: {
+  lastrankAllianceId?: string;
+  gameServerNumber?: number;
+  tag?: string;
+}): boolean {
+  return (
+    Boolean(input.lastrankAllianceId?.trim()) &&
+    (Boolean(input.tag?.trim()) || input.gameServerNumber != null)
+  );
+}
+
+/**
+ * Like `--confirm-host`, but for what `--id` points to: when `--tag` / `--server`
+ * accompany `--id`, LastRank's page for that id must list the same tag (case-
+ * insensitive) and server. Fails closed when the page identity cannot be read.
+ */
+export function assertLastRankCliIdMatchesFlags(input: {
+  lastrankAllianceId: string;
+  tag?: string;
+  gameServerNumber?: number;
+  identity: LastRankAllianceIdentity | null | undefined;
+}): void {
+  const id = input.lastrankAllianceId.trim().toLowerCase();
+  const tag = input.tag?.trim() || undefined;
+  const server = input.gameServerNumber;
+  if (!tag && server == null) return;
+
+  const flags = [
+    tag ? `--tag ${tag}` : null,
+    server != null ? `--server ${server}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (!input.identity) {
+    throw new Error(
+      `Could not read the tag/server for --id ${id} from ${lastRankAllianceUrl(id)}; refusing to sync with ${flags} unverified.`,
+    );
+  }
+
+  const { identity } = input;
+  const tagMismatch =
+    tag != null && tag.toLowerCase() !== identity.tag.toLowerCase();
+  const serverMismatch =
+    server != null && Math.floor(server) !== identity.gameServerNumber;
+  if (tagMismatch || serverMismatch) {
+    throw new Error(
+      `--id ${id} is [${identity.tag}] on server ${identity.gameServerNumber} on LastRank, which does not match ${flags}. Fix --id, --tag or --server (${lastRankAllianceUrl(id)}).`,
+    );
+  }
 }

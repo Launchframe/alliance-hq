@@ -93,6 +93,10 @@
       "schedule": "50 1 * * *"
     },
     {
+      "path": "/api/internal/vs/report-delivery",
+      "schedule": "20 5 * * *"
+    },
+    {
       "path": "/api/internal/vs-compliance/weekly",
       "schedule": "*/5 * * * *"
     }

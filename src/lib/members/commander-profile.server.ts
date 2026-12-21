@@ -23,6 +23,7 @@ import { viewerCanIssueLeadershipHybridInvite } from "@/lib/native-alliance/team
 import { getRbacContext, sessionHasPermission } from "@/lib/rbac/context";
 import type { CommanderProfilePayload } from "@/lib/members/commander-profile.shared";
 import { parseEventScoreMetadata } from "@/lib/members/commander-profile.shared";
+import { commanderKillsTotal } from "@/lib/kills/format.shared";
 import {
   syncMemberCommendationsFromAshed,
   syncMemberViolationsFromAshed,
@@ -130,11 +131,14 @@ export async function loadCommanderProfile(
       primaryName: schema.commanders.primaryName,
       powerLevel: schema.commanders.powerLevel,
       currentTotalHeroPower: schema.commanders.currentTotalHeroPower,
+      currentKills: schema.commanders.currentKills,
       memberLevel: schema.commanders.memberLevel,
       profession: schema.commanders.profession,
       professionLevel: schema.commanders.professionalLevel,
       mainSquad: schema.commanders.mainSquad,
       mainSquadSource: schema.commanders.mainSquadSource,
+      gameAvatarUrl: schema.commanders.gameAvatarUrl,
+      gameAvatarRefreshedAt: schema.commanders.gameAvatarRefreshedAt,
       membershipStatus: schema.commanderAllianceMemberships.status,
       allianceRank: schema.commanderAllianceMemberships.allianceRank,
       allianceRankTitle: schema.commanderAllianceMemberships.allianceRankTitle,
@@ -410,6 +414,20 @@ export async function loadCommanderProfile(
   const canGiftStoreBricks = canGift && !viewerIsOwner && Boolean(gameUid);
   const canManageTipJar = canGift && viewerIsOwner && Boolean(gameUid);
 
+  let gameAvatarUrl = commanderIdentity?.gameAvatarUrl ?? null;
+  const commanderGameUid = commanderIdentity?.gameUid?.trim() ?? null;
+  if (commanderIdentity && commanderGameUid) {
+    const { refreshCommanderGameAvatarIfStale } = await import(
+      "@/lib/commanders/game-avatar.server"
+    );
+    gameAvatarUrl = await refreshCommanderGameAvatarIfStale({
+      commanderId: commanderIdentity.commanderId,
+      gameUid: commanderGameUid,
+      gameAvatarUrl: commanderIdentity.gameAvatarUrl,
+      gameAvatarRefreshedAt: commanderIdentity.gameAvatarRefreshedAt,
+    });
+  }
+
   return {
     member: {
       ashedMemberId,
@@ -421,6 +439,9 @@ export async function loadCommanderProfile(
       titleLabel,
       powerLevel: commanderIdentity?.powerLevel ?? null,
       totalHeroPower: commanderIdentity?.currentTotalHeroPower ?? null,
+      kills: commanderKillsTotal({
+        currentKills: commanderIdentity?.currentKills ?? null,
+      }),
       memberLevel: commanderIdentity?.memberLevel ?? null,
       profession: commanderIdentity?.profession ?? null,
       professionLevel: commanderIdentity?.professionLevel ?? null,
@@ -437,6 +458,7 @@ export async function loadCommanderProfile(
       canGiftStoreBricks,
       canManageTipJar,
       gameUid: viewerIsOwner ? gameUid : null,
+      gameAvatarUrl,
     },
     alliance,
     hqUser,

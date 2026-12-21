@@ -5,6 +5,9 @@
 
 import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
 import {
+  conductorRuleIsManualAward,
+} from "@/lib/trains/rules/derive.shared";
+import {
   resolveNominationTopBoard,
   scoreDateForTrainDay,
 } from "@/lib/trains/train-day-context.shared";
@@ -15,6 +18,11 @@ export type ConductorNominationTrigger =
   | { mode: "manual" };
 
 export type ResolveConductorNominationTriggerInput = {
+  /**
+   * Prefer a resolved leaf rule. Callers that still hold a painted
+   * `week_role_branch` / `season_phase_branch` should unwrap first — unresolved
+   * branches are treated as officer-driven.
+   */
   rule: ConductorRule | null;
   trainDate: string;
   leadDays?: number;
@@ -28,12 +36,16 @@ export function resolveConductorNominationTrigger(
   const leadDays = input.leadDays ?? 0;
   const rule = input.rule;
 
-  // Free choice, manual R3 award, and donations are all officer-driven.
+  // Free choice, manual awards, and donation boards are officer-driven.
   if (!rule) return { mode: "manual" };
-  if (rule.kind === "rank_pool" && rule.draw === "manual") {
+  if (conductorRuleIsManualAward(rule)) return { mode: "manual" };
+  if (rule.kind === "donations_top" || rule.kind === "donations_top_n") {
     return { mode: "manual" };
   }
-  if (rule.kind === "donations_top") return { mode: "manual" };
+  // Unresolved week/season branches need an officer (or a resolved leaf).
+  if (rule.kind === "week_role_branch" || rule.kind === "season_phase_branch") {
+    return { mode: "manual" };
+  }
 
   const scoreDate = scoreDateForTrainDay(input.trainDate, leadDays);
   const topBoard = resolveNominationTopBoard({
@@ -44,11 +56,11 @@ export function resolveConductorNominationTrigger(
   if (topBoard?.kind === "vr") {
     return { mode: "score_upload", kind: "vr", scoreDate };
   }
-  if (topBoard?.kind === "vs") {
+  if (topBoard?.kind === "vs" || rule.kind === "economic_victory") {
     return { mode: "score_upload", kind: "prior_day_vs", scoreDate };
   }
 
-  // Pools and Price Is Freight: the winner is not score-determined, so
-  // nomination runs on the scheduled reset instead of a score upload.
+  // Pools, Price Is Freight, and THP week gain: winner is not VS/VR
+  // score-upload gated, so nomination runs on the scheduled reset.
   return { mode: "scheduled_reset", anchor: "day_before_train" };
 }

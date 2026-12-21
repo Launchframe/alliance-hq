@@ -167,7 +167,7 @@ export async function paintDayRule(
       ${input.vipRule === undefined ? null : input.vipRule ? sql.json(JSON.parse(JSON.stringify(input.vipRule))) : null},
       1
     )
-    ON CONFLICT (alliance_id, date)
+    ON CONFLICT (alliance_id, date, track)
     DO UPDATE SET
       conductor_rule = EXCLUDED.conductor_rule,
       vip_rule = COALESCE(EXCLUDED.vip_rule, train_day_configs.vip_rule)

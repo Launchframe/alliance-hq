@@ -131,7 +131,12 @@ export function collapseEntriesBySanitizedName(
   const collapsed: OcrEntry[] = [];
   const unresolvedConflicts: string[] = [];
 
-  for (const [key, group] of groups) {
+  for (const [key, allEntries] of groups) {
+    // A blank score is a missed read on that frame, not a competing value.
+    const scoredEntries = allEntries.filter(
+      (entry) => normalizeScoreValue(entry.score) !== "",
+    );
+    const group = scoredEntries.length > 0 ? scoredEntries : allEntries;
     const scoreCounts = new Map<string, number>();
     for (const entry of group) {
       const score = normalizeScoreValue(entry.score);
@@ -242,7 +247,12 @@ export function foldOcrLatin(name: string): string {
     .replace(/[Øø]/g, (ch) => (ch === "Ø" ? "O" : "o"))
     .replace(/[Đđ]/g, (ch) => (ch === "Đ" ? "D" : "d"))
     .replace(/Æ/g, "AE")
-    .replace(/æ/g, "ae");
+    .replace(/æ/g, "ae")
+    // Eng Tesseract reads this font's Σ as I. Lowercase sigma stays S.
+    // Upsilon is the Latin u in commander tags.
+    .replace(/Σ/g, "I")
+    .replace(/[σς]/g, "s")
+    .replace(/[Υυ]/g, (ch) => (ch === "Υ" ? "U" : "u"));
   return mapped.normalize("NFKD").replace(/\p{M}/gu, "");
 }
 

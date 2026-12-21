@@ -74,10 +74,55 @@ function resultTuple(entry: OcrEntry): string {
   return JSON.stringify([entry.frontlineStage ?? null, normalizeFrontlineScore(entry.score), entry.rank ?? null]);
 }
 
-export function collapseFrontlineEntries(entries: OcrEntry[], allianceTag?: string | null): {
+const PODIUM_RANKS = new Set([1, 2, 3]);
+/** A podium value seen at most this fraction as often as the dominant one is treated as OCR noise. */
+const PODIUM_NOISE_RATIO = 4;
+const PODIUM_NOISE_MIN_DOMINANT_READS = 4;
+
+/**
+ * The podium (ranks 1-3) is pinned above the scrolling list, so every frame of a recording
+ * re-reads the same three cards. Their small names OCR slightly differently per frame, which
+ * previously produced one row per spelling. Podium cards are identified by rank + stage +
+ * score (stable across frames); the name is chosen by vote across those reads. Rarely seen
+ * stage/score values at the same podium rank are discarded as OCR noise.
+ */
+function consolidatePodiumEntries(entries: OcrEntry[], allianceTag?: string | null): OcrEntry[] {
+  const rest: OcrEntry[] = [];
+  const byRank = new Map<number, Map<string, OcrEntry[]>>();
+  for (const entry of entries) {
+    if (entry.rank == null || !PODIUM_RANKS.has(entry.rank) || !sanitizedNameKey(entry.name, allianceTag)) {
+      rest.push(entry);
+      continue;
+    }
+    const clusters = byRank.get(entry.rank) ?? new Map<string, OcrEntry[]>();
+    const clusterKey = JSON.stringify([entry.frontlineStage ?? null, normalizeFrontlineScore(entry.score)]);
+    clusters.set(clusterKey, [...(clusters.get(clusterKey) ?? []), entry]);
+    byRank.set(entry.rank, clusters);
+  }
+  const frameOrder = (entry: OcrEntry) => entry._sourceFrameIndex ?? Infinity;
+  const consolidated: OcrEntry[] = [];
+  for (const clusters of byRank.values()) {
+    const dominant = Math.max(...[...clusters.values()].map((reads) => reads.length));
+    for (const reads of clusters.values()) {
+      if (dominant >= PODIUM_NOISE_MIN_DOMINANT_READS && reads.length * PODIUM_NOISE_RATIO <= dominant) continue;
+      const votes = new Map<string, OcrEntry[]>();
+      for (const read of reads) {
+        const nameKey = sanitizedNameKey(read.name, allianceTag);
+        votes.set(nameKey, [...(votes.get(nameKey) ?? []), read]);
+      }
+      const winner = [...votes.values()].sort((a, b) =>
+        b.length - a.length || Math.min(...a.map(frameOrder)) - Math.min(...b.map(frameOrder)))[0]!;
+      consolidated.push(winner.reduce((best, read) => (frameOrder(read) < frameOrder(best) ? read : best)));
+    }
+  }
+  return [...consolidated, ...rest];
+}
+
+export function collapseFrontlineEntries(rawEntries: OcrEntry[], allianceTag?: string | null): {
   entries: OcrEntry[];
   unresolvedConflicts: string[];
 } {
+  const entries = consolidatePodiumEntries(rawEntries, allianceTag);
   const unique = new Map<string, OcrEntry>();
   const results = new Map<string, Set<string>>();
   for (const entry of entries) {

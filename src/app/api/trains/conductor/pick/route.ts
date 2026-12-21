@@ -9,6 +9,7 @@ import {
 import { getServerCalendarDate } from "@/lib/trains/service";
 import { requireApiSession } from "@/lib/session";
 import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { parseTrainTrack } from "@/lib/trains/track.shared";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,9 @@ async function post(request: Request) {
     memberName?: string;
     allowEligibilityOverride?: boolean;
     allowSameGenerationReuse?: boolean;
+    /** Optional note on the Recognition commendation (Recognition days only). */
+    recognitionNote?: unknown;
+    track?: unknown;
   };
 
   const memberId = body.memberId?.trim();
@@ -63,6 +67,9 @@ async function post(request: Request) {
       memberName,
       allowEligibilityOverride: body.allowEligibilityOverride === true,
       allowSameGenerationReuse: body.allowSameGenerationReuse === true,
+      recognitionNote:
+        typeof body.recognitionNote === "string" ? body.recognitionNote : null,
+      track: parseTrainTrack(body.track),
       hqUserId: session.hqUserId,
       sessionId: session.id,
     });

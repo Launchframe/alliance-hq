@@ -30,6 +30,7 @@ import {
 } from "@/lib/video/video-job-alliance.shared";
 import { isVideoProcessTimings } from "@/lib/video/pipeline-stats-display";
 import { resolveJobVideoStorageKey } from "@/lib/video/resolve-job-video-storage";
+import { getObjectSize } from "@/lib/storage";
 import { sortParsedRowsForInitialReview } from "@/lib/video/parsed-row-review-order";
 import {
   getScoreTarget,
@@ -44,6 +45,7 @@ import { BANK_READ_PERMISSION } from "@/lib/rbac/constants";
 import { requireAlliancePermission } from "@/lib/rbac/require-permission";
 import { readDetectedBankContextFromRawExtract } from "@/lib/banks/bank-context-ocr/merge-bank-context.shared";
 import { readDesertStormMatchFromRawExtract } from "@/lib/video/desert-storm-match-header.shared";
+import { readStormCategoryFromRawExtract } from "@/lib/video/desert-storm-category.shared";
 import type { DetectedBankContext } from "@/lib/banks/bank-context-ocr/merge-bank-context.shared";
 import { sessionCanProcessVideo } from "@/lib/video/processor-slots.server";
 import {
@@ -63,6 +65,9 @@ import {
   loadVsVideoEvidence,
   vsVideoScopeKey,
 } from "@/lib/vs-performance/video-evidence.server";
+import { loadVsMatchup } from "@/lib/vs-performance/match-results.repository.server";
+import { getWeekStartMonday } from "@/lib/trains/game-time";
+import { isVsCalendarDate } from "@/lib/vs-performance/weekly-plan.shared";
 
 type Props = {
   params: Promise<{ jobId: string }>;
@@ -139,6 +144,7 @@ export async function GET(_request: Request, { params }: Props) {
             desertStormMatch: readDesertStormMatchFromRawExtract(
               ps.rawExtractJson,
             ),
+            stormCategory: readStormCategoryFromRawExtract(ps.rawExtractJson),
           }
         : null;
       parseSessionIdForRows = ps?.id ?? null;
@@ -219,6 +225,15 @@ export async function GET(_request: Request, { params }: Props) {
       groupId: job.groupId,
       fileName: job.fileName,
     });
+    let sourceVideoPresent = storageKey != null;
+    if (sourceVideoPresent && storageKey) {
+      try {
+        sourceVideoPresent = (await getObjectSize(storageKey)) > 0;
+      } catch {
+        // R2 retention may already have deleted the object. Results stay readable.
+        sourceVideoPresent = false;
+      }
+    }
 
     const dbFrames = await db
       .select({
@@ -314,6 +329,33 @@ export async function GET(_request: Request, { params }: Props) {
       scoreTargetId === "vs-performance" && allianceIdForJob
         ? await loadVsJobContext(allianceIdForJob, jobId)
         : null;
+
+    let weekOpponent: {
+      opponentName: string | null;
+      opponentTag: string | null;
+      opponentServer: number | null;
+    } | null = null;
+    if (
+      scoreTargetId === "vs-performance" &&
+      allianceIdForJob &&
+      typeof job.recordedDate === "string" &&
+      isVsCalendarDate(job.recordedDate)
+    ) {
+      const weekStart = getWeekStartMonday(job.recordedDate);
+      const matchup = await loadVsMatchup(allianceIdForJob, weekStart);
+      if (
+        matchup &&
+        (matchup.opponentName != null ||
+          matchup.opponentTag != null ||
+          matchup.opponentServer != null)
+      ) {
+        weekOpponent = {
+          opponentName: matchup.opponentName,
+          opponentTag: matchup.opponentTag,
+          opponentServer: matchup.opponentServer,
+        };
+      }
+    }
     const isSpreadsheetIngest = job.ingestMethod === "spreadsheet";
     const spreadsheetPeriod =
       isSpreadsheetIngest &&
@@ -416,7 +458,7 @@ export async function GET(_request: Request, { params }: Props) {
           ? (job.extractionConfigJson ?? null)
           : null,
       },
-      hasSourceVideo: storageKey != null && !isSpreadsheetIngest,
+      hasSourceVideo: sourceVideoPresent && !isSpreadsheetIngest,
       frameTimestamps,
       scoreTargetMeta: target ? toScoreTargetClientMeta(target) : null,
       ...(isFrontlineBreakthroughVideoTarget(scoreTargetId) && allianceIdForJob
@@ -448,6 +490,7 @@ export async function GET(_request: Request, { params }: Props) {
       surveyRowCountEstimate,
       shadowPassInFlight,
       vsEvidence,
+      weekOpponent,
       devShadowUx:
         scoreTargetId === "vs-performance"
           ? {

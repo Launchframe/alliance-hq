@@ -229,7 +229,7 @@ describe("event_scores derivation", () => {
     expect(conductorRulePoolType(legacy)).toBe("event_top_x");
   });
 
-  it("spins the wheel (never auto-assigns) and VIP requires lock", () => {
+  it("spins the wheel (never auto-assigns) once a conductor is assigned", () => {
     expect(conductorRuleNeedsWheel(rule())).toBe(true);
     expect(canSpinVipForRule(rule(), false)).toBe(false);
     expect(canSpinVipForRule(rule(), true)).toBe(true);

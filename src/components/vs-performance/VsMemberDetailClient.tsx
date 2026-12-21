@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { DirtyNavigation } from "@/components/navigation/DirtyNavigation";
@@ -28,7 +29,7 @@ import {
   type VsMemberHistoryWeek,
   type VsMemberRevisionsResponse,
 } from "@/lib/vs-performance/member-performance-view.shared";
-import { VsDayBadge } from "./VsDayBadge";
+import { policyCellShadeClass, VsDayBadge } from "./VsDayBadge";
 import { VsMemberScoreEditor } from "./VsMemberScoreEditor";
 
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat"] as const;
@@ -559,9 +560,17 @@ export function VsMemberDetailClient({ memberId, weekStart }: { memberId: string
       {data ? (
         <>
           <header className="space-y-1">
-            <h1 className="text-2xl font-semibold text-hq-fg">
-              {t("title", { name: data.member.name })}
-            </h1>
+            <div className="flex items-center gap-3">
+              <ProfileAvatar
+                displayName={data.member.name}
+                email={data.memberId}
+                avatarUrl={data.member.gameAvatarUrl}
+                size="md"
+              />
+              <h1 className="text-2xl font-semibold text-hq-fg">
+                {t("title", { name: data.member.name })}
+              </h1>
+            </div>
             <p className="text-sm text-hq-fg-muted">
               {t("weekEnding", { date: date(data.weekEnding) })}
               {" · "}
@@ -615,7 +624,7 @@ export function VsMemberDetailClient({ memberId, weekStart }: { memberId: string
                 {data.week.days.map((day, index) => (
                   <li
                     key={day.date}
-                    className="flex flex-col items-center gap-1 rounded-lg border border-hq-border p-2"
+                    className={`flex flex-col items-center gap-1 rounded-lg border border-hq-border p-2 ${policyCellShadeClass(day.policyAttention)}`}
                   >
                     <span className="text-xs text-hq-fg-muted">{tWeekdays(DAY_KEYS[index])}</span>
                     <VsDayBadge day={day} dayName={tWeekdays(DAY_KEYS[index])} />

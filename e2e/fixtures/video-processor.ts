@@ -106,6 +106,7 @@ export async function insertPendingVideoJob(
     sessionId: string;
     enqueuedByHqUserId: string | null;
     scoreTarget?: string;
+    recordedDate?: string;
   },
 ): Promise<string> {
   return insertAllianceVideoJob(sql, {
@@ -123,6 +124,7 @@ export async function insertAllianceVideoJob(
     enqueuedByHqUserId: string | null;
     scoreTarget?: string;
     status: string;
+    recordedDate?: string;
   },
 ): Promise<string> {
   const jobId = nanoid(16);
@@ -131,7 +133,8 @@ export async function insertAllianceVideoJob(
   await sql`
     INSERT INTO video_jobs (
       id, session_id, status, category, score_target, alliance_id,
-      enqueued_by_hq_user_id, ingest_method, pass_role, created_at, updated_at
+      enqueued_by_hq_user_id, ingest_method, pass_role, recorded_date,
+      created_at, updated_at
     ) VALUES (
       ${jobId},
       ${input.sessionId},
@@ -142,6 +145,7 @@ export async function insertAllianceVideoJob(
       ${input.enqueuedByHqUserId ?? null},
       ${"video"},
       ${"primary"},
+      ${input.recordedDate ?? null},
       ${now},
       ${now}
     )

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import {
   acceptInviteViaApi,
   attachAshedConnectionToSession,
+  clearE2eBypassUidClaims,
   createAllianceJoinCodeRow,
   createAllianceRosterMember,
   createAuthenticatedHqSession,
@@ -29,7 +30,7 @@ const E2E_WRONG_SERVER_UID = "1234567890121205";
 async function clearE2eWrongServerCommander(
   sql: ReturnType<typeof getE2eSql>,
 ) {
-  await sql`DELETE FROM commanders WHERE game_uid = ${E2E_WRONG_SERVER_UID}`;
+  await clearE2eBypassUidClaims(sql, [E2E_WRONG_SERVER_UID]);
 }
 
 test.describe("Member-link onboarding gate", () => {
@@ -136,11 +137,7 @@ test.describe("Member-link onboarding gate", () => {
     await page.getByRole("button", { name: /accept invite/i }).click();
 
     await expect(page).toHaveURL(/\/onboard/);
-    await page.getByRole("button", { name: /continue/i }).click();
-
-    await expect(
-      page.getByRole("heading", { name: /link your character/i }),
-    ).toBeVisible();
+    await continueFromWelcomeToMemberLinkForm(page);
     await expect(
       page.getByRole("heading", { name: /verify with ashed first/i }),
     ).toHaveCount(0);
@@ -250,12 +247,28 @@ async function seedUnlinkedMemberOnboardSession(sql: ReturnType<typeof getE2eSql
   return { accepted, email, alliance };
 }
 
+async function continueFromWelcomeToMemberLinkForm(
+  page: import("@playwright/test").Page,
+) {
+  const formHeading = page.getByRole("heading", {
+    name: /link your character/i,
+  });
+  const continueButton = page.getByRole("button", { name: /^continue$/i });
+  // Join-code redeem waits only for the /onboard URL. The welcome Continue
+  // button can be in the SSR HTML before the wizard hydrates, so a single
+  // click may be ignored and the Player UID field never appears.
+  await expect(async () => {
+    if (await formHeading.isVisible()) {
+      return;
+    }
+    await continueButton.click();
+    await expect(formHeading).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function openMemberLinkForm(page: import("@playwright/test").Page) {
   await page.goto("/onboard");
-  await page.getByRole("button", { name: /continue/i }).click();
-  await expect(
-    page.getByRole("heading", { name: /link your character/i }),
-  ).toBeVisible();
+  await continueFromWelcomeToMemberLinkForm(page);
 }
 
 function isMemberLinkSubmitResponse(res: import("@playwright/test").Response) {
@@ -276,7 +289,9 @@ async function submitUidThenConfirm(
   page: import("@playwright/test").Page,
   uid: string,
 ) {
-  await page.getByLabel(/player uid/i).fill(uid);
+  const uidField = page.getByLabel(/player uid/i);
+  await expect(uidField).toBeVisible();
+  await uidField.fill(uid);
   await page.getByRole("button", { name: /link my commander/i }).click();
   const confirm = page.getByRole("button", { name: /yes, that's me/i });
   await expect(confirm).toBeVisible();
@@ -300,6 +315,10 @@ async function submitUidAndReachHomeServerConfirm(
 }
 
 test.describe("Member-link onboarding outcomes", () => {
+  test.beforeEach(async () => {
+    await clearE2eBypassUidClaims(getE2eSql());
+  });
+
   test("invite roster miss on mismatched position server prompts home-server confirm", async ({
     page,
   }) => {
@@ -878,8 +897,7 @@ test.describe("Member-link onboarding outcomes", () => {
     await page.context().addCookies(playwrightAuthCookies(auth));
     await page.goto("/join");
     await redeemJoinCodeInPage(page, code, { expectUrl: /\/onboard/ });
-
-    await page.getByRole("button", { name: /continue/i }).click();
+    await continueFromWelcomeToMemberLinkForm(page);
     const response = await submitUidThenConfirm(page, "1234567890121203");
     expect(response.ok()).toBe(true);
     const body = (await response.json()) as { outcome?: string; message?: string };

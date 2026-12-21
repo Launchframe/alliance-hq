@@ -116,6 +116,12 @@ export type VsWeekPayload = {
   };
 };
 
+export type VsPlanPreviewWeekDay = {
+  date: string;
+  before: ConductorRule | null;
+  after: ConductorRule | null;
+};
+
 export type VsPlanPreview = {
   fingerprint: string;
   planVersion: number;
@@ -126,6 +132,11 @@ export type VsPlanPreview = {
     /** `null` = free choice after clearing a prior planned rule (e.g. undecided). */
     after: ConductorRule | null;
     clearConductorName: string | null;
+  }>;
+  /** Full Mon–Sun train weeks affected by the paint, for before/after confirm UI. */
+  trainWeeks: Array<{
+    weekStart: string;
+    days: VsPlanPreviewWeekDay[];
   }>;
   protectedDates: string[];
   scope: string;
@@ -144,3 +155,31 @@ export type TrustedVsResultEvidence = {
   reviewJobId?: string | null;
   reviewCaptureId?: string | null;
 };
+
+/**
+ * Apply an Ashed matchup import onto the week the officer is looking at
+ * without replacing plan, preferences, or day rules they may be editing.
+ */
+export function applyImportedVsMatchup(
+  current: VsWeekPayload,
+  imported: VsWeekPayload,
+): VsWeekPayload | null {
+  if (
+    current.weekStart !== imported.weekStart ||
+    current.scope !== imported.scope ||
+    current.contextScope !== imported.contextScope
+  ) {
+    return null;
+  }
+  return {
+    ...current,
+    matchup: imported.matchup,
+    points: imported.points,
+    pif: imported.pif,
+    pifError: imported.pifError,
+    canImportAshed: imported.canImportAshed,
+    ashedLinked: imported.ashedLinked,
+    memberScoreChecks: imported.memberScoreChecks,
+    allianceIdentity: imported.allianceIdentity,
+  };
+}

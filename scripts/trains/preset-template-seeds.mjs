@@ -20,6 +20,46 @@ const R4_ROTATION = { kind: "rank_pool", pool: "r4_plus", draw: "wheel" };
 const PIF_WEEKDAY = { kind: "price_is_freight", board: "weekday" };
 const PIF_HEAVY_HITTER = { kind: "price_is_freight", board: "heavy_hitter" };
 const DONATIONS_TOP = { kind: "donations_top" };
+const DONATIONS_TOP_10_PREV_WEEK = {
+  kind: "donations_top_n",
+  topN: 10,
+  window: "previous_week",
+};
+const RECOGNITION = { kind: "recognition" };
+const ALLIANCE_STAR = { kind: "alliance_star_mvp" };
+const THP_WEEK_GAIN = { kind: "thp_week_gain" };
+const CONSTRUCTION_BRANCH = {
+  kind: "week_role_branch",
+  push: THP_WEEK_GAIN,
+  economy: RECOGNITION,
+};
+const VS_TOP_10_VIP = { kind: "vs_top_n", topN: 10 };
+const CANYON_STORM_A = {
+  kind: "storm_top",
+  event: "canyon_storm",
+  team: "A",
+  category: "total",
+  topN: 1,
+};
+const CANYON_STORM_B = {
+  kind: "storm_top",
+  event: "canyon_storm",
+  team: "B",
+  category: "total",
+  topN: 1,
+};
+const STORM_MVP_A = {
+  kind: "storm_award",
+  event: "canyon_storm",
+  team: "A",
+  role: "mvp",
+};
+const STORM_MVP_B = {
+  kind: "storm_award",
+  event: "canyon_storm",
+  team: "B",
+  role: "mvp",
+};
 const EVENT_VIP = {
   kind: "event_scores",
   source: {
@@ -35,6 +75,7 @@ const EVENT_VIP = {
 };
 
 const conductorPicksVip = (conductorRule) => ({ conductorRule, vipRule: null });
+const withVip = (conductorRule, vipRule) => ({ conductorRule, vipRule });
 const R4_EVENT_VIP_DAY = { conductorRule: R4_ROTATION, vipRule: EVENT_VIP };
 const NO_RULES = { conductorRule: null, vipRule: { kind: "none" } };
 
@@ -110,6 +151,74 @@ export const PRESET_TEMPLATE_SEEDS = [
       conductorRule: DONATIONS_TOP,
       vipRule: { kind: "donations_second" },
     }),
+  },
+  {
+    key: "save_week",
+    name: "Save week",
+    days: {
+      mon: conductorPicksVip(ALLIANCE_STAR),
+      tue: withVip(CONSTRUCTION_BRANCH, DONATIONS_TOP_10_PREV_WEEK),
+      wed: conductorPicksVip(PIF_WEEKDAY),
+      thu: conductorPicksVip(PIF_WEEKDAY),
+      fri: conductorPicksVip(PIF_WEEKDAY),
+      sat: {
+        conductorRule: {
+          kind: "season_phase_branch",
+          season: PIF_WEEKDAY,
+          offSeason: CANYON_STORM_A,
+        },
+        vipRule: {
+          kind: "season_phase_branch",
+          season: null,
+          offSeason: STORM_MVP_A,
+        },
+      },
+      sun: NO_RULES,
+    },
+  },
+  {
+    key: "competition_week",
+    name: "Competition week",
+    days: {
+      mon: conductorPicksVip(ALLIANCE_STAR),
+      tue: withVip(CONSTRUCTION_BRANCH, DONATIONS_TOP_10_PREV_WEEK),
+      wed: withVip(VS_TOP_1, VS_TOP_10_VIP),
+      thu: withVip(VS_TOP_1, VS_TOP_10_VIP),
+      fri: withVip(VS_TOP_1, VS_TOP_10_VIP),
+      sat: {
+        conductorRule: VS_TOP_1,
+        vipRule: {
+          kind: "season_phase_branch",
+          season: VS_TOP_10_VIP,
+          offSeason: null,
+        },
+      },
+      sun: NO_RULES,
+    },
+  },
+  {
+    key: "second_train_week",
+    name: "Second train week",
+    days: {
+      mon: conductorPicksVip(R4_ROTATION),
+      tue: conductorPicksVip(R4_ROTATION),
+      wed: conductorPicksVip(R4_ROTATION),
+      thu: conductorPicksVip(R4_ROTATION),
+      fri: conductorPicksVip(RECOGNITION),
+      sat: {
+        conductorRule: {
+          kind: "season_phase_branch",
+          season: RECOGNITION,
+          offSeason: CANYON_STORM_B,
+        },
+        vipRule: {
+          kind: "season_phase_branch",
+          season: null,
+          offSeason: STORM_MVP_B,
+        },
+      },
+      sun: NO_RULES,
+    },
   },
   {
     key: "custom",

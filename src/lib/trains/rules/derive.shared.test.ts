@@ -4,6 +4,7 @@ import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
 import {
   canSpinConductorForRule,
   canSpinVipForRule,
+  conductorRuleDrawsPairedVip,
   conductorRuleAppliesMinimums,
   conductorRuleNeedsWheel,
   conductorRulePoolType,
@@ -207,7 +208,34 @@ describe("wheel and pool derivation", () => {
     expect(canSpinConductorForRule(VS_TOP_10, true)).toBe(false);
   });
 
-  it("requires a lock before the VIP spins", () => {
+  it("draws a paired VIP only for VS Save Days with a free-choice VIP", () => {
+    expect(
+      conductorRuleDrawsPairedVip({
+        conductorRule: PIF_WEEKDAY,
+        vipRule: null,
+      }),
+    ).toBe(true);
+    expect(
+      conductorRuleDrawsPairedVip({
+        conductorRule: PIF_HH,
+        vipRule: null,
+      }),
+    ).toBe(false);
+    expect(
+      conductorRuleDrawsPairedVip({
+        conductorRule: PIF_WEEKDAY,
+        vipRule: { kind: "none" },
+      }),
+    ).toBe(false);
+    expect(
+      conductorRuleDrawsPairedVip({
+        conductorRule: VS_TOP_10,
+        vipRule: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("requires a conductor before VIP wheel spins", () => {
     expect(canSpinVipForRule({ kind: "donations_second" }, false)).toBe(false);
     expect(canSpinVipForRule({ kind: "donations_second" }, true)).toBe(true);
     expect(canSpinVipForRule({ kind: "none" }, true)).toBe(false);
@@ -331,6 +359,31 @@ describe("isMemberEligibleForConductorRule", () => {
         ...onRoster,
         allianceRank: 4,
         rule: PIF_WEEKDAY,
+      }),
+    ).toBe(false);
+  });
+
+  it("limits Recognition awards to R3", () => {
+    const recognition = { kind: "recognition" } as ConductorRule;
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 3,
+        rule: recognition,
+      }),
+    ).toBe(true);
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 4,
+        rule: recognition,
+      }),
+    ).toBe(false);
+    expect(
+      isMemberEligibleForConductorRule({
+        ...onRoster,
+        allianceRank: 5,
+        rule: recognition,
       }),
     ).toBe(false);
   });

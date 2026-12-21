@@ -15,8 +15,13 @@ import { AdminReprocessDialog } from "@/components/admin/AdminReprocessDialog";
 import { AppSelect } from "@/components/ui/AppSelect";
 import { ReviewSegmentedToggle } from "@/components/ui/ReviewSegmentedToggle";
 import { Dialog } from "@/components/ui/dialog";
+import { ScoresReadySpinDialog } from "@/components/trains/ScoresReadySpinDialog";
 import { useAccountTimezone } from "@/components/timezone/TimezoneProvider";
 import { useVideoJob } from "@/components/video/VideoJobEventsProvider";
+import {
+  DayCoverageNotice,
+  useDayCoverage,
+} from "@/components/video/DayCoverageNotice";
 import {
   canReprocessVideoJob,
   resolveReprocessGateStatus,
@@ -33,9 +38,12 @@ import {
   isAshedEventAutoCreateId,
 } from "@/lib/video/ashed-event-review-options.shared";
 import {
+  blankScoreSupersededRowIds,
   duplicateMemberRowIds,
   findDuplicateMemberAssignments,
-  liveScoreConflictRowIds,
+  groupSiblingRowsTogether,
+  liveScoreConflictGroups,
+  mergeSiblingGroups,
 } from "@/lib/video/review-validation";
 import {
   findScoreGhostClusters,
@@ -53,7 +61,11 @@ import {
 } from "@/lib/video/score-targets";
 import { isWarzoneEvidenceTarget } from "@/lib/video/warzone-evidence.shared";
 import { EventEvidenceReview } from "@/components/video/EventEvidenceReview";
-import { parseVideoUploadRecordedDateParam, parseVideoUploadReturnToParam } from "@/lib/video/score-target-nav";
+import {
+  parseVideoUploadRecordedDateParam,
+  parseVideoUploadReturnToParam,
+} from "@/lib/video/score-target-nav";
+import { buildTrainsScoresReadyReturnPath } from "@/lib/trains/guided-video-upload.shared";
 import {
   defaultVsPerformanceRecordedDate,
   coerceVsPerformanceRecordedDate,
@@ -69,6 +81,7 @@ import {
 } from "@/lib/video/vs-day6-derivation.shared";
 import { formatBrowserLocalDateTime } from "@/lib/timezone/format";
 import { getServerCalendarDate } from "@/lib/trains/game-time";
+import { parseConductorSpinOfferPayload } from "@/lib/trains/conductor-spin-after-vs-scores.shared";
 import type { VideoProcessTimings } from "@/lib/analytics/video-pipeline";
 import { buildMemberMatchSelectOptions } from "@/lib/video/member-select-options";
 import { memberMatchConfidenceBorderClass } from "@/lib/video/member-match-confidence-class";
@@ -412,9 +425,14 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const presetRecordedDate = parseVideoUploadRecordedDateParam(
     searchParams.get("recordedDate") ?? undefined,
   );
-  const postSubmitReturnTo = parseVideoUploadReturnToParam(
+  const requestedReturnTo = parseVideoUploadReturnToParam(
     searchParams.get("returnTo"),
   );
+  const [trainSpinDate, setTrainSpinDate] = useState<string | null>(null);
+  const postSubmitReturnTo =
+    trainSpinDate && !requestedReturnTo?.startsWith("/trains")
+      ? buildTrainsScoresReadyReturnPath(trainSpinDate)
+      : requestedReturnTo;
   const { showExperienceFeedback } = useFeedback();
   const liveJob = useVideoJob(jobId);
 
@@ -438,11 +456,17 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [hqEventId, setHqEventId] = useState("");
   const [boardKey, setBoardKey] = useState("");
   const [team, setTeam] = useState<"A" | "B">("A");
+  const [stormCategory, setStormCategory] = useState<
+    "total" | "capture" | "gathering" | "kills"
+  >("total");
   const [matchOutcome, setMatchOutcome] =
     useState<DesertStormMatchOutcome>("pending");
   const [opponentServer, setOpponentServer] = useState("");
   const [opponentTag, setOpponentTag] = useState("");
   const [opponentName, setOpponentName] = useState("");
+  const [opponentLockedFromMatchup, setOpponentLockedFromMatchup] =
+    useState(false);
+  const [opponentUnlockEdit, setOpponentUnlockEdit] = useState(false);
   const [matchOursTotal, setMatchOursTotal] = useState<number | null>(null);
   const [matchTheirsTotal, setMatchTheirsTotal] = useState<number | null>(
     null,
@@ -455,7 +479,18 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [recordedDate, setRecordedDate] = useState(
     () => presetRecordedDate ?? getServerCalendarDate(),
   );
-  const [stormOverlapWarning, setStormOverlapWarning] = useState(false);
+  const dayCoverageSearch =
+    viewMode === "review" && recordedDate && scoreTargetMeta
+      ? new URLSearchParams({
+          scoreTarget: scoreTargetMeta.id,
+          recordedDate,
+          excludeJobId: jobId,
+          ...(scoreTargetMeta.showTeamSelector ? { team } : {}),
+          ...(eventId ? { eventId } : {}),
+        }).toString()
+      : null;
+  const dayCoverageByDate = useDayCoverage(dayCoverageSearch);
+  const dayCoverage = recordedDate ? dayCoverageByDate[recordedDate] ?? null : null;
   const [vsDay6CoverageTotals, setVsDay6CoverageTotals] = useState<
     Record<string, VsDay6Coverage> | null
   >(null);
@@ -479,6 +514,13 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [scoreboardMemberBusy, setScoreboardMemberBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorConnectUrl, setErrorConnectUrl] = useState<string | null>(null);
+  const [invalidMemberNames, setInvalidMemberNames] = useState<string[] | null>(
+    null,
+  );
+  const [rosterRefreshBusy, setRosterRefreshBusy] = useState(false);
+  const [rosterRefreshNotice, setRosterRefreshNotice] = useState<string | null>(
+    null,
+  );
   const actionErrorAnchorRef = useRef<HTMLDivElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [overlappingLockedConfirmOpen, setOverlappingLockedConfirmOpen] =
@@ -493,6 +535,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [addingRowBusy, setAddingRowBusy] = useState<ManualRowPosition | null>(
     null,
   );
+  const pendingAddedRowIdRef = useRef<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [timings, setTimings] = useState<VideoProcessTimings | null>(null);
   const [dedupeReport, setDedupeReport] = useState<DedupeReport | null>(null);
@@ -530,6 +573,10 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   /** Hold review→event redirect while success/rating UI is on screen. */
   const [holdEventRedirect, setHoldEventRedirect] = useState(false);
   const holdEventRedirectTimeoutRef = useRef<number | null>(null);
+  const [conductorSpinOffer, setConductorSpinOffer] = useState<{
+    trainDate: string;
+    href: string;
+  } | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [groupInfo, setGroupInfo] = useState<GroupInfo | null>(null);
   const [showComparisonPrompt, setShowComparisonPrompt] = useState(false);
@@ -721,6 +768,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     useState<VsVideoContext | null>(null);
   const tEvidence = useTranslations("vsPerformance.videoEvidence");
   const tVp = useTranslations("vsPerformance");
+  const tReport = useTranslations("vsPerformance.report");
 
   function requestVsContextChange(next: VsVideoContext) {
     const evidence = vsEvidenceController.state?.evidence;
@@ -756,6 +804,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   useEffect(() => {
     if (jobStatus === "loading") return;
     if (holdEventRedirect) return;
+    if (conductorSpinOffer) return;
     if (
       isVsPerformanceTarget &&
       !isSpreadsheetIngest &&
@@ -780,6 +829,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       router.replace(`/tools/video-upload/${jobId}/review${search}`);
     }
   }, [
+    conductorSpinOffer,
     holdEventRedirect,
     jobId,
     jobStatus,
@@ -866,6 +916,47 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   function setActionError(message: string, connectUrl?: string) {
     setError(message);
     setErrorConnectUrl(connectUrl ?? null);
+  }
+
+  function openInvalidMemberPrompt(names: string[]) {
+    setInvalidMemberNames(names);
+    setRosterRefreshNotice(null);
+  }
+
+  async function refreshRosterFromAshed() {
+    if (rosterRefreshBusy) return;
+    setRosterRefreshBusy(true);
+    setRosterRefreshNotice(null);
+    try {
+      const res = await fetch("/api/members?refresh=1");
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        members?: MemberOption[];
+      };
+      if (!res.ok) {
+        setRosterRefreshNotice(data.error ?? t("invalidMemberRefreshFailed"));
+        return;
+      }
+      if (Array.isArray(data.members)) {
+        setMembers((current) => {
+          const byId = new Map(current.map((member) => [member.id, member]));
+          for (const member of data.members ?? []) {
+            if (!member?.id || !member.current_name) continue;
+            byId.set(member.id, {
+              id: member.id,
+              current_name: member.current_name,
+              previous_names: member.previous_names,
+            });
+          }
+          return [...byId.values()];
+        });
+      }
+      setRosterRefreshNotice(t("invalidMemberRefreshed"));
+    } catch {
+      setRosterRefreshNotice(t("invalidMemberRefreshFailed"));
+    } finally {
+      setRosterRefreshBusy(false);
+    }
   }
 
   const rematchMembers = useCallback(async () => {
@@ -959,6 +1050,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               theirsTotal?: number | null;
               filledFromOcr?: boolean;
             };
+            stormCategory?: "total" | "capture" | "gathering" | "kills" | null;
           };
           detectedBankContext?: DetectedBankContext | null;
           dedupeReport?: unknown;
@@ -977,6 +1069,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           };
           expectedRowCount?: number | null;
           vsEvidence?: VsVideoEvidenceResponse | null;
+          weekOpponent?: {
+            opponentName: string | null;
+            opponentTag: string | null;
+            opponentServer: number | null;
+          } | null;
           shadowPassInFlight?: boolean;
           devShadowUx?: {
             forceInadequate?: boolean;
@@ -1099,6 +1196,14 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         setMatchOursTotal(ocrHeader.oursTotal);
         setMatchTheirsTotal(ocrHeader.theirsTotal);
         setMatchFilledFromOcr(ocrHeader.filledFromOcr);
+        if (
+          data.parseSession?.stormCategory === "capture" ||
+          data.parseSession?.stormCategory === "gathering" ||
+          data.parseSession?.stormCategory === "kills" ||
+          data.parseSession?.stormCategory === "total"
+        ) {
+          setStormCategory(data.parseSession.stormCategory);
+        }
         if (restored.form) {
           setEventId(restored.form.eventId);
           setHqEventId(restored.form.hqEventId);
@@ -1173,9 +1278,36 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 : data.job?.recordedDate ? coerceVsPerformanceRecordedDate(data.job.recordedDate, storedPeriod) : defaultVsPerformanceRecordedDate(storedPeriod));
           }
           setMatchOutcome(ocrHeader.outcome);
-          setOpponentServer(ocrHeader.opponentServer);
-          setOpponentTag(ocrHeader.opponentTag);
-          setOpponentName(ocrHeader.opponentName);
+          const weekOpp = data.weekOpponent;
+          const useWeekOpp =
+            loadedIsVs &&
+            weekOpp &&
+            (weekOpp.opponentName ||
+              weekOpp.opponentTag ||
+              weekOpp.opponentServer != null);
+          if (useWeekOpp && weekOpp) {
+            setOpponentServer(
+              weekOpp.opponentServer != null
+                ? String(weekOpp.opponentServer)
+                : "",
+            );
+            setOpponentTag(weekOpp.opponentTag ?? "");
+            setOpponentName(weekOpp.opponentName ?? "");
+            setOpponentLockedFromMatchup(true);
+            setOpponentUnlockEdit(false);
+          } else {
+            setOpponentServer(ocrHeader.opponentServer);
+            setOpponentTag(ocrHeader.opponentTag);
+            setOpponentName(ocrHeader.opponentName);
+            setOpponentLockedFromMatchup(Boolean(
+              loadedIsVs &&
+                weekOpp &&
+                (weekOpp.opponentName ||
+                  weekOpp.opponentTag ||
+                  weekOpp.opponentServer != null),
+            ));
+            setOpponentUnlockEdit(false);
+          }
         }
         setDraftRestored(restored.restored);
         markAutosaveReady(draftDirtyVersionRef.current, restored.savedAt);
@@ -1432,58 +1564,6 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     recordedDate,
     t,
     eventListRetryNonce,
-  ]);
-
-  useEffect(() => {
-    if (
-      viewMode !== "review" ||
-      !scoreTargetMeta?.showTeamSelector ||
-      !recordedDate
-    ) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      team,
-      recordedDate,
-    });
-    if (eventId) {
-      params.set("eventId", eventId);
-    }
-
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/tools/video-upload/${jobId}/score-overlap?${params.toString()}`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) {
-          if (!controller.signal.aborted) {
-            setStormOverlapWarning(false);
-          }
-          return;
-        }
-        const data = (await res.json()) as { overlaps?: boolean };
-        if (!controller.signal.aborted) {
-          setStormOverlapWarning(Boolean(data.overlaps));
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (!controller.signal.aborted) {
-          setStormOverlapWarning(false);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [
-    viewMode,
-    scoreTargetMeta?.showTeamSelector,
-    jobId,
-    eventId,
-    team,
-    recordedDate,
   ]);
 
   useEffect(() => {
@@ -1836,9 +1916,28 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     scoreTargetMeta?.id ?? "",
   );
 
+  const blankSupersededRowIds = useMemo(() => {
+    if (
+      scoreTargetMeta?.showRosterColumns ||
+      scoreTargetMeta?.showDepositSlipColumns ||
+      scoreTargetMeta?.showScoreColumn === false ||
+      isFrontlineTarget
+    ) {
+      return new Set<string>();
+    }
+    return blankScoreSupersededRowIds(rows.filter((r) => !r.deleted));
+  }, [
+    rows,
+    scoreTargetMeta?.showRosterColumns,
+    scoreTargetMeta?.showDepositSlipColumns,
+    scoreTargetMeta?.showScoreColumn,
+    isFrontlineTarget,
+  ]);
+
   const activeRows = useMemo(
-    () => rows.filter((r) => !r.deleted),
-    [rows],
+    () =>
+      rows.filter((r) => !r.deleted && !blankSupersededRowIds.has(r.id)),
+    [rows, blankSupersededRowIds],
   );
 
   const depositSlipDisplayRows = useMemo(() => {
@@ -1895,20 +1994,38 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     [issueNavScrollOffsetPx],
   );
 
+  // Keep load order and explicit Sort leaderboard order. Re-sorting on each
+  // score keystroke moves the row under the caret; the # column still updates.
   const filteredRows = useMemo(() => {
-    const filtered = filterQuery.trim()
-      ? activeRows.filter(
-          (r) =>
-            r.ocrName.toLowerCase().includes(filterQuery.toLowerCase()) ||
-            (r.memberName?.toLowerCase().includes(filterQuery.toLowerCase()) ??
-              false),
-        )
-      : activeRows;
-    if (scoreTargetMeta?.showReviewRowNumber) {
-      return sortReviewRowsByScoreDesc(filtered);
-    }
-    return filtered;
-  }, [activeRows, filterQuery, scoreTargetMeta?.showReviewRowNumber]);
+    if (!filterQuery.trim()) return activeRows;
+    const query = filterQuery.toLowerCase();
+    return activeRows.filter(
+      (r) =>
+        r.ocrName.toLowerCase().includes(query) ||
+        (r.memberName?.toLowerCase().includes(query) ?? false),
+    );
+  }, [activeRows, filterQuery]);
+
+  useEffect(() => {
+    const rowId = pendingAddedRowIdRef.current;
+    if (!rowId) return;
+    const frame = requestAnimationFrame(() => {
+      if (pendingAddedRowIdRef.current !== rowId) return;
+      pendingAddedRowIdRef.current = null;
+      scrollToReviewRow(rowId, issueNavScrollOffsetPx);
+      const escaped =
+        typeof CSS !== "undefined" && "escape" in CSS
+          ? CSS.escape(rowId)
+          : rowId.replace(/"/g, '\\"');
+      const rowEl = document.querySelector(
+        `[data-review-row-id="${escaped}"]`,
+      );
+      rowEl
+        ?.querySelector<HTMLInputElement>("[data-review-score-input]")
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, issueNavScrollOffsetPx]);
 
   const reviewFilterCount = useMemo(() => {
     if (scoreTargetMeta?.showDepositSlipColumns) {
@@ -2117,6 +2234,29 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     [activeRows],
   );
 
+  const scoreConflictGroups = useMemo(
+    () => {
+      if (scoreTargetMeta?.showScoreColumn === false || isFrontlineTarget) {
+        return [];
+      }
+      return liveScoreConflictGroups(
+        activeRows.map((row) => ({
+          id: row.id,
+          memberId: row.memberId,
+          ocrName: row.ocrName,
+          score: row.score,
+        })),
+        allianceTag,
+      );
+    },
+    [
+      activeRows,
+      allianceTag,
+      scoreTargetMeta?.showScoreColumn,
+      isFrontlineTarget,
+    ],
+  );
+
   const liveScoreConflictIds = useMemo(
     () => {
       if (scoreTargetMeta?.showScoreColumn === false) {
@@ -2135,21 +2275,14 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           allianceTag,
         );
       }
-      return liveScoreConflictRowIds(
-        activeRows.map((row) => ({
-          id: row.id,
-          memberId: row.memberId,
-          ocrName: row.ocrName,
-          score: row.score,
-        })),
-        allianceTag,
-      );
+      return new Set(scoreConflictGroups.flatMap((group) => group.conflictRowIds));
     },
     [
       activeRows,
       allianceTag,
       scoreTargetMeta?.showScoreColumn,
       isFrontlineTarget,
+      scoreConflictGroups,
     ],
   );
 
@@ -2262,15 +2395,32 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       ? depositSlipValidation.duplicateRowIds
       : scoreDuplicateRowIds;
 
+  const reviewSiblingGroups = useMemo(
+    () =>
+      mergeSiblingGroups([
+        ...duplicateMemberIssues.map((issue) => issue.rowIds),
+        ...scoreConflictGroups.map((group) => group.rowIds),
+      ]),
+    [duplicateMemberIssues, scoreConflictGroups],
+  );
+
+  const reviewTableRows = useMemo(
+    () => groupSiblingRowsTogether(filteredRows, reviewSiblingGroups),
+    [filteredRows, reviewSiblingGroups],
+  );
+
   const allReviewRowIds = useMemo(() => {
     if (scoreTargetMeta?.showDepositSlipColumns) {
       return depositSlipRowsForUi.map((row) => row.id);
     }
-    return activeRows.map((row) => row.id);
+    return groupSiblingRowsTogether(activeRows, reviewSiblingGroups).map(
+      (row) => row.id,
+    );
   }, [
     scoreTargetMeta?.showDepositSlipColumns,
     depositSlipRowsForUi,
     activeRows,
+    reviewSiblingGroups,
   ]);
 
   const reviewProblemRowIds = useMemo(() => {
@@ -2432,9 +2582,12 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const comparisonRows = useMemo(
     () =>
       rows.filter(
-        (row) => !row.deleted && !scoreGhostDiscardRowIds.has(row.id),
+        (row) =>
+          !row.deleted &&
+          !scoreGhostDiscardRowIds.has(row.id) &&
+          !blankSupersededRowIds.has(row.id),
       ),
-    [rows, scoreGhostDiscardRowIds],
+    [rows, scoreGhostDiscardRowIds, blankSupersededRowIds],
   );
 
   const comparisonComplete = useMemo(
@@ -2536,6 +2689,22 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     }
     setRows((prev) =>
       prev.map((r) => (r.id === id ? { ...r, deleted: 1 } : r)),
+    );
+  }
+
+  function keepRowDiscardSiblings(keepId: string) {
+    const group = reviewSiblingGroups.find((ids) => ids.includes(keepId));
+    if (!group) return;
+    const discardIds = new Set(group.filter((id) => id !== keepId));
+    if (discardIds.size === 0) return;
+    markDraftDirty();
+    if (isFrontlineTarget) {
+      setServerFrontlineIssues((prev) =>
+        prev.filter((issue) => !discardIds.has(issue.id)),
+      );
+    }
+    setRows((prev) =>
+      prev.map((r) => (discardIds.has(r.id) ? { ...r, deleted: 1 } : r)),
     );
   }
 
@@ -2686,7 +2855,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       const isDepositSlip = scoreTargetMeta?.showDepositSlipColumns;
       const usesOcrFeedback = isVsPerformanceTarget || isAllianceKillsVideoTarget(scoreTargetMeta?.id ?? "");
       if (usesOcrFeedback) {
-        const signature = JSON.stringify([jobId, scoreTargetMeta?.id, isVsPerformanceTarget ? vsSafeRecordedDate : recordedDate, isVsPerformanceTarget ? vsPeriod : null, vsMatchReview ?? null, rows.map((row) => [row.id, row.ocrName, row.score, row.memberId, row.memberName, row.rank, row.deleted, row.frameIndex, scoreGhostDiscardRowIds.has(row.id)])]);
+        const signature = JSON.stringify([jobId, scoreTargetMeta?.id, isVsPerformanceTarget ? vsSafeRecordedDate : recordedDate, isVsPerformanceTarget ? vsPeriod : null, vsMatchReview ?? null, rows.map((row) => [row.id, row.ocrName, row.score, row.memberId, row.memberName, row.rank, row.deleted, row.frameIndex, scoreGhostDiscardRowIds.has(row.id), blankSupersededRowIds.has(row.id)])]);
         if (!scoreSubmissionRequestId.current || scoreSubmissionSignature.current !== signature) {
           scoreSubmissionRequestId.current = crypto.randomUUID();
           scoreSubmissionSignature.current = signature;
@@ -2704,6 +2873,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           hqEventId: scoreTargetMeta?.usesHqEvents ? hqEventId : undefined,
           boardKey: needsBoardPicker ? boardKey : undefined,
           team: scoreTargetMeta?.showTeamSelector ? team : undefined,
+          stormCategory:
+            scoreTargetMeta?.id === "desert-storm" ||
+            scoreTargetMeta?.id === "canyon-storm"
+              ? stormCategory
+              : undefined,
           matchOutcome: scoreTargetMeta?.showMatchOutcome
             ? matchOutcome
             : undefined,
@@ -2779,7 +2953,10 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                       : {}),
                     ocrName: usesOcrFeedback ? source.ocrName : undefined,
                     frameIndex: usesOcrFeedback ? source.frameIndex : undefined,
-                    deleted: source.deleted === 1 || (!usesOcrFeedback && autoDiscardScoreGhost),
+                    deleted:
+                      source.deleted === 1 ||
+                      blankSupersededRowIds.has(source.id) ||
+                      (!usesOcrFeedback && autoDiscardScoreGhost),
                   };
           }),
         }),
@@ -2788,6 +2965,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         error?: string;
         code?: string;
         connectUrl?: string;
+        memberNames?: string[];
         submitted?: number;
         storage?: string;
         syncStatus?: string;
@@ -2802,6 +2980,8 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         vsEvidence?: VsVideoEvidenceResponse;
         matchResultsSaved?: boolean;
         matchSyncStatus?: string;
+        trainSpinDate?: string | null;
+        conductorSpin?: unknown;
       };
       if (!res.ok) {
         if (data.code === "ashed_not_connected") {
@@ -2810,6 +2990,22 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           setActionError(
             data.error ?? tc("uploadFailed"),
             data.connectUrl ?? buildConnectHref(reviewPath),
+          );
+          return;
+        }
+        if (data.code === "invalid_member") {
+          const names = Array.isArray(data.memberNames)
+            ? data.memberNames.filter(
+                (name): name is string =>
+                  typeof name === "string" && name.trim().length > 0,
+              )
+            : [];
+          openInvalidMemberPrompt(names);
+          setActionError(
+            data.error ??
+              (names.length > 0
+                ? t("invalidMemberBody", { names: names.join(", ") })
+                : t("invalidMemberBodyUnnamed")),
           );
           return;
         }
@@ -2861,10 +3057,16 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       }
       clearDraft();
       setServerFrontlineIssues([]);
-      if (scoreGhostDiscardRowIds.size > 0) {
+      if (!isEventView && typeof data.trainSpinDate === "string") {
+        setTrainSpinDate(data.trainSpinDate);
+      }
+      if (scoreGhostDiscardRowIds.size > 0 || blankSupersededRowIds.size > 0) {
         setRows((prev) =>
           prev.map((row) =>
-            scoreGhostDiscardRowIds.has(row.id) ? { ...row, deleted: 1 } : row,
+            scoreGhostDiscardRowIds.has(row.id) ||
+            blankSupersededRowIds.has(row.id)
+              ? { ...row, deleted: 1 }
+              : row,
           ),
         );
       }
@@ -2884,6 +3086,10 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 ? t("killsSubmitSuccess", { count: data.submitted ?? 0 })
                 : t("submitSuccess", { count: data.submitted ?? 0 }),
       );
+      const spinOffer = parseConductorSpinOfferPayload(data.conductorSpin);
+      if (spinOffer) {
+        setConductorSpinOffer(spinOffer);
+      }
       // Stay on review through success + OCR rating; event redirect resumes after.
       if (!isEventView) {
         setHoldEventRedirect(true);
@@ -2903,7 +3109,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       }
       if (!isEventView && !jobRating) {
         setShowRatingPrompt(true);
-      } else if (!isEventView) {
+      } else if (!isEventView && !spinOffer) {
         if (holdEventRedirectTimeoutRef.current != null) {
           window.clearTimeout(holdEventRedirectTimeoutRef.current);
         }
@@ -3068,6 +3274,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
       }
       const data = (await res.json()) as { row: ParsedRow };
       markDraftDirty();
+      pendingAddedRowIdRef.current = data.row.id;
       if (scoreTargetMeta?.showReviewRowNumber) {
         setRows((prev) =>
           position === "start" ? [data.row, ...prev] : [...prev, data.row],
@@ -3419,6 +3626,32 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               }}
             />
           ) : null}
+          {scoreTargetMeta?.id === "desert-storm" ||
+          scoreTargetMeta?.id === "canyon-storm" ? (
+            <ReviewSegmentedToggle
+              size="sm"
+              ariaLabel={t("stormCategoryLabel")}
+              value={stormCategory}
+              options={[
+                { value: "total", label: t("stormCategoryTotal") },
+                { value: "capture", label: t("stormCategoryCapture") },
+                { value: "gathering", label: t("stormCategoryGathering") },
+                { value: "kills", label: t("stormCategoryKills") },
+              ]}
+              onChange={(next) => {
+                if (
+                  next !== "total" &&
+                  next !== "capture" &&
+                  next !== "gathering" &&
+                  next !== "kills"
+                ) {
+                  return;
+                }
+                markDraftDirty();
+                setStormCategory(next);
+              }}
+            />
+          ) : null}
           {showScoreboardMemberActions && scoreboardCreateIds.length > 0 ? (
             <button
               type="button"
@@ -3688,6 +3921,34 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
             <span className="mb-1 block text-hq-fg-muted">
               {t("opponentSection")}
             </span>
+            {isVsPerformanceTarget &&
+            opponentLockedFromMatchup &&
+            !opponentUnlockEdit ? (
+              <div
+                className="mb-3 rounded-lg border border-hq-border bg-hq-surface px-3 py-2"
+                data-testid="vs-opponent-locked"
+              >
+                <p className="text-sm font-medium text-hq-fg">
+                  {tReport("opponentLocked")}
+                </p>
+                <p className="mt-1 text-xs text-hq-fg-muted">
+                  {tReport("opponentHint")}
+                </p>
+                <p className="mt-2 text-sm text-hq-fg">
+                  {[opponentTag, opponentName, opponentServer]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-medium text-hq-accent hover:underline"
+                  onClick={() => setOpponentUnlockEdit(true)}
+                  data-testid="vs-opponent-change"
+                >
+                  {tReport("opponentChange")}
+                </button>
+              </div>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="block text-sm">
                 <span className="mb-1 block text-hq-fg-muted">
@@ -3716,6 +3977,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                   type="text"
                   inputMode="numeric"
                   value={opponentServer}
+                  readOnly={
+                    isVsPerformanceTarget &&
+                    opponentLockedFromMatchup &&
+                    !opponentUnlockEdit
+                  }
                   onChange={(e) => {
                     markDraftDirty();
                     setOpponentServer(e.target.value);
@@ -3732,6 +3998,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 <input
                   type="text"
                   value={opponentTag}
+                  readOnly={
+                    isVsPerformanceTarget &&
+                    opponentLockedFromMatchup &&
+                    !opponentUnlockEdit
+                  }
                   onChange={(e) => {
                     markDraftDirty();
                     setOpponentTag(e.target.value);
@@ -3748,6 +4019,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 <input
                   type="text"
                   value={opponentName}
+                  readOnly={
+                    isVsPerformanceTarget &&
+                    opponentLockedFromMatchup &&
+                    !opponentUnlockEdit
+                  }
                   onChange={(e) => {
                     markDraftDirty();
                     setOpponentName(e.target.value);
@@ -3931,30 +4207,12 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         </div>
       ) : null}
 
-      {stormOverlapWarning &&
-      viewMode === "review" &&
-      scoreTargetMeta?.showTeamSelector ? (
+      {viewMode === "review" && dayCoverage ? (
         <div
           role="status"
-          className="rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3 text-sm text-hq-warning"
+          className="rounded-xl border border-hq-warning/40 bg-hq-warning/10 px-4 py-3"
         >
-          <p>
-            {t("existingStormScoresWarning", {
-              eventName:
-                events.find((ev) => ev.id === eventId)?.label ??
-                eventTypeLabel ??
-                t("eventLabel"),
-              team: team === "B" ? "B" : "A",
-            })}
-          </p>
-          <p className="mt-2">
-            <Link
-              href={`/data-management?scoreTarget=${encodeURIComponent(scoreTargetMeta.id)}&recordedDate=${encodeURIComponent(recordedDate)}`}
-              className="font-medium underline underline-offset-2"
-            >
-              {t("openDataManagement")}
-            </Link>
-          </p>
+          <DayCoverageNotice coverage={dayCoverage} />
         </div>
       ) : null}
 
@@ -4360,7 +4618,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
             </tr>
           </thead>
           <tbody>
-            {filteredRows.map((row) => {
+            {reviewTableRows.map((row) => {
               const isDuplicateMember = duplicateRowIds.has(row.id);
               const isScoreConflict = liveScoreConflictIds.has(row.id);
               const isScoreGhost = scoreGhostDiscardRowIds.has(row.id);
@@ -4470,6 +4728,19 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                     <p className="mt-1 text-xs text-hq-danger">
                       {t("duplicateMemberRow")}
                     </p>
+                  ) : null}
+                  {(isScoreConflict || isDuplicateMember) &&
+                  reviewSiblingGroups.some((ids) => ids.includes(row.id)) ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        keepRowDiscardSiblings(row.id);
+                      }}
+                      className="mt-1 text-left text-xs font-medium text-hq-accent underline underline-offset-2 hover:text-hq-fg"
+                    >
+                      {t("keepRowDiscardOthers")}
+                    </button>
                   ) : null}
                   {isScoreGhost ? (
                     <p className="mt-1 text-xs text-[#58a6ff]">
@@ -4587,6 +4858,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                           type="text"
                           inputMode="numeric"
                           aria-label={t("colScore")}
+                          data-review-score-input=""
                           value={row.score ?? ""}
                           onChange={(e) =>
                             updateRow(row.id, { score: e.target.value })
@@ -4802,11 +5074,30 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               window.clearTimeout(holdEventRedirectTimeoutRef.current);
               holdEventRedirectTimeoutRef.current = null;
             }
-            setHoldEventRedirect(false);
+            if (!conductorSpinOffer) {
+              setHoldEventRedirect(false);
+            }
           }}
           onRate={persistJobRating}
         />
       ) : null}
+
+      <ScoresReadySpinDialog
+        open={conductorSpinOffer != null && !showRatingPrompt}
+        onDismiss={() => {
+          setConductorSpinOffer(null);
+          setHoldEventRedirect(false);
+        }}
+        onSpin={() => {
+          const href = conductorSpinOffer?.href;
+          setConductorSpinOffer(null);
+          if (href) {
+            router.replace(href);
+            return;
+          }
+          setHoldEventRedirect(false);
+        }}
+      />
 
       {showComparisonSheet && groupInfo?.group?.comparisonJson ? (
         <PassComparisonSheet
@@ -4915,6 +5206,48 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               {submitting
                 ? t("submitting")
                 : t("depositSlipOverlappingLockedConfirmSave")}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+      <Dialog
+        open={invalidMemberNames != null}
+        onOpenChange={(open) => {
+          if (!open) setInvalidMemberNames(null);
+        }}
+        title={t("invalidMemberTitle")}
+        data-testid="invalid-member-roster-dialog"
+      >
+        <div className="flex max-w-lg flex-col gap-4">
+          <h2 className="text-lg font-semibold text-hq-fg">
+            {t("invalidMemberTitle")}
+          </h2>
+          <p className="text-sm text-hq-fg-muted">
+            {invalidMemberNames && invalidMemberNames.length > 0
+              ? t("invalidMemberBody", {
+                  names: invalidMemberNames.join(", "),
+                })
+              : t("invalidMemberBodyUnnamed")}
+          </p>
+          {rosterRefreshNotice ? (
+            <p className="text-sm text-hq-fg" role="status">
+              {rosterRefreshNotice}
+            </p>
+          ) : null}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Link
+              href="/members"
+              className="rounded-lg border border-hq-border px-4 py-2 text-center text-sm hover:bg-hq-surface-muted"
+            >
+              {t("invalidMemberOpenMembers")}
+            </Link>
+            <button
+              type="button"
+              disabled={rosterRefreshBusy}
+              onClick={() => void refreshRosterFromAshed()}
+              className="rounded-lg border border-hq-success bg-hq-success px-4 py-2 text-sm text-white disabled:opacity-50"
+            >
+              {rosterRefreshBusy ? tMembers("refreshing") : tMembers("refresh")}
             </button>
           </div>
         </div>

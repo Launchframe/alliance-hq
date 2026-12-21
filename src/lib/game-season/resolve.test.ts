@@ -45,4 +45,29 @@ describe("resolveEffectiveSeasonFromRow", () => {
     expect(effective.seasonKey).toBe("3");
     expect(effective.source).toBe("cpt-hedge");
   });
+
+  it("does not inherit a stale season 5 post-season flag when overriding to season 6", () => {
+    const effective = resolveEffectiveSeasonFromRow({
+      ...baseRow,
+      seasonKeyOverride: "6",
+      seasonKeySynced: "5",
+      seasonKeySource: "cpt-hedge",
+      seasonIsPostSeason: 1,
+    });
+    expect(effective.seasonKey).toBe("6");
+    expect(effective.source).toBe("override");
+    expect(effective.isPostSeason).toBe(false);
+  });
+
+  it("keeps post-season lock when the override matches the synced post-season season", () => {
+    const effective = resolveEffectiveSeasonFromRow({
+      ...baseRow,
+      seasonKeyOverride: "5",
+      seasonKeySynced: "5",
+      seasonKeySource: "cpt-hedge",
+      seasonIsPostSeason: 1,
+    });
+    expect(effective.seasonKey).toBe("5");
+    expect(effective.isPostSeason).toBe(true);
+  });
 });

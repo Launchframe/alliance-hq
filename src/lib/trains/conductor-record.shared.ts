@@ -35,10 +35,22 @@ export function conductorLockBlockedByPendingConfirmation(
 export type WeekConductorRecordSummary = {
   id: string;
   date: string;
+  /**
+   * Train track for this day. Pre–two-track rows are stored as 1; treat
+   * missing/null the same when rendering history.
+   */
+  track?: 1 | 2;
   conductorMemberId: string | null;
   conductorMemberName: string | null;
   vipMemberId: string | null;
   vipMemberName: string | null;
+  /** Drawn 1..N rank when spun without scores (auto-backfilled when scores arrive). */
+  conductorNumberedRank?: number | null;
+  conductorNumberedPoolSize?: number | null;
+  vipNumberedRank?: number | null;
+  vipNumberedPoolSize?: number | null;
+  /** Officers recorded that this train has no VIP. */
+  noVip?: boolean;
   /** Rule this pick was made under — drives "is this still today's pick". */
   conductorRule: ConductorRule | null;
   vipRule: VipRule | null;

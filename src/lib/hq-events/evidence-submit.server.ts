@@ -23,6 +23,7 @@ import { emitVideoJobStatus } from "@/lib/events/video-jobs";
 import { videoJobStatusOwnerFields } from "@/lib/video/video-job-access.shared";
 import { recordDataUploadBatch } from "@/lib/data-management/batch-ledger.server";
 import { getScoreTargetOrThrow } from "@/lib/video/score-targets";
+import type { StormTopCategory } from "@/lib/trains/storm-categories.shared";
 
 export class EventEvidenceSubmitError extends Error {
   constructor(
@@ -350,6 +351,8 @@ export async function commitScoreRowsToEventLedger(params: {
   eventId: string;
   boardKey?: string | null;
   team?: "A" | "B" | null;
+  /** Category screenshot key (`a:capture`). Total keeps the legacy team board. */
+  category?: StormTopCategory | null;
   scoreTargetId: string;
   rows: readonly {
     id: string;
@@ -374,16 +377,48 @@ export async function commitScoreRowsToEventLedger(params: {
     .orderBy(asc(schema.hqEventBoards.boardKey));
   if (boards.length === 0) return null;
 
+  const categoryKey =
+    params.category &&
+    params.category !== "total" &&
+    params.team &&
+    !params.boardKey
+      ? `${params.team.toLowerCase()}:${params.category}`
+      : null;
   const wantedKey = (
+    categoryKey ??
     params.boardKey ??
     (params.team ? params.team.toLowerCase() : "main")
   ).toLowerCase();
-  const board =
+  let board =
     boards.find(
       (candidate) => (candidate.boardKey ?? "").toLowerCase() === wantedKey,
-    ) ??
-    boards.find((candidate) => candidate.boardKey === "main") ??
-    (boards.length === 1 ? boards[0]! : null);
+    ) ?? null;
+  const categoryBoard = wantedKey.includes(":");
+  if (!board && categoryBoard) {
+    const now = new Date();
+    const boardId = `evbrd-${nanoid(14)}`;
+    await db.insert(schema.hqEventBoards).values({
+      id: boardId,
+      allianceId: params.actor.allianceId,
+      hqEventId: params.eventId,
+      boardKey: wantedKey,
+      name: params.category ?? wantedKey,
+      evidenceVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const [created] = await db
+      .select()
+      .from(schema.hqEventBoards)
+      .where(eq(schema.hqEventBoards.id, boardId))
+      .limit(1);
+    board = created ?? null;
+  }
+  if (!board && !categoryBoard) {
+    board =
+      boards.find((candidate) => candidate.boardKey === "main") ??
+      (boards.length === 1 ? boards[0]! : null);
+  }
   if (!board) {
     throw new EventEvidenceSubmitError("board_not_found", 404);
   }

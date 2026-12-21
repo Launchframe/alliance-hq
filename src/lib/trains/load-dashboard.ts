@@ -46,6 +46,20 @@ import {
   monthStartFromKey,
 } from "@/lib/trains/game-time";
 import { getPoolSummary } from "@/lib/trains/pool";
+import { loadAllianceTrackDepartMinutes } from "@/lib/trains/alliance-track-depart.server";
+import {
+  toTrainsPendingVsVideo,
+  type TrainsPendingVsVideo,
+} from "@/lib/trains/pending-vs-video-cta.shared";
+import { findDayCoverage } from "@/lib/video/day-coverage.server";
+import {
+  DEFAULT_TRAIN_TRACK,
+  defaultTrackDepartMinutes,
+  parseTrainTrack,
+  TRAIN_TRACKS,
+  type TrackDepartMinutes,
+  type TrainTrack,
+} from "@/lib/trains/track.shared";
 import {
   allianceTrainWeekFromRow,
   getTrainWeekStart,
@@ -57,6 +71,8 @@ import {
   trainDiscordConfigured,
 } from "@/lib/trains/train-discord-settings.server";
 import { loadTrainsUserPreferences } from "@/lib/trains/trains-user-preferences.server";
+import { loadMemberInviteProfiles } from "@/lib/trains/conductor-invite.server";
+import type { MemberInviteProfile } from "@/lib/trains/conductor-invite.shared";
 import type { TrainsDisplayWeekStartDow } from "@/lib/trains/trains-display-calendar.shared";
 import type { TrainsWheelSpinSpeed } from "@/lib/trains/trains-wheel-speed.shared";
 import {
@@ -107,6 +123,14 @@ export function toRuleTemplateSummary(
   };
 }
 
+export type WeekTrackSchedule = {
+  track: 1 | 2;
+  templateId: string | null;
+  dayConfigs: WeekScheduleDayConfig[];
+  weekRecords: WeekConductorRecordSummary[];
+  dayScoreStats: Record<string, TrainDayScoreStats | null>;
+};
+
 export type WeekSchedulePagePayload = {
   weekStart: string;
   weekEnd: string;
@@ -116,6 +140,8 @@ export type WeekSchedulePagePayload = {
   weekRecords: WeekConductorRecordSummary[];
   /** Per train-date score source stats; null when the day's rule does not use scores. */
   dayScoreStats: Record<string, TrainDayScoreStats | null>;
+  /** Both tracks. Flat fields above mirror the requested track. */
+  tracks: WeekTrackSchedule[];
 };
 
 export type MonthSchedulePagePayload = {
@@ -130,10 +156,16 @@ function mapConductorRecord(
   row: {
     id: string;
     date: string;
+    track?: number | null;
     conductorMemberId: string | null;
     conductorMemberName: string | null;
     vipMemberId: string | null;
     vipMemberName: string | null;
+    conductorNumberedRank?: number | null;
+    conductorNumberedPoolSize?: number | null;
+    vipNumberedRank?: number | null;
+    vipNumberedPoolSize?: number | null;
+    noVip?: number | null;
     conductorMechanism: string | null;
     vipMechanism: string | null;
     conductorRule?: unknown;
@@ -159,10 +191,16 @@ function mapConductorRecord(
   return {
     id: row.id,
     date: row.date,
+    track: parseTrainTrack(row.track),
     conductorMemberId: row.conductorMemberId,
     conductorMemberName: row.conductorMemberName,
     vipMemberId: row.vipMemberId,
     vipMemberName: row.vipMemberName,
+    conductorNumberedRank: row.conductorNumberedRank ?? null,
+    conductorNumberedPoolSize: row.conductorNumberedPoolSize ?? null,
+    vipNumberedRank: row.vipNumberedRank ?? null,
+    vipNumberedPoolSize: row.vipNumberedPoolSize ?? null,
+    noVip: row.noVip === 1,
     conductorMechanism: row.conductorMechanism,
     vipMechanism: row.vipMechanism,
     conductorRule: parseConductorRule(row.conductorRule),
@@ -196,7 +234,12 @@ export type TrainsDashboardPayload = {
   wheelSpinSpeed: TrainsWheelSpinSpeed;
   /** Guided conductor flow (Simple Mode); defaults true. */
   simpleModeEnabled: boolean;
+  /** Officer's saved conductor invite. Null uses the locale default. */
+  conductorInviteTemplate: string | null;
+  /** Canonical name and power for roster members, keyed by ashed member id. */
+  memberInviteProfiles: Record<string, MemberInviteProfile>;
   trainWeekStartDow: number;
+  trackDepartMinutes: TrackDepartMinutes;
   canManageTrains: boolean;
   /** Pre-production only: train managers may clear a persisted week schedule. */
   canClearWeekSchedule: boolean;
@@ -240,6 +283,11 @@ export type TrainsDashboardPayload = {
   todayScoreStats: TrainDayScoreStats | null;
   /** Per-date score stats for the loaded train week (week view tiles). */
   weekDayScoreStats: Record<string, TrainDayScoreStats | null>;
+  /**
+   * Pending VS video jobs keyed by score recorded date (not train date).
+   * Used to prefer Finalize / View video job over Upload on missing scores.
+   */
+  pendingVsVideoByScoreDate: Record<string, TrainsPendingVsVideo>;
   /** Non-blocking roster readiness for today's conductor actions. */
   rosterDataStatus: TrainsRosterDataStatus | null;
   /** Season VR reporters with highest_base_vr > 0 — Top VR scope locks. */
@@ -266,6 +314,7 @@ export type TrainsDashboardPayload = {
   trainConductorConfirmationEnabled: boolean;
   /** Per-date conductor minimums score readiness for the loaded train week. */
   weekConductorMinimumsDataStatus: Record<string, ConductorMinimumsDataStatus | null>;
+  tracks: WeekTrackSchedule[];
 };
 
 const EMPTY_DASHBOARD_FIELDS: Pick<
@@ -280,6 +329,7 @@ const EMPTY_DASHBOARD_FIELDS: Pick<
   | "vsDataStatus"
   | "todayScoreStats"
   | "weekDayScoreStats"
+  | "pendingVsVideoByScoreDate"
   | "rosterDataStatus"
   | "vrReporterCount"
   | "pools"
@@ -292,6 +342,8 @@ const EMPTY_DASHBOARD_FIELDS: Pick<
   | "trainConductorLeadTimeDays"
   | "trainConductorConfirmationEnabled"
   | "weekConductorMinimumsDataStatus"
+  | "memberInviteProfiles"
+  | "tracks"
 > = {
   operatingMode: "ashed",
   schedule: null,
@@ -304,6 +356,7 @@ const EMPTY_DASHBOARD_FIELDS: Pick<
   vsDataStatus: null,
   todayScoreStats: null,
   weekDayScoreStats: {},
+  pendingVsVideoByScoreDate: {},
   rosterDataStatus: null,
   vrReporterCount: 0,
   pools: {},
@@ -315,6 +368,8 @@ const EMPTY_DASHBOARD_FIELDS: Pick<
   trainConductorLeadTimeDays: 0,
   trainConductorConfirmationEnabled: false,
   weekConductorMinimumsDataStatus: {},
+  memberInviteProfiles: {},
+  tracks: [],
 };
 
 async function loadConductorRecordAccess(sessionId: string, allianceId: string) {
@@ -338,6 +393,7 @@ async function loadTrainWeekConfigForAlliance(
 
 export async function loadTrainsDashboard(
   sessionId: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<TrainsDashboardPayload> {
   const session = await loadSession(sessionId);
   if (!session) {
@@ -383,7 +439,11 @@ export async function loadTrainsDashboard(
     displayWeekStartDow: userPreferences.displayWeekStartDow,
     wheelSpinSpeed: userPreferences.wheelSpinSpeed,
     simpleModeEnabled: userPreferences.simpleModeEnabled,
+    conductorInviteTemplate: userPreferences.conductorInviteTemplate,
     trainWeekStartDow: trainWeekConfig.trainWeekStartDow,
+    trackDepartMinutes: allianceId
+      ? await loadAllianceTrackDepartMinutes(allianceId)
+      : defaultTrackDepartMinutes(),
   };
 
   if (!allianceId) {
@@ -405,6 +465,10 @@ export async function loadTrainsDashboard(
 
   const members = await loadActiveAlliancePoolMembers({ allianceId });
   const activeMemberCount = members.length;
+  const memberInviteProfilesPromise = loadMemberInviteProfiles(
+    allianceId,
+    members.map((member) => member.ashedMemberId),
+  );
 
   const effectiveSeason = await getEffectiveSeasonForAlliance(allianceId);
   const operatingMode = await getAllianceOperatingMode(allianceId);
@@ -412,18 +476,23 @@ export async function loadTrainsDashboard(
     allianceId,
     weekStart,
     effectiveSeason.seasonKey,
+    { track },
   );
   const weekEnd = addCalendarDays(weekStart, 6);
   const dayConfigRows = await listDayConfigsForWeek(
     allianceId,
     weekStart,
     weekEnd,
+    undefined,
+    track,
   );
   const [templateForDate, ruleTemplates] = await Promise.all([
     resolveWeekFillTemplateResolver(
       allianceId,
       weekDatesInTrainWeek(weekStart),
       effectiveSeason.seasonKey,
+      undefined,
+      { track },
     ),
     listRuleTemplatesForAlliance(allianceId),
   ]);
@@ -438,6 +507,8 @@ export async function loadTrainsDashboard(
     weekStart,
     weekEnd,
     effectiveSeason.seasonKey,
+    undefined,
+    track,
   );
 
   const mapRecord = (
@@ -472,7 +543,6 @@ export async function loadTrainsDashboard(
   const inventory = await listInventoryItems();
   const historyResult = await listLockedConductorHistory({
     allianceId,
-    seasonKey: effectiveSeason.seasonKey,
     maxDate: today,
     limit: 10,
   });
@@ -518,6 +588,35 @@ export async function loadTrainsDashboard(
   const vsDataStatus = todayScoreStats
     ? trainDayScoreStatsToVsDataStatus(todayScoreStats)
     : null;
+  const scoreDatesForCoverage = [
+    ...new Set(
+      Object.values(weekDayScoreStats)
+        .map((stats) => stats?.scoreDate)
+        .filter((date): date is string => Boolean(date)),
+    ),
+  ];
+  const coverageByDate =
+    scoreDatesForCoverage.length > 0
+      ? await findDayCoverage({
+          allianceId,
+          scoreTarget: "vs-performance",
+          recordedDates: scoreDatesForCoverage,
+        })
+      : {};
+  const pendingVsVideoByScoreDate: Record<string, TrainsPendingVsVideo> = {};
+  for (const scoreDate of scoreDatesForCoverage) {
+    const pending = coverageByDate[scoreDate]?.pending;
+    if (!pending?.jobId || !pending.status) continue;
+    const mapped = toTrainsPendingVsVideo({
+      scoreDate,
+      jobId: pending.jobId,
+      status: pending.status,
+      href: pending.href,
+    });
+    if (mapped) pendingVsVideoByScoreDate[scoreDate] = mapped;
+  }
+  const memberInviteProfiles = await memberInviteProfilesPromise;
+  const bothTracks = await loadWeekSchedulePage(sessionId, weekStart, track);
 
   return {
     today,
@@ -543,6 +642,7 @@ export async function loadTrainsDashboard(
     schedulePersisted: scheduleRow != null,
     dayConfigs,
     weekRecords,
+    memberInviteProfiles,
     roster: members.map((m) => ({
       memberId: m.ashedMemberId,
       memberName: m.currentName,
@@ -558,6 +658,7 @@ export async function loadTrainsDashboard(
     vsDataStatus,
     todayScoreStats,
     weekDayScoreStats,
+    pendingVsVideoByScoreDate,
     rosterDataStatus,
     vrReporterCount,
     pools,
@@ -572,12 +673,14 @@ export async function loadTrainsDashboard(
     trainConductorConfirmationEnabled:
       leadTimeSettings.trainConductorConfirmationEnabled,
     weekConductorMinimumsDataStatus,
+    tracks: bothTracks?.tracks ?? [],
   };
 }
 
 export async function loadWeekSchedulePage(
   sessionId: string,
   weekStartInput: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<WeekSchedulePagePayload | null> {
   const session = await loadSession(sessionId);
   if (!session) return null;
@@ -589,62 +692,72 @@ export async function loadWeekSchedulePage(
   const weekStart = getTrainWeekStart(weekStartInput, trainWeekConfig);
   const weekEnd = addCalendarDays(weekStart, 6);
   const effectiveSeason = await getEffectiveSeasonForAlliance(allianceId);
-  const scheduleRow = await getWeekSchedule(
-    allianceId,
-    weekStart,
-    effectiveSeason.seasonKey,
-  );
-
-  const dayConfigRows = await listDayConfigsForWeek(
-    allianceId,
-    weekStart,
-    weekEnd,
-  );
-
-  const dayConfigs: WeekScheduleDayConfig[] = resolveWeekDisplayDayConfigs(
-    weekStart,
-    await resolveWeekFillTemplateResolver(
-      allianceId,
-      weekDatesInTrainWeek(weekStart),
-      effectiveSeason.seasonKey,
-    ),
-    dayConfigRows,
-  );
-
-  const weekRecordRows = await listConductorRecordsForWeek(
-    allianceId,
-    weekStart,
-    weekEnd,
-    effectiveSeason.seasonKey,
-  );
   const recordAccess = await loadConductorRecordAccess(sessionId, allianceId);
-
   const leadDays = await loadAllianceTrainLeadTimeDays(allianceId);
-  const dayScoreStats = await loadTrainDayScoreStatsForDates(
-    allianceId,
-    dayConfigs.map((day) => ({
-      trainDate: day.date,
-      rule: day.conductorRule,
-    })),
-    leadDays,
-    effectiveSeason.seasonKey,
+  const tracks: WeekTrackSchedule[] = await Promise.all(
+    TRAIN_TRACKS.map(async (trainTrack) => {
+      const [scheduleRow, dayConfigRows, templateFn, weekRecordRows] =
+        await Promise.all([
+          getWeekSchedule(allianceId, weekStart, effectiveSeason.seasonKey, {
+            track: trainTrack,
+          }),
+          listDayConfigsForWeek(allianceId, weekStart, weekEnd, undefined, trainTrack),
+          resolveWeekFillTemplateResolver(
+            allianceId,
+            weekDatesInTrainWeek(weekStart),
+            effectiveSeason.seasonKey,
+            undefined,
+            { track: trainTrack },
+          ),
+          listConductorRecordsForWeek(
+            allianceId,
+            weekStart,
+            weekEnd,
+            effectiveSeason.seasonKey,
+            undefined,
+            trainTrack,
+          ),
+        ]);
+      const dayConfigs: WeekScheduleDayConfig[] = resolveWeekDisplayDayConfigs(
+        weekStart,
+        templateFn,
+        dayConfigRows,
+      );
+      const dayScoreStats = await loadTrainDayScoreStatsForDates(
+        allianceId,
+        dayConfigs.map((day) => ({
+          trainDate: day.date,
+          rule: day.conductorRule,
+        })),
+        leadDays,
+        effectiveSeason.seasonKey,
+      );
+      return {
+        track: trainTrack,
+        templateId: scheduleRow?.templateId ?? null,
+        dayConfigs,
+        weekRecords: weekRecordRows.map((row) => mapConductorRecord(row, recordAccess)),
+        dayScoreStats,
+      };
+    }),
   );
+  const selected = tracks.find((row) => row.track === track) ?? tracks[0]!;
 
   return {
     weekStart,
     weekEnd,
-    templateId: scheduleRow?.templateId ?? null,
-    dayConfigs,
-    weekRecords: weekRecordRows.map((row) =>
-      mapConductorRecord(row, recordAccess),
-    ),
-    dayScoreStats,
+    templateId: selected.templateId,
+    dayConfigs: selected.dayConfigs,
+    weekRecords: selected.weekRecords,
+    dayScoreStats: selected.dayScoreStats,
+    tracks,
   };
 }
 
 export async function loadMonthSchedulePage(
   sessionId: string,
   monthKeyInput: string,
+  track: TrainTrack = DEFAULT_TRAIN_TRACK,
 ): Promise<MonthSchedulePagePayload | null> {
   const session = await loadSession(sessionId);
   if (!session) return null;
@@ -662,6 +775,7 @@ export async function loadMonthSchedulePage(
     startDate: monthStart,
     endDate: monthEnd,
     seasonKey: effectiveSeason.seasonKey,
+    track,
   });
 
   const dayConfigs: WeekScheduleDayConfig[] = [];
@@ -691,6 +805,8 @@ export async function loadMonthSchedulePage(
     monthStart,
     monthEnd,
     effectiveSeason.seasonKey,
+    undefined,
+    track,
   );
   const recordAccess = await loadConductorRecordAccess(sessionId, allianceId);
 

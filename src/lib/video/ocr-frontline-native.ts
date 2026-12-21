@@ -44,12 +44,31 @@ export async function frontlineAllianceTabAnchor(image: Buffer, lines: readonly 
   return median(boxes.map((box) => box.y0)) / width;
 }
 
-export async function parseFrontlineImage(buffer: Buffer): Promise<{ selectedTab: "alliance" | "unknown"; entries: FrontlineEntry[] }> {
+/**
+ * The podium is pinned above the scrolling list, so it is identical in every frame of a
+ * leaderboard recording. A handful of complete reads is enough to vote out OCR noise in the
+ * small podium names (see `collapseFrontlineEntries`); reading it from every frame only
+ * multiplies noisy duplicates.
+ */
+export const FRONTLINE_PODIUM_READ_TARGET = 5;
+
+export type FrontlineImageResult = {
+  selectedTab: "alliance" | "unknown";
+  entries: FrontlineEntry[];
+  /** True when all three podium cards produced an entry in this frame. */
+  podiumComplete: boolean;
+};
+
+export async function parseFrontlineImage(
+  buffer: Buffer,
+  options: { readPodium?: boolean } = {},
+): Promise<FrontlineImageResult> {
+  const readPodium = options.readPodium ?? true;
   const { data: image, info } = await sharp(buffer).rotate().flatten({ background: "white" }).removeAlpha().resize({ width: 1260 }).grayscale().normalize().png().toBuffer({ resolveWithObject: true });
   const width = info.width;
   const lines = await runTesseract(image, { tesseractPsm: 11, minWordConfidence: 0 });
   const anchor = await frontlineAllianceTabAnchor(image, lines, width);
-  if (anchor == null) return { selectedTab: "unknown", entries: [] };
+  if (anchor == null) return { selectedTab: "unknown", entries: [], podiumComplete: false };
   const shift = anchor - 0.163;
   const crop = async (region: Region, numeric = false, outlined = false): Promise<string> => {
     const left = Math.max(0, Math.round(region.left * width));
@@ -104,11 +123,12 @@ export async function parseFrontlineImage(buffer: Buffer): Promise<{ selectedTab
     return frontlinePositiveInteger(digits);
   };
   const entries: FrontlineEntry[] = [];
-  for (const card of [
+  const podiumCards = readPodium ? [
     { rank: 2, left: 0.065, nameTop: 0.684, stageTop: 0.724, scoreTop: 0.769 },
     { rank: 1, left: 0.386, nameTop: 0.622, stageTop: 0.670, scoreTop: 0.720 },
     { rank: 3, left: 0.708, nameTop: 0.681, stageTop: 0.724, scoreTop: 0.769 },
-  ]) {
+  ] : [];
+  for (const card of podiumCards) {
     const name = await crop({ left: card.left + (card.rank === 1 ? 0.067 : 0.004), top: card.nameTop + shift, width: card.rank === 1 ? 0.1 : 0.242, height: 0.032 });
     const stageText = await crop({ left: card.left + 0.047, top: card.stageTop + shift, width: 0.165, height: 0.043 }, false, true);
     const scoreText = await crop({ left: card.left + 0.086, top: card.scoreTop + shift, width: 0.139, height: 0.049 }, true, true);
@@ -116,6 +136,7 @@ export async function parseFrontlineImage(buffer: Buffer): Promise<{ selectedTab
     const score = normalizeFrontlineScore(scoreText.replace(/^[xX]+/, "x"));
     if (name && score != null && STAGE_PATTERN.test(stageText)) entries.push({ name, score, frontlineStage: stage, rank: card.rank });
   }
+  const podiumComplete = readPodium && entries.length === podiumCards.length;
   const anchors = lines.filter((line) => line.bbox && line.bbox.x0 > width * 0.78 && line.bbox.y0 > width * (0.85 + shift) && STAGE_PATTERN.test(line.text));
   for (const line of anchors) {
     const stage = frontlinePositiveInteger(line.text.match(STAGE_PATTERN)?.[1]);
@@ -130,7 +151,7 @@ export async function parseFrontlineImage(buffer: Buffer): Promise<{ selectedTab
     const score = normalizeFrontlineScore(scoreText.replace(/^[xX]+/, "x"));
     if (name && score != null) entries.push({ name, score, frontlineStage: stage, ...(rank == null ? {} : { rank }) });
   }
-  return { selectedTab: "alliance", entries };
+  return { selectedTab: "alliance", entries, podiumComplete };
 }
 
 export async function ocrFrontlineNativeFrames(
@@ -139,9 +160,11 @@ export async function ocrFrontlineNativeFrames(
 ): Promise<OcrAllFramesResult> {
   const entries: FrontlineEntry[] = [];
   const frameTimings: OcrAllFramesResult["frameTimings"] = [];
+  let podiumReads = 0;
   for (const [offset, frame] of frames.entries()) {
     const start = Date.now();
-    const result = await parseFrontlineImage(frame.buffer);
+    const result = await parseFrontlineImage(frame.buffer, { readPodium: podiumReads < FRONTLINE_PODIUM_READ_TARGET });
+    if (result.podiumComplete) podiumReads++;
     const observed = result.entries.map((entry) => ({ ...entry, _sourceFrameIndex: frame.index }));
     entries.push(...observed);
     const ms = Date.now() - start;

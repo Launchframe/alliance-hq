@@ -47,9 +47,11 @@ function snapshotToDonationSeries(
 }
 
 export function AllianceDashboard({
+  needsAlliance: needsAllianceInitial = false,
   initialSummary = null,
   initialVr = null,
 }: {
+  needsAlliance?: boolean;
   initialSummary?: DashboardSummaryPayload | null;
   initialVr?: {
     available: boolean;
@@ -70,9 +72,10 @@ export function AllianceDashboard({
     viewer?: { highestBaseVr: number | null };
   } | null>(initialVr);
   const [error, setError] = useState<string | null>(null);
+  const [needsAlliance, setNeedsAlliance] = useState(needsAllianceInitial);
 
   useEffect(() => {
-    if (initialSummary) {
+    if (needsAllianceInitial || initialSummary) {
       return;
     }
     let cancelled = false;
@@ -83,9 +86,16 @@ export function AllianceDashboard({
           fetch("/api/dashboard/viral-resistance"),
         ]);
         if (cancelled) return;
+        const summary = (await summaryRes.json()) as
+          | DashboardSummaryPayload
+          | { needsAlliance?: boolean };
+        if (summary && "needsAlliance" in summary && summary.needsAlliance) {
+          setNeedsAlliance(true);
+          setError(null);
+          return;
+        }
         if (!summaryRes.ok) throw new Error(t("loadFailed"));
-        const summary = (await summaryRes.json()) as DashboardSummaryPayload;
-        setData(summary);
+        setData(summary as DashboardSummaryPayload);
         if (vrRes.ok) {
           setVrData(await vrRes.json());
         }
@@ -99,7 +109,7 @@ export function AllianceDashboard({
     return () => {
       cancelled = true;
     };
-  }, [initialSummary, t]);
+  }, [initialSummary, needsAllianceInitial, t]);
 
   const linkProgress = useMemo(() => {
     if (!data) return [];
@@ -143,6 +153,15 @@ export function AllianceDashboard({
       vrData.viewer?.highestBaseVr ?? null,
     );
   }, [vrData]);
+
+  if (needsAlliance) {
+    return (
+      <div>
+        <h1 className="text-2xl font-semibold text-hq-fg">{t("title")}</h1>
+        <p className="mt-4 text-sm text-hq-fg-muted">{t("selectAlliance")}</p>
+      </div>
+    );
+  }
 
   if (error) {
     return (

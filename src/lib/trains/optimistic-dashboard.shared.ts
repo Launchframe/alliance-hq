@@ -47,6 +47,7 @@ export function upsertRecordForDate(
     {
       id: `optimistic-${date}`,
       date,
+      track: 1,
       conductorMemberId: null,
       conductorMemberName: null,
       vipMemberId: null,
@@ -107,6 +108,35 @@ function patchRecordsInSnapshot(
   };
 }
 
+export function applyOptimisticNumberedSpinRoll(
+  snap: TrainsDashboardSnapshot,
+  date: string,
+  role: "conductor" | "vip",
+  numbered: { rank: number; poolSize: number },
+): TrainsDashboardSnapshot {
+  const dayConfig = dayConfigForDate(snap, date);
+  if (role === "conductor") {
+    return patchRecordsInSnapshot(snap, date, {
+      conductorMemberId: null,
+      conductorMemberName: null,
+      conductorNumberedRank: numbered.rank,
+      conductorNumberedPoolSize: numbered.poolSize,
+      conductorRule: dayConfig?.conductorRule ?? null,
+      vipRule: dayConfig?.vipRule ?? null,
+      eligibilityOverridden: false,
+    });
+  }
+  return patchRecordsInSnapshot(snap, date, {
+    vipMemberId: null,
+    vipMemberName: null,
+    vipNumberedRank: numbered.rank,
+    vipNumberedPoolSize: numbered.poolSize,
+    vipRule: dayConfig?.vipRule ?? null,
+    guardianIsVip: false,
+    noVip: false,
+  });
+}
+
 export function applyOptimisticConductorRoll(
   snap: TrainsDashboardSnapshot,
   date: string,
@@ -119,6 +149,8 @@ export function applyOptimisticConductorRoll(
     return patchRecordsInSnapshot(snap, date, {
       conductorMemberId: member.memberId,
       conductorMemberName: member.memberName,
+      conductorNumberedRank: null,
+      conductorNumberedPoolSize: null,
       conductorRule: dayConfig?.conductorRule ?? null,
       vipRule: dayConfig?.vipRule ?? null,
       eligibilityOverridden: false,
@@ -127,8 +159,11 @@ export function applyOptimisticConductorRoll(
   return patchRecordsInSnapshot(snap, date, {
     vipMemberId: member.memberId,
     vipMemberName: member.memberName,
+    vipNumberedRank: null,
+    vipNumberedPoolSize: null,
     vipRule: dayConfig?.vipRule ?? null,
     guardianIsVip: options?.guardianIsVip ?? false,
+    noVip: false,
   });
 }
 
@@ -142,6 +177,8 @@ export function applyOptimisticConductorPick(
   return patchRecordsInSnapshot(snap, date, {
     conductorMemberId: member.memberId,
     conductorMemberName: member.memberName,
+    conductorNumberedRank: null,
+    conductorNumberedPoolSize: null,
     conductorRule: dayConfig?.conductorRule ?? null,
     vipRule: dayConfig?.vipRule ?? null,
     eligibilityOverridden: options?.eligibilityOverridden ?? false,
@@ -170,9 +207,31 @@ export function applyOptimisticClearPendingConductor(
   return patchRecordsInSnapshot(snap, date, {
     conductorMemberId: null,
     conductorMemberName: null,
+    conductorNumberedRank: null,
+    conductorNumberedPoolSize: null,
     substituteForMemberId: null,
     substituteForMemberName: null,
     eligibilityOverridden: false,
+    vipMemberId: null,
+    vipMemberName: null,
+    vipNumberedRank: null,
+    vipNumberedPoolSize: null,
+    guardianIsVip: false,
+    noVip: false,
+  });
+}
+
+export function applyOptimisticNoVip(
+  snap: TrainsDashboardSnapshot,
+  date: string,
+): TrainsDashboardSnapshot {
+  return patchRecordsInSnapshot(snap, date, {
+    vipMemberId: null,
+    vipMemberName: null,
+    vipNumberedRank: null,
+    vipNumberedPoolSize: null,
+    guardianIsVip: false,
+    noVip: true,
   });
 }
 
@@ -358,10 +417,14 @@ function clearConductorPicksWhenRuleChanges(
       ...record,
       conductorMemberId: null,
       conductorMemberName: null,
+      conductorNumberedRank: null,
+      conductorNumberedPoolSize: null,
       substituteForMemberId: null,
       substituteForMemberName: null,
       vipMemberId: null,
       vipMemberName: null,
+      vipNumberedRank: null,
+      vipNumberedPoolSize: null,
       conductorRule: nextRules.conductorRule,
       vipRule: nextRules.vipRule,
     };

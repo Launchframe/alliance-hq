@@ -22,6 +22,25 @@ export type DonationsLeaderboardSpinSource = {
   kind: "donations_leaderboard";
   rank: 1 | 2;
 };
+export type DonationsTopNSpinSource = {
+  kind: "donations_top_n";
+  topN: number;
+  window: "previous_week" | "score_day";
+};
+export type ThpWeekGainSpinSource = { kind: "thp_week_gain" };
+export type ThpWeekPctGainSpinSource = {
+  kind: "thp_week_pct_gain";
+  topN: 1 | 3 | 5 | 10;
+};
+export type StormTopSpinSource = {
+  kind: "storm_top";
+  event: "desert_storm" | "canyon_storm";
+  team: "A" | "B";
+  category: "total" | "capture" | "gathering" | "kills";
+  topN: 1;
+};
+/** Equal raffle above the median of members who cleared the alliance VS minimum. */
+export type EconomicVictorySpinSource = { kind: "economic_victory" };
 /**
  * Event-rules board. Carries the full source/policy identity so two rules
  * pointing at different occurrences, boards, teams, or scopes never share a
@@ -44,6 +63,11 @@ export type SpinSource =
   | VsMinScoreSpinSource
   | VrLeaderboardSpinSource
   | DonationsLeaderboardSpinSource
+  | DonationsTopNSpinSource
+  | ThpWeekGainSpinSource
+  | ThpWeekPctGainSpinSource
+  | StormTopSpinSource
+  | EconomicVictorySpinSource
   | EventLeaderboardSpinSource
   | PriceIsRightWeekdaySpinSource
   | PriceIsRightHeavyHitterSpinSource
@@ -67,13 +91,27 @@ export function conductorRuleUsesVsScores(
   rule: ConductorRule | null,
 ): boolean {
   if (!rule) return false;
-  return rule.kind === "vs_top_n" || rule.kind === "price_is_freight";
+  if (rule.kind === "week_role_branch" || rule.kind === "season_phase_branch") {
+    return (
+      conductorRuleUsesVsScores(rule.kind === "week_role_branch" ? rule.push : rule.season) ||
+      conductorRuleUsesVsScores(
+        rule.kind === "week_role_branch" ? rule.economy : rule.offSeason,
+      )
+    );
+  }
+  return (
+    rule.kind === "vs_top_n" ||
+    rule.kind === "price_is_freight" ||
+    rule.kind === "economic_victory"
+  );
 }
 
 /** True when the rule reads the prior scoring day at all (VS or donations). */
 export function conductorRuleUsesScoreDay(rule: ConductorRule | null): boolean {
   if (!rule) return false;
-  return conductorRuleUsesVsScores(rule) || rule.kind === "donations_top";
+  if (rule.kind === "donations_top") return true;
+  if (rule.kind === "donations_top_n" && rule.window === "score_day") return true;
+  return conductorRuleUsesVsScores(rule);
 }
 
 /**
@@ -101,11 +139,25 @@ export function vipRuleSourceDay(
 }
 
 export function vipRuleUsesVsScores(rule: VipRule | null): boolean {
-  return rule?.kind === "vs_top_n" || rule?.kind === "vs_min_score";
+  if (!rule) return false;
+  if (rule.kind === "season_phase_branch") {
+    return (
+      vipRuleUsesVsScores(rule.season) || vipRuleUsesVsScores(rule.offSeason)
+    );
+  }
+  return rule.kind === "vs_top_n" || rule.kind === "vs_min_score";
 }
 
 function vipRuleUsesScoreDay(rule: VipRule | null): boolean {
-  return rule?.kind === "donations_second" || vipRuleUsesVsScores(rule);
+  if (!rule) return false;
+  if (rule.kind === "donations_second") return true;
+  if (rule.kind === "donations_top_n" && rule.window === "score_day") return true;
+  if (rule.kind === "season_phase_branch") {
+    return (
+      vipRuleUsesScoreDay(rule.season) || vipRuleUsesScoreDay(rule.offSeason)
+    );
+  }
+  return vipRuleUsesVsScores(rule);
 }
 
 export type RuleValidity =
@@ -162,6 +214,32 @@ export function spinSourceForConductorRule(
         : { kind: "price_is_right_raffle" };
     case "donations_top":
       return { kind: "donations_leaderboard", rank: 1 };
+    case "donations_top_n":
+      return {
+        kind: "donations_top_n",
+        topN: rule.topN,
+        window: rule.window,
+      };
+    case "thp_week_gain":
+      return { kind: "thp_week_gain" };
+    case "thp_week_pct_gain":
+      return { kind: "thp_week_pct_gain", topN: rule.topN };
+    case "storm_top":
+      return {
+        kind: "storm_top",
+        event: rule.event,
+        team: rule.team,
+        category: rule.category,
+        topN: rule.topN,
+      };
+    case "economic_victory":
+      return { kind: "economic_victory" };
+    case "recognition":
+    case "alliance_star_mvp":
+    case "storm_award":
+    case "week_role_branch":
+    case "season_phase_branch":
+      return null;
     case "event_top_x":
       return { kind: "pool", poolType: "event_top_x" };
     case "event_scores":
@@ -174,6 +252,13 @@ export function spinSourceForVipRule(rule: VipRule | null): SpinSource {
   if (rule.kind === "donations_second") {
     return { kind: "donations_leaderboard", rank: 2 };
   }
+  if (rule.kind === "donations_top_n") {
+    return {
+      kind: "donations_top_n",
+      topN: rule.topN,
+      window: rule.window,
+    };
+  }
   if (rule.kind === "vs_top_n") {
     return { kind: "vs_leaderboard", topN: rule.topN };
   }
@@ -182,6 +267,25 @@ export function spinSourceForVipRule(rule: VipRule | null): SpinSource {
   }
   if (rule.kind === "event_scores") {
     return { kind: "event_leaderboard", rule };
+  }
+  if (rule.kind === "thp_week_pct_gain") {
+    return { kind: "thp_week_pct_gain", topN: rule.topN };
+  }
+  if (rule.kind === "storm_top") {
+    return {
+      kind: "storm_top",
+      event: rule.event,
+      team: rule.team,
+      category: rule.category,
+      topN: rule.topN,
+    };
+  }
+  if (
+    rule.kind === "storm_award" ||
+    rule.kind === "recognition" ||
+    rule.kind === "season_phase_branch"
+  ) {
+    return null;
   }
   return { kind: "pool", poolType: "event_top_x" };
 }
@@ -221,16 +325,34 @@ export function conductorRuleAppliesMinimums(
 export function conductorRuleIsAutomatic(rule: ConductorRule | null): boolean {
   if (!rule) return false;
   if (rule.kind === "donations_top") return true;
+  if (rule.kind === "thp_week_gain") return true;
+  if (rule.kind === "thp_week_pct_gain" && rule.topN === 1) return true;
+  if (rule.kind === "storm_top") return true;
+  if (rule.kind === "donations_top_n" && rule.topN === 1) return true;
   return (
     (rule.kind === "vs_top_n" || rule.kind === "vr_top_n") && rule.topN === 1
+  );
+}
+
+/** Officer award — no wheel. Recognition / Alliance Star / storm awards. */
+export function conductorRuleIsManualAward(rule: ConductorRule | null): boolean {
+  if (!rule) return false;
+  if (rule.kind === "rank_pool" && rule.draw === "manual") return true;
+  return (
+    rule.kind === "recognition" ||
+    rule.kind === "alliance_star_mvp" ||
+    rule.kind === "storm_award"
   );
 }
 
 export function conductorRuleNeedsWheel(rule: ConductorRule | null): boolean {
   if (!rule) return false;
   if (conductorRuleIsAutomatic(rule)) return false;
-  // R3 recognition is a manual award pick from the pool — no wheel.
-  if (rule.kind === "rank_pool" && rule.draw === "manual") return false;
+  if (conductorRuleIsManualAward(rule)) return false;
+  // Unresolved branches need an officer pick, not a wheel.
+  if (rule.kind === "week_role_branch" || rule.kind === "season_phase_branch") {
+    return false;
+  }
   return true;
 }
 
@@ -242,24 +364,57 @@ export function canSpinConductorForRule(
   return conductorRuleNeedsWheel(rule);
 }
 
-/** VIP boards after the conductor is locked / spawned in game. */
+/**
+ * VS Save Days (Price Is Freight weekday) with a free-choice VIP:
+ * one conductor spin also draws the VIP from that same list, before lock.
+ */
+export function conductorRuleDrawsPairedVip(input: {
+  conductorRule: ConductorRule | null;
+  vipRule: VipRule | null;
+}): boolean {
+  return (
+    input.conductorRule?.kind === "price_is_freight" &&
+    input.conductorRule.board === "weekday" &&
+    input.vipRule == null
+  );
+}
+
+/**
+ * VIP wheel eligibility by rule. Requires an assigned conductor; manual VIP
+ * pick uses the same gate via `hasValidConductor` at call sites.
+ */
 export function canSpinVipForRule(
   rule: VipRule | null,
-  locked: boolean,
+  hasConductor = true,
 ): boolean {
-  if (!locked || !rule || rule.kind === "none") return false;
+  if (!hasConductor) return false;
+  if (!rule || rule.kind === "none") return false;
+  if (
+    rule.kind === "storm_award" ||
+    rule.kind === "recognition" ||
+    rule.kind === "season_phase_branch"
+  ) {
+    return false;
+  }
   return (
     rule.kind === "donations_second" ||
+    rule.kind === "donations_top_n" ||
     rule.kind === "vs_top_n" ||
     rule.kind === "vs_min_score" ||
+    rule.kind === "thp_week_pct_gain" ||
+    rule.kind === "storm_top" ||
     rule.kind === "event_top_x" ||
     rule.kind === "event_scores"
   );
 }
 
-/** Officer manual VIP / Guardian pick — open roster assign unless skipped. */
-export function supportsManualVipPickForRule(rule: VipRule | null): boolean {
-  return rule?.kind !== "none";
+/**
+ * Officer manual VIP pick is always available once a conductor is assigned.
+ * A VIP rule only decides whether the wheel spins. Free choice and "no VIP
+ * rule" still record a member, or an explicit absence.
+ */
+export function supportsManualVipPickForRule(_rule: VipRule | null): boolean {
+  return true;
 }
 
 function rankEligibleForPool(pool: string, rank: number | null): boolean {
@@ -291,9 +446,15 @@ export function isMemberEligibleForConductorRule(input: {
   if (rule.kind === "rank_pool") {
     return rankEligibleForPool(rule.pool, input.allianceRank ?? null);
   }
-  // R3 membership is part of the weekday raffle rule itself.
-  if (rule.kind === "price_is_freight" && rule.board === "weekday") {
+  // Recognition is an R3 manual award — same band as the R3 lottery pool.
+  if (rule.kind === "recognition") {
     return rankEligibleForPool("r3", input.allianceRank ?? null);
+  }
+  // Weekday Price Is Freight stays within R1–R3; the alliance min-rank
+  // slider narrows further at spin time.
+  if (rule.kind === "price_is_freight" && rule.board === "weekday") {
+    const rank = input.allianceRank ?? null;
+    return rank != null && rank >= 1 && rank <= 3;
   }
   return true;
 }

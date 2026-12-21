@@ -59,6 +59,8 @@ describe("ensureWeekScheduleBaseline", () => {
       weekStart: "2026-08-11",
       templateId: null,
       seasonKey: "2026-s1",
+      track: 1,
+      db: undefined,
     });
     expect(mocks.replaceDayConfigs).not.toHaveBeenCalled();
   });
@@ -75,6 +77,8 @@ describe("ensureWeekScheduleBaseline", () => {
       weekStart: "2026-08-11",
       templateId: "tmpl-economy",
       seasonKey: "2026-s1",
+      track: 1,
+      db: undefined,
     });
     expect(mocks.replaceDayConfigs).not.toHaveBeenCalled();
   });
@@ -96,14 +100,26 @@ describe("ensureWeekScheduleBaseline", () => {
     const existing = { id: "sched-existing", templateId: "tmpl-economy" };
     mocks.getWeekSchedule.mockResolvedValue(exists ? existing : null);
     const result = await ensureWeekScheduleBaseline("alliance-1", "2026-09-21", null, tx, "2026-s2");
-    expect(mocks.getWeekSchedule).toHaveBeenCalledWith("alliance-1", "2026-09-21", "2026-s2", { db: tx });
+    expect(mocks.getWeekSchedule).toHaveBeenCalledWith(
+      "alliance-1",
+      "2026-09-21",
+      "2026-s2",
+      { db: tx, track: 1 },
+    );
     expect(mocks.getDb).not.toHaveBeenCalled();
     expect(getEffectiveSeasonForAlliance).not.toHaveBeenCalled();
     if (exists) {
       expect(result).toBe(existing);
       expect(mocks.upsertWeekSchedule).not.toHaveBeenCalled();
     } else {
-      expect(mocks.upsertWeekSchedule).toHaveBeenCalledWith({ allianceId: "alliance-1", weekStart: "2026-09-21", templateId: null, seasonKey: "2026-s2", db: tx });
+      expect(mocks.upsertWeekSchedule).toHaveBeenCalledWith({
+        allianceId: "alliance-1",
+        weekStart: "2026-09-21",
+        templateId: null,
+        seasonKey: "2026-s2",
+        db: tx,
+        track: 1,
+      });
     }
     expect(mocks.replaceDayConfigs).not.toHaveBeenCalled();
   });

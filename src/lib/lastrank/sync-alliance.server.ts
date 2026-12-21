@@ -20,13 +20,26 @@ import {
   collectStaleLastRankStickyCommanderIds,
   matchLastRankMembersToHq,
   resolveHqNameToRosterRow,
+  type LastRankAllianceMember,
   type LastRankHqRosterRow,
   type LastRankInteractiveAnswer,
+  type LastRankPromptPosition,
   type LastRankMatchedRow,
   type LastRankMatchResult,
   type LastRankUnmatchedRow,
 } from "@/lib/lastrank/alliance-page.shared";
 import type { LastRankSyncTarget } from "@/lib/lastrank/sync-registry.shared";
+import {
+  buildInteractiveWriteSummaryFromPlan,
+  emptyLastRankSyncPlan,
+  LASTRANK_INTERACTIVE_CONFIRM_ABORTED,
+  lastRankInteractiveWritesNeedConfirm,
+  lastRankSyncPlanStats,
+  type LastRankInteractiveConfirmPrompt,
+  type LastRankRetireAnswer,
+  type LastRankSyncPlan,
+  type LastRankSyncPlanListener,
+} from "@/lib/lastrank/sync-plan.shared";
 import {
   clearLastRankPublicId,
   createAllianceMemberFromLastRank,
@@ -37,10 +50,12 @@ import {
   type LastRankUpsertCounts,
 } from "@/lib/lastrank/sync-upsert.server";
 import {
+  isSyntheticNativeAshedAllianceId,
   loadLastRankAshedWriteContext,
   upsertAllianceAshedCredentialFromConnectionKey,
   type LastRankAshedWriteContext,
 } from "@/lib/lastrank/ashed-credential.server";
+import { writeLastRankRankToAshed } from "@/lib/lastrank/ashed-rank-writer.server";
 import {
   buildLastRankRosterDiff,
   type LastRankRosterDiff,
@@ -88,6 +103,13 @@ export type LastRankSyncApplyCounts = LastRankUpsertCounts & {
   rankApplied: number;
   rankUnchanged: number;
   rankSkippedMissing: number;
+  /** Rank changes also written to Ashed (so the next Ashed pull keeps them). */
+  rankAshedSynced: number;
+  /**
+   * Rank writes (updates and creates) whose Ashed PUT failed or was skipped
+   * after repeated failures — the next Ashed pull may revert them.
+   */
+  rankAshedFailed: number;
   canonicalWritten: number;
   canonicalSkippedNoUid: number;
   canonicalSkippedMismatch: number;
@@ -97,20 +119,23 @@ export type LastRankSyncApplyCounts = LastRankUpsertCounts & {
   namesAshedSynced: number;
 };
 
-export type LastRankInteractivePrompt = (ctx: {
-  lastRankName: string;
-  publicId: number;
-  profileUrl: string;
-  /** True when not in an R1–R5 section — often a recent leaver still listed on LastRank. */
-  unranked: boolean;
-  suggestions: LastRankUnmatchedRow["suggestions"];
-  remainingHqNames: string[];
-}) => Promise<LastRankInteractiveAnswer>;
+export type LastRankInteractivePrompt = (
+  ctx: {
+    lastRankName: string;
+    publicId: number;
+    profileUrl: string;
+    /** True when not in an R1–R5 section — often a recent leaver still listed on LastRank. */
+    unranked: boolean;
+    suggestions: LastRankUnmatchedRow["suggestions"];
+    remainingHqNames: string[];
+  },
+  position?: LastRankPromptPosition,
+) => Promise<LastRankInteractiveAnswer>;
 
 export type LastRankRetirePrompt = (ctx: {
   memberName: string;
   ashedMemberId: string;
-}) => Promise<boolean>;
+}) => Promise<LastRankRetireAnswer>;
 
 export type LastRankAllianceSyncResult = {
   tag: string;
@@ -125,8 +150,6 @@ export type LastRankAllianceSyncResult = {
   ashedDualWrite: boolean;
   apply: LastRankSyncApplyCounts | null;
 };
-
-export type LastRankInteractiveMatchResolved = (row: LastRankMatchedRow) => Promise<void>;
 
 function isHqProfession(
   value: string | null,
@@ -160,6 +183,8 @@ function emptyApplyCounts(): LastRankSyncApplyCounts {
     rankApplied: 0,
     rankUnchanged: 0,
     rankSkippedMissing: 0,
+    rankAshedSynced: 0,
+    rankAshedFailed: 0,
     canonicalWritten: 0,
     canonicalSkippedNoUid: 0,
     canonicalSkippedMismatch: 0,
@@ -297,6 +322,11 @@ async function writeCanonicalIfLastWarConfirms(
   existingCanonicalName: string | null,
   lastRankCanon: string,
 ): Promise<void> {
+  // Nothing to write, so skip the (up to 8s) Last War lookup entirely.
+  if (existingCanonicalName === lastRankCanon) {
+    counts.canonicalUnchanged += 1;
+    return;
+  }
   if (!gameUid?.trim()) {
     counts.canonicalSkippedNoUid += 1;
     return;
@@ -310,10 +340,6 @@ async function writeCanonicalIfLastWarConfirms(
     counts.canonicalSkippedMismatch += 1;
     return;
   }
-  if (existingCanonicalName === lastRankCanon) {
-    counts.canonicalUnchanged += 1;
-    return;
-  }
   const db = getDb();
   await db
     .update(schema.commanders)
@@ -322,13 +348,19 @@ async function writeCanonicalIfLastWarConfirms(
   counts.canonicalWritten += 1;
 }
 
+/**
+ * Records the rank in HQ and, for Ashed-linked members, mirrors it to Ashed so
+ * the next Ashed roster pull does not revert it. Returns whether Ashed was
+ * updated (`null` when the member is not Ashed-backed or no bot credential).
+ */
 async function writeLastRankAllianceRank(input: {
   allianceId: string;
   ashedMemberId: string;
   memberName: string;
   allianceRank: number;
   effectiveDate: string;
-}): Promise<void> {
+  ashed: LastRankAshedWriteContext | null;
+}): Promise<boolean | null> {
   const db = getDb();
   const eventId = nanoid();
   const now = new Date();
@@ -346,7 +378,7 @@ async function writeLastRankAllianceRank(input: {
     recordedByHqUserId: null,
   });
 
-  await db
+  const [member] = await db
     .update(schema.allianceMembers)
     .set({
       allianceRank: input.allianceRank,
@@ -359,13 +391,38 @@ async function writeLastRankAllianceRank(input: {
         eq(schema.allianceMembers.allianceId, input.allianceId),
         eq(schema.allianceMembers.ashedMemberId, input.ashedMemberId),
       ),
-    );
+    )
+    .returning({ ashedAllianceId: schema.allianceMembers.ashedAllianceId });
+
+  if (
+    !input.ashed ||
+    !member ||
+    isSyntheticNativeAshedAllianceId(member.ashedAllianceId) ||
+    member.ashedAllianceId !== input.ashed.ashedAllianceId
+  ) {
+    return null;
+  }
+  const synced = await writeLastRankRankToAshed(
+    input.ashed,
+    input.ashedMemberId,
+    input.allianceRank,
+    input.memberName,
+  );
+  if (synced) {
+    await db
+      .update(schema.memberAllianceRankEvents)
+      .set({ ashedSyncedAt: new Date() })
+      .where(eq(schema.memberAllianceRankEvents.id, eventId));
+  }
+  return synced;
 }
 
 async function applyMatchedRows(
   hqAllianceId: string,
   rows: LastRankMatchedRow[],
   counts: LastRankSyncApplyCounts,
+  ashed: LastRankAshedWriteContext | null,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<boolean> {
   const db = getDb();
   const effectiveDate = getServerCalendarDate();
@@ -373,15 +430,22 @@ async function applyMatchedRows(
   const professionChangedAt = await loadLatestProfessionChangeByCommander(
     rows.map((row) => row.hq.commanderId),
   );
+  // Profession switches tear down alliance pairings; keep them one at a time.
+  let professionLock: Promise<void> = Promise.resolve();
+  const serializeProfession = (fn: () => Promise<void>): Promise<void> => {
+    const next = professionLock.then(fn);
+    professionLock = next.catch(() => undefined);
+    return next;
+  };
 
-  for (const row of rows) {
+  const applyRow = async (row: LastRankMatchedRow): Promise<void> => {
     // Belt-and-suspenders: sole fuzzy auto-match is refused in
     // matchLastRankMembersToHq; never write ranks/public ids from fuzzy rows.
     if (
       row.matchMethod === "fuzzy_current" ||
       row.matchMethod === "fuzzy_previous"
     ) {
-      continue;
+      return;
     }
 
     if (
@@ -408,14 +472,17 @@ async function applyMatchedRows(
       if (row.hq.hqAllianceRank === lastRankAllianceRank) {
         counts.rankUnchanged += 1;
       } else {
-        await writeLastRankAllianceRank({
+        const ashedSynced = await writeLastRankAllianceRank({
           allianceId: hqAllianceId,
           ashedMemberId: row.hq.ashedMemberId,
           memberName: row.lastRank.name,
           allianceRank: lastRankAllianceRank,
           effectiveDate,
+          ashed,
         });
         counts.rankApplied += 1;
+        if (ashedSynced === true) counts.rankAshedSynced += 1;
+        else if (ashedSynced === false) counts.rankAshedFailed += 1;
         ranksChanged = true;
       }
     } else {
@@ -473,6 +540,10 @@ async function applyMatchedRows(
       });
     }
 
+    await serializeProfession(() => applyRowProfession(row));
+  };
+
+  const applyRowProfession = async (row: LastRankMatchedRow): Promise<void> => {
     const professionDecision = decideLastRankProfessionApply(
       row.hq,
       row.lastRank,
@@ -540,9 +611,35 @@ async function applyMatchedRows(
     } else {
       counts.professionLevelSkipped += 1;
     }
-  }
+  };
 
+  await runWithConcurrency(rows, LASTRANK_APPLY_CONCURRENCY, applyRow, onProgress);
   return ranksChanged;
+}
+
+/** Below the app pool size (5) so the batch never starves other queries. */
+const LASTRANK_APPLY_CONCURRENCY = 4;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  let next = 0;
+  let done = 0;
+  const run = async (): Promise<void> => {
+    while (next < items.length) {
+      const item = items[next];
+      next += 1;
+      await worker(item);
+      done += 1;
+      onProgress?.(done, items.length);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => run()),
+  );
 }
 
 async function persistInteractiveMatchMapping(
@@ -554,109 +651,240 @@ async function persistInteractiveMatchMapping(
   }
 }
 
+function emitPlan(
+  plan: LastRankSyncPlan,
+  remaining: number,
+  listener: LastRankSyncPlanListener | undefined,
+): void {
+  listener?.(lastRankSyncPlanStats(plan, remaining));
+}
+
+type InteractiveResolutionEntry =
+  | { kind: "skip" }
+  | { kind: "create"; lastRank: LastRankAllianceMember; queued: boolean }
+  | {
+      kind: "match";
+      lastRankPublicId: number;
+      hq: LastRankHqRosterRow;
+      priorHqName: string;
+    };
+
+/** Rebuild plan + match from the decision stack so undo stays consistent. */
+function rebuildInteractiveResolutions(
+  initial: LastRankMatchResult,
+  stack: readonly InteractiveResolutionEntry[],
+  plan: LastRankSyncPlan,
+): { match: LastRankMatchResult; claimed: Set<string> } {
+  const claimed = new Set(initial.matched.map((row) => row.hq.commanderId));
+  plan.mapped.length = 0;
+  plan.creates.length = 0;
+  plan.skipped = 0;
+
+  const matchResolutions: Array<{
+    lastRankPublicId: number;
+    hq: LastRankHqRosterRow;
+  }> = [];
+  const priorByPublicId = new Map<number, string>();
+
+  for (const entry of stack) {
+    if (entry.kind === "skip") {
+      plan.skipped += 1;
+      continue;
+    }
+    if (entry.kind === "create") {
+      if (entry.queued) plan.creates.push(entry.lastRank);
+      else plan.skipped += 1;
+      continue;
+    }
+    claimed.add(entry.hq.commanderId);
+    matchResolutions.push({
+      lastRankPublicId: entry.lastRankPublicId,
+      hq: entry.hq,
+    });
+    priorByPublicId.set(entry.lastRankPublicId, entry.priorHqName);
+  }
+
+  const match =
+    matchResolutions.length > 0
+      ? applyInteractiveMatches(initial, matchResolutions)
+      : initial;
+
+  for (const resolution of matchResolutions) {
+    const matchedRow = match.matched.find(
+      (row) =>
+        row.matchMethod === "interactive" &&
+        row.lastRank.publicId === resolution.lastRankPublicId,
+    );
+    if (!matchedRow) continue;
+    plan.mapped.push({
+      row: matchedRow,
+      priorHqName:
+        priorByPublicId.get(resolution.lastRankPublicId) ??
+        matchedRow.hq.currentNames[0] ??
+        matchedRow.hq.previousNames[0] ??
+        matchedRow.hq.commanderId,
+    });
+  }
+
+  return { match, claimed };
+}
+
+/** Prompts only queue decisions on `plan`; nothing is written until dispatch. */
 async function runInteractiveResolutions(
   match: LastRankMatchResult,
   prompt: LastRankInteractivePrompt,
+  plan: LastRankSyncPlan,
   options: {
     apply: boolean;
-    onResolved?: LastRankInteractiveMatchResolved;
-    allianceId: string;
-    gameServerNumber: number;
-    ashed?: LastRankAshedWriteContext | null;
-    onMemberCreated?: (ashedCreated: boolean) => void;
+    onPlanChanged?: LastRankSyncPlanListener;
+    /** Resume after undoing out of the retire phase. */
+    initialStack?: InteractiveResolutionEntry[];
   },
-): Promise<LastRankMatchResult> {
-  let current = match;
-  const claimed = new Set(match.matched.map((row) => row.hq.commanderId));
+): Promise<{ match: LastRankMatchResult; stack: InteractiveResolutionEntry[] }> {
+  const initial = match;
   const allHq = [
     ...match.matched.map((row) => row.hq),
     ...match.unmatchedHq,
   ];
+  const pending = match.unmatched.filter(
+    (row) => row.status === "unmatched" || row.status === "ambiguous",
+  );
+  const stack: InteractiveResolutionEntry[] = [...(options.initialStack ?? [])];
+  let current = match;
+  let claimed = new Set(match.matched.map((row) => row.hq.commanderId));
+  let index = 0;
+  if (stack.length > 0) {
+    const rebuilt = rebuildInteractiveResolutions(initial, stack, plan);
+    current = rebuilt.match;
+    claimed = rebuilt.claimed;
+    index = stack.length;
+    emitPlan(plan, pending.length - index, options.onPlanChanged);
+  }
 
-  for (const row of match.unmatched) {
-    if (row.status !== "unmatched" && row.status !== "ambiguous") continue;
-
+  while (index < pending.length) {
+    const row = pending[index]!;
     const remainingHqNames = allHq
       .filter((hq) => !claimed.has(hq.commanderId))
       .map((hq) => hq.currentNames[0] ?? hq.previousNames[0] ?? hq.commanderId);
 
-    const answer = await prompt({
-      lastRankName: row.lastRank.name,
-      publicId: row.lastRank.publicId,
-      profileUrl: lastRankPlayerProfileUrl(row.lastRank.publicId),
-      unranked: isLastRankUnranked(row.lastRank),
-      suggestions: row.suggestions,
-      remainingHqNames,
-    });
-    if (answer.kind === "skip") continue;
+    const answer = await prompt(
+      {
+        lastRankName: row.lastRank.name,
+        publicId: row.lastRank.publicId,
+        profileUrl: lastRankPlayerProfileUrl(row.lastRank.publicId),
+        unranked: isLastRankUnranked(row.lastRank),
+        suggestions: row.suggestions,
+        remainingHqNames,
+      },
+      { current: index + 1, total: pending.length },
+    );
 
-    if (answer.kind === "create") {
+    if (answer.kind === "undo") {
+      if (stack.length === 0) {
+        console.error("Nothing to undo.");
+        continue;
+      }
+      stack.pop();
+      const rebuilt = rebuildInteractiveResolutions(initial, stack, plan);
+      current = rebuilt.match;
+      claimed = rebuilt.claimed;
+      index = stack.length;
+      emitPlan(plan, pending.length - index, options.onPlanChanged);
+      continue;
+    }
+
+    if (answer.kind === "skip") {
+      stack.push({ kind: "skip" });
+    } else if (answer.kind === "create") {
       if (!options.apply) {
         console.error(
           `Create skipped for "${row.lastRank.name}" (re-run with --apply to create HQ members).`,
         );
-        continue;
-      }
-      if (!lastRankMemberEligibleForCreate(row.lastRank)) {
+        stack.push({ kind: "create", lastRank: row.lastRank, queued: false });
+      } else if (!lastRankMemberEligibleForCreate(row.lastRank)) {
         console.error(
           `Create skipped for "${row.lastRank.name}" (unranked — often a leaver; leave blank to skip).`,
         );
-        continue;
+        stack.push({ kind: "create", lastRank: row.lastRank, queued: false });
+      } else {
+        stack.push({ kind: "create", lastRank: row.lastRank, queued: true });
       }
-      const created = await createAllianceMemberFromLastRank({
-        allianceId: options.allianceId,
-        gameServerNumber: options.gameServerNumber,
-        lastRank: row.lastRank,
-        ashed: options.ashed,
-      });
-      const hq = created.hq;
-      claimed.add(hq.commanderId);
-      allHq.push(hq);
-      options.onMemberCreated?.(created.ashedCreated);
-
-      current = applyInteractiveMatches(current, [
-        { lastRankPublicId: row.lastRank.publicId, hq },
-      ]);
-      const matchedRow = current.matched.find(
-        (matched) =>
-          matched.matchMethod === "interactive" &&
-          matched.lastRank.publicId === row.lastRank.publicId,
-      );
-      if (matchedRow) {
-        await options.onResolved?.(matchedRow);
+    } else {
+      const resolved = resolveHqNameToRosterRow(answer.hqName, allHq, claimed);
+      if (!resolved.ok) {
+        console.error(
+          `Could not map "${row.lastRank.name}" → "${answer.hqName}" (${resolved.reason})`,
+        );
+        stack.push({ kind: "skip" });
+      } else {
+        const priorHqName =
+          resolved.hq.currentNames[0] ??
+          resolved.hq.previousNames[0] ??
+          resolved.hq.commanderId;
+        stack.push({
+          kind: "match",
+          lastRankPublicId: row.lastRank.publicId,
+          hq: resolved.hq,
+          priorHqName,
+        });
       }
-      console.error(
-        `Created: ${row.lastRank.name}${created.ashedCreated ? " (Ashed+HQ)" : " (HQ only)"}`,
-      );
-      continue;
     }
 
-    const resolved = resolveHqNameToRosterRow(answer.hqName, allHq, claimed);
-    if (!resolved.ok) {
-      console.error(
-        `Could not map "${row.lastRank.name}" → "${answer.hqName}" (${resolved.reason})`,
-      );
-      continue;
-    }
-    claimed.add(resolved.hq.commanderId);
-
-    const resolution = {
-      lastRankPublicId: row.lastRank.publicId,
-      hq: resolved.hq,
-    };
-    current = applyInteractiveMatches(current, [resolution]);
-
-    const matchedRow = current.matched.find(
-      (matched) =>
-        matched.matchMethod === "interactive" &&
-        matched.lastRank.publicId === row.lastRank.publicId,
-    );
-    if (matchedRow) {
-      await options.onResolved?.(matchedRow);
-    }
+    const rebuilt = rebuildInteractiveResolutions(initial, stack, plan);
+    current = rebuilt.match;
+    claimed = rebuilt.claimed;
+    index = stack.length;
+    emitPlan(plan, pending.length - index, options.onPlanChanged);
   }
 
-  return current;
+  return { match: current, stack };
+}
+
+type CreatedLastRankMembers = {
+  match: LastRankMatchResult;
+  created: number;
+  ashedCreated: number;
+  rankAshed: { synced: number; failed: number };
+};
+
+function countAshedRankOutcome(
+  tally: { synced: number; failed: number },
+  synced: boolean | null,
+): void {
+  if (synced === true) tally.synced += 1;
+  else if (synced === false) tally.failed += 1;
+}
+
+/** Creates HQ members for interactively queued LastRank rows. */
+async function createQueuedLastRankMembers(
+  hqAllianceId: string,
+  gameServerNumber: number,
+  match: LastRankMatchResult,
+  queued: LastRankAllianceMember[],
+  ashed: LastRankAshedWriteContext | null,
+): Promise<CreatedLastRankMembers> {
+  let current = match;
+  let created = 0;
+  let ashedCreated = 0;
+  const rankAshed = { synced: 0, failed: 0 };
+  for (const lastRank of queued) {
+    const result = await createAllianceMemberFromLastRank({
+      allianceId: hqAllianceId,
+      gameServerNumber,
+      lastRank,
+      ashed,
+    });
+    created += 1;
+    if (result.ashedCreated) ashedCreated += 1;
+    countAshedRankOutcome(rankAshed, result.ashedRankSynced);
+    current = applyInteractiveMatches(current, [
+      { lastRankPublicId: lastRank.publicId, hq: result.hq },
+    ]);
+    console.error(
+      `Created: ${lastRank.name}${result.ashedCreated ? " (Ashed+HQ)" : " (HQ only)"}`,
+    );
+  }
+  return { match: current, created, ashedCreated, rankAshed };
 }
 
 async function createUnmatchedLastRankMembers(
@@ -664,13 +892,10 @@ async function createUnmatchedLastRankMembers(
   gameServerNumber: number,
   match: LastRankMatchResult,
   ashed: LastRankAshedWriteContext | null,
-): Promise<{
-  match: LastRankMatchResult;
-  created: number;
-  ashedCreated: number;
-}> {
+): Promise<CreatedLastRankMembers> {
   let created = 0;
   let ashedCreated = 0;
+  const rankAshed = { synced: 0, failed: 0 };
   const matched = [...match.matched];
   const stillUnmatched: LastRankMatchResult["unmatched"] = [];
 
@@ -694,6 +919,7 @@ async function createUnmatchedLastRankMembers(
     });
     created += 1;
     if (result.ashedCreated) ashedCreated += 1;
+    countAshedRankOutcome(rankAshed, result.ashedRankSynced);
     matched.push({
       status: "matched",
       lastRank: row.lastRank,
@@ -710,6 +936,7 @@ async function createUnmatchedLastRankMembers(
   return {
     created,
     ashedCreated,
+    rankAshed,
     match: {
       matched,
       unmatched: stillUnmatched,
@@ -720,10 +947,81 @@ async function createUnmatchedLastRankMembers(
   };
 }
 
+type RetireDecisionEntry =
+  | { kind: "retire"; ashedMemberId: string; memberName: string }
+  | { kind: "keep"; ashedMemberId: string; memberName: string };
+
+function applyRetireStackToPlan(
+  plan: LastRankSyncPlan,
+  stack: readonly RetireDecisionEntry[],
+): void {
+  plan.retires.length = 0;
+  for (const entry of stack) {
+    if (entry.kind === "retire") {
+      plan.retires.push({
+        ashedMemberId: entry.ashedMemberId,
+        memberName: entry.memberName,
+      });
+    }
+  }
+}
+
+/**
+ * Queues retire choices on `plan`. `undo` rewinds the last retire answer; when
+ * the retire stack is empty and `canUndoNames` is true, returns `undo_names` so
+ * the caller can rewind into the name-mapping phase.
+ */
 async function runInteractiveRetires(
   hqAllianceId: string,
   match: LastRankMatchResult,
   prompt: LastRankRetirePrompt,
+  plan: LastRankSyncPlan,
+  onPlanChanged: LastRankSyncPlanListener | undefined,
+  canUndoNames: boolean,
+): Promise<"done" | "undo_names"> {
+  const keepIds = new Set(match.matched.map((row) => row.hq.ashedMemberId));
+  const candidates = await listActiveMemberIdsNotInSet(hqAllianceId, keepIds);
+  const stack: RetireDecisionEntry[] = [];
+  plan.retires.length = 0;
+  let index = 0;
+
+  while (index < candidates.length) {
+    const member = candidates[index]!;
+    const answer = await prompt({
+      memberName: member.currentName,
+      ashedMemberId: member.ashedMemberId,
+    });
+    if (answer.kind === "undo") {
+      if (stack.length === 0) {
+        if (!canUndoNames) {
+          console.error("Nothing to undo.");
+          continue;
+        }
+        return "undo_names";
+      }
+      stack.pop();
+      applyRetireStackToPlan(plan, stack);
+      index = stack.length;
+      emitPlan(plan, candidates.length - index, onPlanChanged);
+      continue;
+    }
+    stack.push({
+      kind: answer.kind,
+      ashedMemberId: member.ashedMemberId,
+      memberName: member.currentName,
+    });
+    applyRetireStackToPlan(plan, stack);
+    index = stack.length;
+    emitPlan(plan, candidates.length - index, onPlanChanged);
+  }
+
+  return "done";
+}
+
+async function dispatchQueuedRetires(
+  hqAllianceId: string,
+  match: LastRankMatchResult,
+  retires: LastRankSyncPlan["retires"],
   ashed: LastRankAshedWriteContext | null,
 ): Promise<{
   match: LastRankMatchResult;
@@ -731,41 +1029,25 @@ async function runInteractiveRetires(
   ashedRetired: number;
   ashedSkipped: number;
 }> {
-  const keepIds = new Set(match.matched.map((row) => row.hq.ashedMemberId));
-  const candidates = await listActiveMemberIdsNotInSet(hqAllianceId, keepIds);
-  const toRetire: string[] = [];
-  let retired = 0;
-  let ashedRetired = 0;
-  let ashedSkipped = 0;
-
-  for (const member of candidates) {
-    const shouldRetire = await prompt({
-      memberName: member.currentName,
-      ashedMemberId: member.ashedMemberId,
-    });
-    if (!shouldRetire) continue;
-
-    const result = await retireAllianceMembers({
-      allianceId: hqAllianceId,
-      ashedMemberIds: [member.ashedMemberId],
-      ashed,
-    });
-    retired += result.retired;
-    ashedRetired += result.ashedRetired;
-    ashedSkipped += result.ashedSkipped;
-    toRetire.push(member.ashedMemberId);
-    console.error(`Retired: ${member.currentName}`);
+  if (retires.length === 0) {
+    return { match, retired: 0, ashedRetired: 0, ashedSkipped: 0 };
   }
-
+  const ids = new Set(retires.map((row) => row.ashedMemberId));
+  const result = await retireAllianceMembers({
+    allianceId: hqAllianceId,
+    ashedMemberIds: [...ids],
+    ashed,
+  });
+  for (const member of retires) {
+    console.error(`Retired: ${member.memberName}`);
+  }
   return {
-    retired,
-    ashedRetired,
-    ashedSkipped,
+    retired: result.retired,
+    ashedRetired: result.ashedRetired,
+    ashedSkipped: result.ashedSkipped,
     match: {
       ...match,
-      unmatchedHq: match.unmatchedHq.filter(
-        (row) => !toRetire.includes(row.ashedMemberId),
-      ),
+      unmatchedHq: match.unmatchedHq.filter((row) => !ids.has(row.ashedMemberId)),
     },
   };
 }
@@ -822,13 +1104,34 @@ export async function syncLastRankAlliance(input: {
   interactivePrompt?: LastRankInteractivePrompt;
   alliancePrompt?: LastRankAllianceResolvePrompt;
   retirePrompt?: LastRankRetirePrompt;
+  /**
+   * When interactive renames or creates are queued, called once before
+   * `onDispatchStart`. Returning false aborts with nothing written.
+   */
+  confirmInteractiveWrites?: LastRankInteractiveConfirmPrompt;
+  /** Called after every interactive answer with the queued (unwritten) plan. */
+  onPlanChanged?: LastRankSyncPlanListener;
+  /** Called once prompts finish, just before any queued writes run. */
+  onDispatchStart?: LastRankSyncPlanListener;
+  /** Defaults to `apply`; remote runs pass false so only existing alliances sync. */
+  allowAllianceCreate?: boolean;
+  /** Refuse to run (before any write) unless the target resolves to this HQ alliance. */
+  expectedHqAllianceId?: string;
 }): Promise<LastRankAllianceSyncResult> {
   const { allianceId: hqAllianceId, created: allianceCreated } =
     await resolveHqAllianceForLastRankSync({
       target: input.target,
-      allowCreate: input.apply,
+      allowCreate: input.allowAllianceCreate ?? input.apply,
       alliancePrompt: input.alliancePrompt,
     });
+  if (
+    input.expectedHqAllianceId != null &&
+    input.expectedHqAllianceId !== hqAllianceId
+  ) {
+    throw new Error(
+      `${input.target.tag} on server ${input.target.gameServerNumber} no longer resolves to the planned HQ alliance — re-run the plan.`,
+    );
+  }
 
   let ashedCredentialSaved = false;
   const shouldSaveCredential =
@@ -854,7 +1157,7 @@ export async function syncLastRankAlliance(input: {
     : await loadLastRankAshedWriteContext(hqAllianceId);
   if (input.hqOnly) {
     console.error("Ashed dual-write forced off (--hq-only).");
-  } else if (input.apply && (input.createAllUnmatched || input.retireAllUnmatched)) {
+  } else if (input.apply) {
     if (ashed) {
       console.error(
         `Ashed dual-write enabled (alliance ${ashed.ashedAllianceId}).`,
@@ -870,66 +1173,60 @@ export async function syncLastRankAlliance(input: {
   const hqRows = await loadHqRosterForLastRankMatch(hqAllianceId);
   let match = matchLastRankMembersToHq(page.members, hqRows);
 
-  const appliedDuringInteractive = new Set<string>();
   const trackApply =
     input.apply || Boolean(input.interactivePrompt);
   const applyCounts: LastRankSyncApplyCounts | null = trackApply
     ? emptyApplyCounts()
     : null;
 
-  const onInteractiveResolved: LastRankInteractiveMatchResolved = async (row) => {
-    const priorHqName =
-      row.hq.currentNames[0] ??
-      row.hq.previousNames[0] ??
-      row.hq.commanderId;
-    if (input.apply && applyCounts) {
-      const partial = emptyApplyCounts();
-      const nameResult = await applyInteractiveNameMapping({
-        allianceId: hqAllianceId,
-        ashedMemberId: row.hq.ashedMemberId,
-        commanderId: row.hq.commanderId,
-        lastRankName: row.lastRank.name,
-        ashed: ashed,
-      });
-      if (nameResult.renamed) partial.namesRenamed += 1;
-      if (nameResult.ashedSynced) partial.namesAshedSynced += 1;
-      if (nameResult.canonicalWritten) {
-        partial.canonicalWritten += 1;
-        row.hq.existingCanonicalName = row.lastRank.name;
-      }
+  // Interactive answers only queue decisions; writes happen in one dispatch
+  // below so each prompt does not wait on remote DB / Ashed round trips.
+  const plan = emptyLastRankSyncPlan();
+  const initialMatch = match;
+  let nameStack: InteractiveResolutionEntry[] = [];
+  const wantNames =
+    Boolean(input.interactivePrompt) && initialMatch.unmatched.length > 0;
+  const wantRetires =
+    Boolean(input.apply) &&
+    !input.retireAllUnmatched &&
+    Boolean(input.retirePrompt);
 
-      const ranksChanged = await applyMatchedRows(hqAllianceId, [row], partial);
-      mergeApplyCounts(applyCounts, partial);
-      appliedDuringInteractive.add(row.hq.commanderId);
-      await syncRankPoolIfNeeded(hqAllianceId, ranksChanged);
-      console.error(
-        `Saved: ${priorHqName} → ${row.lastRank.name} (lastrank_public_id=${row.lastRank.publicId})`,
+  while (wantNames || wantRetires) {
+    if (wantNames && input.interactivePrompt) {
+      const resolved = await runInteractiveResolutions(
+        initialMatch,
+        input.interactivePrompt,
+        plan,
+        {
+          apply: input.apply,
+          onPlanChanged: input.onPlanChanged,
+          initialStack: nameStack,
+        },
       );
-      return;
+      match = resolved.match;
+      nameStack = resolved.stack;
     }
-    if (applyCounts) {
-      await persistInteractiveMatchMapping(row, applyCounts);
-      console.error(
-        `Saved mapping: ${row.lastRank.name} → ${priorHqName} (lastrank_public_id only; re-run with --apply to rename HQ/Ashed)`,
-      );
-    }
-  };
 
-  if (input.interactivePrompt && match.unmatched.length > 0) {
-    match = await runInteractiveResolutions(match, input.interactivePrompt, {
-      apply: input.apply,
-      onResolved: onInteractiveResolved,
-      allianceId: hqAllianceId,
-      gameServerNumber: input.target.gameServerNumber,
-      ashed: input.apply ? ashed : null,
-      onMemberCreated: (ashedCreated) => {
-        if (applyCounts) {
-          applyCounts.membersCreated += 1;
-          if (ashedCreated) applyCounts.ashedMembersCreated += 1;
-          else if (ashed) applyCounts.ashedSkipped += 1;
-        }
-      },
-    });
+    if (!wantRetires || !input.retirePrompt) {
+      break;
+    }
+
+    const retireOutcome = await runInteractiveRetires(
+      hqAllianceId,
+      match,
+      input.retirePrompt,
+      plan,
+      input.onPlanChanged,
+      wantNames && nameStack.length > 0,
+    );
+    if (retireOutcome === "done") {
+      break;
+    }
+    // Retire phase asked to rewind into names; pop the last name answer.
+    nameStack.pop();
+    plan.retires.length = 0;
+    const rebuilt = rebuildInteractiveResolutions(initialMatch, nameStack, plan);
+    match = rebuilt.match;
   }
 
   // Diff before create/retire so operators see excess/missing even on --apply.
@@ -938,7 +1235,74 @@ export async function syncLastRankAlliance(input: {
     match,
   });
 
+  const writeSummary = buildInteractiveWriteSummaryFromPlan(plan);
+  if (lastRankInteractiveWritesNeedConfirm(writeSummary)) {
+    if (input.apply && !input.confirmInteractiveWrites) {
+      throw new Error(
+        "Interactive renames/creates require confirmInteractiveWrites before apply dispatch.",
+      );
+    }
+    if (
+      input.confirmInteractiveWrites &&
+      !(await input.confirmInteractiveWrites(writeSummary))
+    ) {
+      throw new Error(LASTRANK_INTERACTIVE_CONFIRM_ABORTED);
+    }
+  }
+
+  input.onDispatchStart?.(lastRankSyncPlanStats(plan, 0));
+
+  if (!input.apply && applyCounts && plan.mapped.length > 0) {
+    await runWithConcurrency(
+      plan.mapped,
+      LASTRANK_APPLY_CONCURRENCY,
+      async ({ row, priorHqName }) => {
+        await persistInteractiveMatchMapping(row, applyCounts);
+        console.error(
+          `Saved mapping: ${row.lastRank.name} → ${priorHqName} (lastrank_public_id only; re-run with --apply to rename HQ/Ashed)`,
+        );
+      },
+    );
+  }
+
   if (input.apply && applyCounts) {
+    for (const { row, priorHqName } of plan.mapped) {
+      const nameResult = await applyInteractiveNameMapping({
+        allianceId: hqAllianceId,
+        ashedMemberId: row.hq.ashedMemberId,
+        commanderId: row.hq.commanderId,
+        lastRankName: row.lastRank.name,
+        ashed,
+      });
+      if (nameResult.renamed) applyCounts.namesRenamed += 1;
+      if (nameResult.ashedSynced) applyCounts.namesAshedSynced += 1;
+      if (nameResult.canonicalWritten) {
+        applyCounts.canonicalWritten += 1;
+        row.hq.existingCanonicalName = row.lastRank.name;
+      }
+      console.error(
+        `Saved: ${priorHqName} → ${row.lastRank.name} (lastrank_public_id=${row.lastRank.publicId})`,
+      );
+    }
+
+    if (plan.creates.length > 0) {
+      const created = await createQueuedLastRankMembers(
+        hqAllianceId,
+        input.target.gameServerNumber,
+        match,
+        plan.creates,
+        ashed,
+      );
+      match = created.match;
+      applyCounts.membersCreated += created.created;
+      applyCounts.ashedMembersCreated += created.ashedCreated;
+      applyCounts.rankAshedSynced += created.rankAshed.synced;
+      applyCounts.rankAshedFailed += created.rankAshed.failed;
+      if (ashed && created.created > created.ashedCreated) {
+        applyCounts.ashedSkipped += created.created - created.ashedCreated;
+      }
+    }
+
     if (input.createAllUnmatched) {
       const created = await createUnmatchedLastRankMembers(
         hqAllianceId,
@@ -949,6 +1313,8 @@ export async function syncLastRankAlliance(input: {
       match = created.match;
       applyCounts.membersCreated += created.created;
       applyCounts.ashedMembersCreated += created.ashedCreated;
+      applyCounts.rankAshedSynced += created.rankAshed.synced;
+      applyCounts.rankAshedFailed += created.rankAshed.failed;
       if (ashed && created.created > created.ashedCreated) {
         applyCounts.ashedSkipped += created.created - created.ashedCreated;
       }
@@ -967,14 +1333,18 @@ export async function syncLastRankAlliance(input: {
       }
     }
 
-    const remaining = match.matched.filter(
-      (row) => !appliedDuringInteractive.has(row.hq.commanderId),
-    );
     const partial = emptyApplyCounts();
+    const progressEvery = Math.max(10, Math.ceil(match.matched.length / 10));
     const ranksChanged = await applyMatchedRows(
       hqAllianceId,
-      remaining,
+      match.matched,
       partial,
+      ashed,
+      (done, total) => {
+        if (done % progressEvery === 0 || done === total) {
+          console.error(`Updated ${done}/${total} matched members…`);
+        }
+      },
     );
     mergeApplyCounts(applyCounts, partial);
     await syncRankPoolIfNeeded(hqAllianceId, ranksChanged);
@@ -985,11 +1355,11 @@ export async function syncLastRankAlliance(input: {
       applyCounts.membersRetired += retired.retired;
       applyCounts.ashedMembersRetired += retired.ashedRetired;
       applyCounts.ashedSkipped += retired.ashedSkipped;
-    } else if (input.retirePrompt) {
-      const retired = await runInteractiveRetires(
+    } else if (plan.retires.length > 0) {
+      const retired = await dispatchQueuedRetires(
         hqAllianceId,
         match,
-        input.retirePrompt,
+        plan.retires,
         ashed,
       );
       match = retired.match;

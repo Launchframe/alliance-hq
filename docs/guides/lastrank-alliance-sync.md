@@ -9,7 +9,9 @@ Kills are **not** on the alliance page (only in the meta total). Skip kills unti
 
 ## Registry
 
-Maintainer-curated mappings live in `src/lib/lastrank/sync-registry.shared.ts` (`LASTRANK_SYNC_REGISTRY`). Each entry is `[serverNumber] tag: lastrankAllianceId` — **tag may change; server number is stable**.
+Maintainer-curated mappings live in `src/lib/lastrank/sync-registry.shared.ts` (`LASTRANK_SYNC_REGISTRY`). Each entry is `[serverNumber] tag: lastrankAllianceId` — **the LastRank id is the stable pin; tag is mutable display metadata; server number is stable**.
+
+HQ alliances may store `alliances.lastrank_alliance_id`. Sync resolves the HQ tenant **by that pin first**, then falls back to exact server+tag. After an in-game rebrand, update the registry tag for the same id and rename the HQ row (Admin → Alliances → Rename in place) so Discord/tag UX matches; do not create a second HQ alliance for the same LastRank id.
 
 The registry does **not** gate the maintainer CLI. It controls only:
 
@@ -20,11 +22,13 @@ The registry does **not** gate the maintainer CLI. It controls only:
 
 The CLI uses the registry only as a shortcut: for a registered alliance, `--server` + `--tag` resolve the LastRank id (and `--id` resolves server + tag). For any other alliance, pass `--id` together with `--server` and `--tag`.
 
+Whenever `--id` is combined with `--tag` and/or `--server`, the CLI first reads that id's LastRank page and stops unless it lists the same tag (case-insensitive) and server — the `--confirm-host` idea applied to the alliance id. It also stops if the page's tag/server cannot be read.
+
 | Server | Tag | LastRank id | Auto-sync |
 | --- | --- | --- | --- |
 | 1203 | LFgo | `e7d1eaefdcfc42c8ac6c84247d2dad9b` | yes |
 | 1203 | BigD | `605b91e26dcc4e33b82d114b1846900c` | |
-| 1211 | Roar | `b1cf340c642947579ccbb753e7410c37` | |
+| 1211 | FUze | `b1cf340c642947579ccbb753e7410c37` | |
 | 1203 | B1GG | `3eb55e69381b459db332262f187a7d9a` | |
 | 1203 | MOT0 | `4dfb6edfc33e4b2a935d0dbb70a42fe5` | |
 | 1203 | OMFG | `56467f87fc80423ba5faefd2c99f2976` | |
@@ -36,7 +40,7 @@ The CLI uses the registry only as a shortcut: for a registered alliance, `--serv
 | 1211 | bOoM | `9b495998c41d42a4a2fc38971e9c4b35` | |
 | 1211 | bOND | `806be0616a5544888e42e7a95b3fc16b` | |
 | 1211 | TFw | `81883dfc87b0490384cd0a24decd96cc` | |
-| 1211 | CuT3 | `dc5ce8fef23c408f9de64c6ea0eb96e3` | |
+| 1211 | RIs3 | `dc5ce8fef23c408f9de64c6ea0eb96e3` | |
 | 1211 | KiLR | `703295dbb69d490887627fcf2d6c2918` | |
 | 1211 | RIsE | `c8e8098e9d0b49f49a6f57cb11b49315` | |
 | 1211 | 99BR | `3d74df8221cc464ea912d28fe6ddf358` | |
@@ -65,7 +69,7 @@ On each matched row (after auto or interactive mapping):
 | LastRank field | HQ |
 | --- | --- |
 | `name` (canon) | `commanders.canonical_name` **only when** Last War lookup-by-UID `gameUserName` exact-matches the canon (`namesMatch`) |
-| Section `R1`–`R5` badge | Appends `member_alliance_rank_events` (`source: lastrank_sync`) and updates `alliance_members` — overwrites when different. Matched apply is HQ-local; `--create-all` also PUTs rank to Ashed when dual-write is on. |
+| Section `R1`–`R5` badge | Appends `member_alliance_rank_events` (`source: lastrank_sync`) and updates `alliance_members` — overwrites when different. When the member is in the credential's Ashed alliance, the rank is also PUT to Ashed (event gets `ashed_synced_at`) so the next Ashed roster pull does not revert it. |
 | `hero_power` | THP — **always upsert** from LastRank (`lastrank_sync`), including regressions |
 | `base_level` | HQ level — **always upsert** from LastRank |
 | `power` | `commanders.power_level` (e.g. `394.4M`) — **always upsert** when present |
@@ -86,7 +90,7 @@ On each matched row (after auto or interactive mapping):
 
 "Changed in HQ" is the latest `profession_switched` event for the commander in `wl_team_events`.
 
-**Ranks:** collapsible HTML sections are headed by an exact `R1`–`R5` badge; every `/p/{publicId}` link in that section inherits that rank (preferred over the RSC `alliance_rank` field). Matched-member rank writes are HQ audit events; new members created with Ashed dual-write also get an Ashed rank PUT.
+**Ranks:** collapsible HTML sections are headed by an exact `R1`–`R5` badge; every `/p/{publicId}` link in that section inherits that rank (preferred over the RSC `alliance_rank` field). Rank changes are HQ audit events and, for Ashed-backed members with a usable credential (and no `--hq-only`), an Ashed rank PUT. Before this, Ashed's roster pull (every 24h or on officer refresh) overwrote LastRank ranks, and the nightly cron rewrote them. A failed PUT is logged and counted as `rankAshedFailed`; the HQ write stands.
 
 Canonical write is skipped when the commander has no `game_uid`, the lookup fails, or the API name does not exact-match LastRank. Stats still apply on the roster match.
 
@@ -96,9 +100,9 @@ LastRank is treated as source of truth for country, HQ level, base power, and TH
 
 - **Alliance:** resolves HQ alliance by exact tag on server; fuzzy tag match prompts on `--interactive`; creates a native alliance when missing and `--apply` is set.
 - **New LastRank members:** creates `alliance_members` + commander row + initial stats when no match remains after interactive mapping.
-- **Retire leavers:** with `--apply --interactive`, prompts for each active HQ member missing from LastRank; marks `former` and prunes open train pools immediately on confirmation.
-- **Interactive progress:** each manual name match is saved as you go — `lastrank_public_id` mapping always (even dry-run); with `--apply`, also HQ rename + previous names + canonical + Ashed name PUT when linked. Re-running skips already-mapped members via stored public id.
-- **Create (`C`):** interactive prompt offers `C` to create a new HQ member + commander from a **ranked** LastRank row (needed for empty alliances). Hidden for unranked rows (often leavers). Requires `--apply` — dry-run mapping never creates members. Unmatched rows left blank are skipped (not bulk-created).
+- **Retire leavers:** with `--apply --interactive`, prompts for each active HQ member missing from LastRank; confirmed members are marked `former` (and open train pools pruned) in the batch write after the last prompt.
+- **Interactive batch:** answers (maps, creates, retires) are queued in memory and written in one batch after the last prompt, so prompts do not wait on remote database round trips. After each answer the CLI prints running totals (`Queued: … — nothing written yet.`). Type **`U`** (or `undo`) at a name **or retire** prompt to rewind the last decision (undo on the first retire prompt rewinds into the prior name answer). Retire prompts accept `y`/`yes`, `n`/blank, or `U`; other keys (including a stray `C`) re-prompt instead of silently skipping. When the queued batch includes at least one **rename** (HQ name ≠ LastRank name) or **new commander**, a confirmation screen lists those changes and asks `Proceed with these changes? [y/N]` (`y` / `yes` to write; blank / `n` aborts with nothing written). Same-name links, skips, and retires alone do not trigger that screen. The first Ctrl+C warns that queued answers will be lost; a second quits. Once writing starts, Ctrl+C likewise asks twice, since stopping then leaves a partial sync. Mapping writes `lastrank_public_id` always (even dry-run); with `--apply`, also HQ rename + previous names + canonical + Ashed name PUT when linked. Re-running skips already-mapped members via stored public id.
+- **Create (`C`):** interactive prompt offers `C` to create a new HQ member + commander from a **ranked** LastRank row (needed for empty alliances). Hidden for unranked rows (often leavers). Requires `--apply` — dry-run mapping never creates members. Unmatched rows left blank are skipped (not bulk-created). **`U`** undoes the previous name answer.
 - **`--create-all`:** with `--apply`, auto-create every remaining **unmatched ranked** LastRank member (ambiguous and unranked rows still skipped). Use for populating a new/thin alliance:
 
 ```bash
@@ -174,7 +178,9 @@ npx tsx scripts/lastrank/sync-alliance.ts --id <32charHex> --server 1300 --tag N
 
 Interactive mapping for unmatched names, fuzzy alliance tag, and retire prompts (requires a TTY). Each “No auto-match” prompt prints the LastRank profile URL (`https://lastrank.fun/p/<public_id>`). Unranked LastRank rows (not in an R1–R5 section) get a leaver hint — leave blank to skip; do not create.
 
-The name prompt lists numbered HQ choices (fuzzy suggestions plus other unmatched roster names); reply with a **number**, a **typed HQ name**, **`C`** to create (hidden for unranked), or blank to skip:
+The name prompt lists numbered HQ choices (suggestions plus other unmatched roster names); reply with a **number**, a **typed HQ name**, **`C`** to create (hidden for unranked), or blank to skip.
+
+Suggestions are ranked by a weighted score so renamed members still surface: name similarity (0.40), THP within ±15% (0.35), same country (0.15), and same profession / profession level (0.05 each — a tiebreaker, since most of the alliance shares them at the level-100 cap). Signals either side lacks are left out of the score. Each suggestion shows its breakdown, e.g. `(score 0.58: name 0.00, THP ±1.0%, same country, same profession, same profession level)`. Suggestions never auto-match.
 
 ```bash
 npx tsx scripts/lastrank/sync-alliance.ts --server 1203 --tag LFgo --interactive
@@ -182,7 +188,7 @@ npx tsx scripts/lastrank/sync-alliance.ts --server 1203 --tag LFgo --interactive
 
 Persistence:
 
-- **Always (even without `--apply`):** saving a number/name writes `commanders.lastrank_public_id` (+ profile URL/country). The next run auto-matches that member via public id — you are not re-prompted for the same LastRank row.
+- **Always (even without `--apply`):** a number/name answer writes (in the batch after the last prompt) `commanders.lastrank_public_id` (+ profile URL/country). The next run auto-matches that member via public id — you are not re-prompted for the same LastRank row.
 - **With `--apply`:** also renames `alliance_members.current_name` to the LastRank canon, appends the prior HQ name to `previous_names_json`, sets `commanders.canonical_name`, and dual-writes Ashed `current_name` / `previous_names` when the alliance has a bot credential (unless `--hq-only`).
 
 `tsx` treats `import "server-only"` as a client import and throws unless the `react-server` export is used. The CLI registers `scripts/lastrank/register-server-only.cjs` (maps to `server-only/empty.js`). You can also run `npm run lastrank:sync -- --server 1203 --tag LFgo`.
@@ -209,6 +215,35 @@ LOCAL_DATABASE_URL= DATABASE_URL='<prod url>' npx tsx scripts/lastrank/sync-alli
 LOCAL_DATABASE_URL= DATABASE_URL='<prod url>' npx tsx scripts/lastrank/sync-alliance.ts --id <id> --server <n> --tag <tag> \
   --apply --interactive --confirm-host <printed host>
 ```
+
+A local run against production can write HQ rows but **cannot use the saved Ashed credential** unless your `TOKEN_ENCRYPTION_KEY` matches production's. Do not "fix" that with `--ashed-connection-key`: it re-encrypts the credential with your local key and breaks it for production. Use remote mode instead.
+
+### Remote mode (`--remote`)
+
+Runs the plan and the writes on a deployed HQ, so production's database, encryption key, and saved Ashed credential are used. Only the prompts run on your machine.
+
+Setup, once per environment:
+
+1. Generate a token: `openssl rand -hex 32` (at least 32 characters; shorter values are treated as unset).
+2. Add it to Vercel as `LASTRANK_SYNC_TOKEN` (Production) and redeploy.
+3. Export the same value locally as `LASTRANK_SYNC_TOKEN`. The CLI reads it from the environment only — never pass it as a flag.
+
+```bash
+export LASTRANK_SYNC_TOKEN=...   # same value as Vercel
+
+# Plan only (no writes): prints the roster diff and how many prompts are waiting
+npx tsx scripts/lastrank/sync-alliance.ts --server 1203 --tag LFgo --remote https://<hq origin>
+
+# Answer prompts locally, then the server writes everything in one batch
+npx tsx scripts/lastrank/sync-alliance.ts --server 1203 --tag LFgo --remote https://<hq origin> \
+  --apply --interactive
+```
+
+- Endpoints: `POST /api/internal/lastrank/remote-sync/plan` and `/apply`. They accept only `Authorization: Bearer $LASTRANK_SYNC_TOKEN`; session cookies (even platform maintainer) are rejected. Unset token → every request is 403.
+- The alliance must already exist in HQ; remote mode never creates alliances. If the alliance resolved by apply differs from the plan, apply aborts before writing.
+- `--create-all`, `--retire-all`, and `--hq-only` work as locally. `--ashed-connection-key` and `--save-ashed-credential` are rejected.
+- Mappings that no longer match on the server (an HQ name changed between plan and apply) are listed after apply and not written.
+- The server also fetches LastRank HTML, so a Cloudflare challenge against Vercel IPs breaks remote mode the same way it would break the cron.
 
 ## Nightly
 
