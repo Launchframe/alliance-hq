@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { changeLocalVsData, isLocalVsBatch } from "@/lib/vs-scores/data-management.server";
+import { clearDonationScoresForDate } from "@/lib/donation-scores/repository.server";
 
 import { getAshedAllianceIdIfLinked } from "@/lib/alliance/ashed-write-guard";
 import { loadAshedConnectionForAllianceCapability } from "@/lib/ashed/load-ashed-connection.server";
@@ -86,6 +87,10 @@ export async function POST(_request: Request, { params }: Props) {
   }
 
   await markDataBatchDeleted(batchId, ctx.allianceId);
+
+  if (batch.scoreTarget === "donations") {
+    await clearDonationScoresForDate(ctx.allianceId, batch.recordedDate);
+  }
 
   if (eventEvidenceEventId) {
     // Retract the evidence batch's observations, recompute board results, and

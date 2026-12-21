@@ -8702,7 +8702,23 @@
     "vsSundayInvalid": "VS has no Sunday match day. Pick Monday–Saturday.",
     "vsSyncPending": "Scores saved in HQ. Ashed synchronization is pending.",
     "vsWeeklyDateInvalid": "Weekly VS totals use Sunday. Pick a Sunday date.",
-    "vsWeeklyDateOption": "Week ending Sunday · {date}"
+    "vsWeeklyDateOption": "Week ending Sunday · {date}",
+    "confirmCreateTitle": "Create member from scoreboard",
+    "confirmCreateTitleBulk": "Create {count} members from scoreboard",
+    "confirmRenameTitle": "Update member name from scoreboard",
+    "confirmRenameTitleBulk": "Update {count} member names from scoreboard",
+    "confirmNameLabel": "Member name",
+    "confirmCurrentNameLabel": "Current name",
+    "confirmNewNameLabel": "New name",
+    "confirmCreateHint": "Check the OCR name before creating. You can edit it.",
+    "confirmRenameHint": "Check the OCR name before updating the roster. You can edit it.",
+    "ashedDidYouMean": "Did you mean {name}?",
+    "ashedUseSuggested": "Use suggested name",
+    "ashedKeepTyped": "Keep this name",
+    "ashedKeepTypedHint": "Links the existing Ashed member and saves your name as current. Their Ashed name is kept as a previous name.",
+    "confirmAction": "Confirm",
+    "confirmContinue": "Continue",
+    "scoreboardMemberNameConflict": "Baris ini akan memberi nama yang berbeda untuk anggota yang sama. Gunakan satu nama lalu coba lagi."
   },
   "videoSurvey": {
     "back": "Kembali",
@@ -9421,5 +9437,14 @@
       "opponentChange": "Change opponent",
       "opponentHint": "Name, tag, and server come from this week’s VS matchup. Daily scores are still entered per day."
     }
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: skor VS atau donasi yang hilang",
+    "intro": "Aliansi ini belum mengunggah skor di Alliance HQ setelah sinkronisasi Ashed terbaru. Petugas aliansi tidak dikirimi email.",
+    "missingVsDaily": "Skor VS harian hilang untuk {dates}.",
+    "missingVsWeekly": "Total VS mingguan hilang untuk {dates}.",
+    "missingDonations": "Skor donasi hilang untuk {dates}.",
+    "syncBlocked": "Sinkronisasi Ashed tidak dapat berjalan, jadi HQ mungkin tertinggal dari Ashed.",
+    "footer": "Ringkasan ini hanya dikirim ke pemelihara platform."
   }
 }
