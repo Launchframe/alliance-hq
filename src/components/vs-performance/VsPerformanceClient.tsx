@@ -284,6 +284,7 @@ export function VsPerformanceClient({
       );
       const params = new URLSearchParams(searchParams.toString());
       params.set("week", next);
+      params.delete("page");
       router.push(`${pathname}?${params.toString()}`);
     },
     [navLocked, weekStart, searchParams, router, pathname],
