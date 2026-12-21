@@ -75,6 +75,10 @@ import {
   getSolicitedEligibility,
 } from "@/lib/feedback/solicited-eligibility";
 import { dispatchScoreSubmit } from "@/lib/video/submit-dispatch";
+import {
+  parseDonationAmount,
+  replaceDonationScoresForDate,
+} from "@/lib/donation-scores/repository.server";
 import { notifyEurVideoEvidence } from "@/lib/eur/satisfaction";
 import { announcePriceIsRightLeaderboardAfterVsUpload } from "@/lib/trains/price-is-right-leaderboard-discord.server";
 import { maybeNominateConductorAfterVsUpload } from "@/lib/trains/conductor-confirmation.server";
@@ -1299,6 +1303,20 @@ export async function POST(request: Request, { params }: Props) {
       });
     } else {
       await runReplaceAndInsert();
+    }
+
+    if (target.id === "donations" && submitContext.recordedDate) {
+      await replaceDonationScoresForDate({
+        allianceId,
+        recordedDate: submitContext.recordedDate,
+        origin: "hq",
+        sourceJobId: jobId,
+        rows: activeRows.map((row) => ({
+          memberId: row.memberId!,
+          memberName: row.memberName!,
+          amount: parseDonationAmount(row.score ?? 0),
+        })),
+      });
     }
 
     if (isAllianceKillsVideoTarget(target.id)) {

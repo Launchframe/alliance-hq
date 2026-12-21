@@ -5641,6 +5641,22 @@
     "matchOutcomeLoss": "Loss",
     "createAllAsMembers": "Create all {count} as {count, plural, one {member} other {members}}",
     "addNamesForMembers": "Add names for {count} {count, plural, one {Member} other {Members}}",
+    "confirmCreateTitle": "Create member from scoreboard",
+    "confirmCreateTitleBulk": "Create {count} members from scoreboard",
+    "confirmRenameTitle": "Update member name from scoreboard",
+    "confirmRenameTitleBulk": "Update {count} member names from scoreboard",
+    "confirmNameLabel": "Member name",
+    "confirmCurrentNameLabel": "Current name",
+    "confirmNewNameLabel": "New name",
+    "confirmCreateHint": "Check the OCR name before creating. You can edit it.",
+    "confirmRenameHint": "Check the OCR name before updating the roster. You can edit it.",
+    "ashedDidYouMean": "Did you mean {name}?",
+    "ashedUseSuggested": "Use suggested name",
+    "ashedKeepTyped": "Keep this name",
+    "ashedKeepTypedHint": "Links the existing Ashed member and saves your name as current. Their Ashed name is kept as a previous name.",
+    "confirmAction": "Confirm",
+    "confirmContinue": "Continue",
+    "scoreboardMemberNameConflict": "Those rows would give the same member different names. Use one name and try again.",
     "opponentServerLabel": "Server #",
     "opponentTagLabel": "Tag",
     "opponentNameLabel": "Name",
@@ -9321,5 +9337,14 @@
     "announcementCopy": "Copy announcement",
     "loadFailed": "Could not load your VS calculator.",
     "saveFailed": "Could not save your bag counts."
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: missing VS scores or donations",
+    "intro": "These alliances are missing score uploads in Alliance HQ after the latest Ashed sync. Officers were not emailed.",
+    "missingVsDaily": "Missing daily VS scores for {dates}.",
+    "missingVsWeekly": "Missing weekly VS totals for {dates}.",
+    "missingDonations": "Missing donation scores for {dates}.",
+    "syncBlocked": "Ashed sync could not run, so HQ may be behind Ashed.",
+    "footer": "This digest goes to platform maintainers only."
   }
 }

@@ -356,7 +356,7 @@ export type VsMemberScoreRevision = {
   period: "daily" | "weekly";
   version: number;
   score: string | null;
-  origin: "hq" | "derived";
+  origin: "hq" | "derived" | "ashed";
   recordedAt: string;
   actorName: string | null;
   manual: boolean;
