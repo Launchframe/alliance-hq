@@ -130,7 +130,7 @@ export function VsPerformanceClient({
   const pageView =
     viewParam === "podium"
       ? "podium"
-      : viewParam === "report"
+      : viewParam === "report" && canViewMembers
         ? "report"
         : "scores";
   const [flags, setFlags] = useState<Record<string, boolean>>({});
@@ -583,6 +583,7 @@ export function VsPerformanceClient({
             >
               {t("views.podium")}
             </button>
+            {canViewMembers ? (
             <button
               type="button"
               role="tab"
@@ -594,6 +595,7 @@ export function VsPerformanceClient({
             >
               {t("report.view")}
             </button>
+            ) : null}
           </div>
 
           {pageView === "podium" ? (
@@ -605,11 +607,14 @@ export function VsPerformanceClient({
             ) : (
               <p className="text-sm text-hq-fg-muted">{t("podium.noData")}</p>
             )
-          ) : pageView === "report" ? (
+          ) : pageView === "report" && canViewMembers ? (
             <VsPerformanceReport
+              key={`${payload.contextScope}:${payload.weekStart}`}
               payload={payload}
               canEdit={payload.canEdit}
               navBusy={navLocked}
+              reportDay={searchParams.get("reportDay")}
+              reportScope={searchParams.get("reportScope")}
             />
           ) : (
             <>

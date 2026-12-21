@@ -100,6 +100,10 @@ export function VsWeekBatchUpload(props: {
   const [manualDays, setManualDays] = useState<ManualDay[]>(emptyManual);
   const [opponents, setOpponents] = useState<PreviousOpponent[]>([]);
   const [known, setKnown] = useState(false);
+  const [appliedOpponent, setAppliedOpponent] = useState<{
+    tag: string;
+    opponentKey: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState(false);
@@ -163,14 +167,20 @@ export function VsWeekBatchUpload(props: {
     )
       .then((res) => (res.ok ? res.json() : null))
       .then((week: VsWeekPayload | null) => {
-        if (cancelled || !week?.matchup) return;
-        const m = week.matchup;
+        if (cancelled) return;
+        const m = week?.matchup;
         if (
-          m.opponentName == null &&
-          m.opponentTag == null &&
-          m.opponentServer == null
+          !m ||
+          (m.opponentName == null &&
+            m.opponentTag == null &&
+            m.opponentServer == null)
         ) {
+          setTag("");
+          setName("");
+          setServer("");
           setOpponentLocked(false);
+          setOpponentUnlockEdit(false);
+          setKnown(false);
           return;
         }
         setTag(m.opponentTag ?? "");
@@ -209,6 +219,7 @@ export function VsWeekBatchUpload(props: {
   }, [props.initialJobIds]);
 
   function applyKnown(nextTag: string) {
+    if (opponentLocked && !opponentUnlockEdit) return;
     setTag(nextTag);
     const match = matchPreviousOpponent(nextTag, opponents);
     setKnown(match != null);
@@ -359,12 +370,9 @@ export function VsWeekBatchUpload(props: {
   const opponentKey = opponents
     .map((opponent) => `${opponent.tag}:${opponent.server ?? ""}:${opponent.name ?? ""}`)
     .join("|");
-  const [appliedOpponent, setAppliedOpponent] = useState<{
-    tag: string;
-    opponentKey: string;
-  } | null>(null);
   if (
     detectedOpponentTag &&
+    !(opponentLocked && !opponentUnlockEdit) &&
     (appliedOpponent?.tag !== detectedOpponentTag ||
       appliedOpponent.opponentKey !== opponentKey)
   ) {
@@ -702,7 +710,16 @@ export function VsWeekBatchUpload(props: {
         <span className="mb-2 block text-sm text-hq-fg-muted">{t("weekLabel")}</span>
         <AppSelect
           value={weekStart}
-          onChange={setWeekStart}
+          onChange={(next) => {
+            setWeekStart(next);
+            setTag("");
+            setName("");
+            setServer("");
+            setOpponentLocked(false);
+            setOpponentUnlockEdit(false);
+            setKnown(false);
+            setAppliedOpponent(null);
+          }}
           aria-label={t("weekLabel")}
           options={weeks.map((week) => ({ value: week, label: week }))}
         />
@@ -883,7 +900,7 @@ export function VsWeekBatchUpload(props: {
         </label>
         {manualEntry ? (
           <>
-            {opponentOptions.length > 0 ? (
+            {opponentOptions.length > 0 && !(opponentLocked && !opponentUnlockEdit) ? (
               <AppSelect
                 value=""
                 onChange={(next) => {

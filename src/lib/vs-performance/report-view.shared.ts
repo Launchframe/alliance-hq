@@ -95,6 +95,85 @@ function memberScoresForDate(
   });
 }
 
+function parseScoreBigInt(raw: string | null | undefined): bigint | null {
+  if (raw == null || raw === "") return null;
+  try {
+    const value = BigInt(raw);
+    return value < BigInt(0) ? null : value;
+  } catch {
+    return null;
+  }
+}
+
+function sumMemberScoresForDate(
+  rows: readonly VsMemberRow[],
+  date: string,
+): string | null {
+  let sum = BigInt(0);
+  let any = false;
+  for (const row of rows) {
+    const raw = row.days.find((d) => d.date === date)?.score;
+    const value = parseScoreBigInt(raw);
+    if (value == null) continue;
+    sum += value;
+    any = true;
+  }
+  return any ? sum.toString() : null;
+}
+
+function resolveDayFloor(
+  rows: readonly VsMemberRow[],
+  date: string,
+  kind: VsPolicyKind,
+  economyThresholdPoints: number | null | undefined,
+): number | null {
+  for (const row of rows) {
+    const day = row.days.find((d) => d.date === date);
+    if (day && day.policyFloor !== undefined) return day.policyFloor;
+  }
+  return policyFloorForKind(kind, economyThresholdPoints);
+}
+
+export function attentionDatesForScope(
+  dates: readonly string[],
+  scope: VsReportScope,
+  today: string,
+): string[] {
+  const end = scope === "week" ? today : scope;
+  return dates.filter((date) => date <= end && date <= today);
+}
+
+function attentionMembers(
+  rows: readonly VsMemberRow[],
+  payload: VsWeekPayload,
+  dates: readonly string[],
+  economyThresholdPoints: number | null | undefined,
+) {
+  return rows.map((row) => ({
+    memberId: row.memberId,
+    name: row.name,
+    days: dates.map((d) => {
+      const day = row.days.find((x) => x.date === d);
+      const plan = payload.days.find((x) => x.scoreDate === d);
+      const dayKind = policyKindForRule(plan?.currentRule ?? null);
+      const dayFloor = resolveDayFloor(
+        rows,
+        d,
+        dayKind,
+        economyThresholdPoints,
+      );
+      const raw = day?.score;
+      const score =
+        raw == null || raw === ""
+          ? null
+          : Number.isFinite(Number(raw))
+            ? Number(raw)
+            : null;
+      return { score, floor: dayFloor };
+    }),
+  }));
+}
+
 function dayOutcome(
   payload: VsWeekPayload,
   date: string,
@@ -104,11 +183,20 @@ function dayOutcome(
   opponentTotal: string | null;
 } {
   const saved = payload.matchup?.days.find((d) => d.recordedDate === date);
-  if (saved?.finality === "final" && saved.outcome !== "pending") {
+  if (
+    saved?.finality === "final" &&
+    saved.totals?.ourScore != null &&
+    saved.totals.ourScore !== "" &&
+    saved.totals?.opponentScore != null &&
+    saved.totals.opponentScore !== ""
+  ) {
     return {
-      outcome: saved.outcome,
-      ourTotal: saved.totals?.ourScore ?? null,
-      opponentTotal: saved.totals?.opponentScore ?? null,
+      outcome:
+        saved.outcome === "won" || saved.outcome === "lost"
+          ? saved.outcome
+          : "pending",
+      ourTotal: saved.totals.ourScore,
+      opponentTotal: saved.totals.opponentScore,
     };
   }
   const idx = vsDatesForWeek(payload.weekStart).indexOf(date);
@@ -194,7 +282,12 @@ export function buildVsReportView(input: {
   const dayIndex = dates.indexOf(date);
   const planDay = payload.days.find((d) => d.scoreDate === date);
   const kind = policyKindForRule(planDay?.currentRule ?? null);
-  const floor = policyFloorForKind(kind, input.economyThresholdPoints ?? null);
+  const floor = resolveDayFloor(
+    rows,
+    date,
+    kind,
+    input.economyThresholdPoints ?? null,
+  );
   const dayMeta = dayOutcome(payload, date);
   const members = memberScoresForDate(rows, date);
   const knownScores = members.filter((m) => m.score != null);
@@ -222,15 +315,13 @@ export function buildVsReportView(input: {
       ? buildScatterPoints({ members, target, floor })
       : [];
   const distribution = ascendingScores(members);
-  const ourSum = knownScores.reduce((sum, m) => sum + (m.score ?? 0), 0);
-  const oppNum =
-    dayMeta.opponentTotal != null && dayMeta.opponentTotal !== ""
-      ? Number(dayMeta.opponentTotal)
-      : null;
+  const oppExact = parseScoreBigInt(dayMeta.opponentTotal);
   const contribution = contributionCurve({
     scores: distribution,
     opponentTotal:
-      oppNum != null && Number.isFinite(oppNum) ? oppNum : null,
+      oppExact != null && oppExact <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(oppExact)
+        : null,
   });
 
   const baseStats = summarizeDayStats(members);
@@ -241,27 +332,12 @@ export function buildVsReportView(input: {
   );
 
   const attention = scanAttention({
-    members: rows.map((row) => ({
-      memberId: row.memberId,
-      name: row.name,
-      days: dates.map((d) => {
-        const day = row.days.find((x) => x.date === d);
-        const plan = payload.days.find((x) => x.scoreDate === d);
-        const dayKind = policyKindForRule(plan?.currentRule ?? null);
-        const dayFloor = policyFloorForKind(
-          dayKind,
-          input.economyThresholdPoints ?? null,
-        );
-        const raw = day?.score;
-        const score =
-          raw == null || raw === ""
-            ? null
-            : Number.isFinite(Number(raw))
-              ? Number(raw)
-              : null;
-        return { score, floor: dayFloor };
-      }),
-    })),
+    members: attentionMembers(
+      rows,
+      payload,
+      attentionDatesForScope(dates, scope, payload.today),
+      input.economyThresholdPoints ?? null,
+    ),
   });
 
   const callouts = groupCallouts(scatter);
@@ -274,9 +350,7 @@ export function buildVsReportView(input: {
     titleKind: "daily",
     date,
     outcome: dayMeta.outcome,
-    ourTotal:
-      dayMeta.ourTotal ??
-      (hasScores ? String(Math.round(ourSum)) : null),
+    ourTotal: dayMeta.ourTotal ?? sumMemberScoresForDate(rows, date),
     opponentTotal: dayMeta.opponentTotal,
     pointValue: dayIndex >= 0 ? dayPointValue(dayIndex) : null,
     strategyLabelKey: strategyLabelKey(kind, planDay?.strategy),
@@ -355,13 +429,19 @@ function buildWeeklyReport(input: {
   // Effectiveness only across target days.
   const effDays: Array<{ score: number | null; target: number; weight: number }> =
     [];
+  const dayTargets = new Map<string, number>();
   for (let i = 0; i < dates.length; i++) {
     const date = dates[i]!;
     const planDay = payload.days.find((d) => d.scoreDate === date);
     const kind = policyKindForRule(planDay?.currentRule ?? null);
     if (kind !== "price_is_freight" && kind !== "economic_victory") continue;
     const meta = dayOutcome(payload, date);
-    const floor = policyFloorForKind(kind, input.economyThresholdPoints);
+    const floor = resolveDayFloor(
+      rows,
+      date,
+      kind,
+      input.economyThresholdPoints,
+    );
     const dayMembers = memberScoresForDate(rows, date);
     const eligible = dayMembers.filter(
       (m) => m.score != null && (floor == null || m.score >= floor),
@@ -372,6 +452,7 @@ function buildWeeklyReport(input: {
       eligibleCount: eligible,
     });
     if (target == null) continue;
+    dayTargets.set(date, target);
     for (const m of dayMembers) {
       if (m.score == null) continue;
       effDays.push({
@@ -390,42 +471,78 @@ function buildWeeklyReport(input: {
       ? "distribution"
       : "scatter";
 
-  // Weekly scatter uses (week effectiveness proxy, average score).
-  // For a single-target week, use the first resolved target as the axis origin.
+  // Weekly scatter compares each member with that day's own target, then
+  // plots the average target-relative result against the mean daily target.
   let scatter: VsReportScatterPoint[] = [];
   let target: number | null = null;
-  if (chartMode === "scatter") {
-    const firstTargetDay = payload.days.find((d) => {
-      const k = policyKindForRule(d.currentRule);
-      return k === "price_is_freight" || k === "economic_victory";
-    });
-    if (firstTargetDay) {
-      const kind = policyKindForRule(firstTargetDay.currentRule);
-      const meta = dayOutcome(payload, firstTargetDay.scoreDate);
-      const floor = policyFloorForKind(kind, input.economyThresholdPoints);
-      const dayMembers = memberScoresForDate(rows, firstTargetDay.scoreDate);
-      const eligible = dayMembers.filter(
-        (m) => m.score != null && (floor == null || m.score >= floor),
-      ).length;
-      target = resolveReportTarget({
-        kind,
-        opponentTotal: meta.opponentTotal,
-        eligibleCount: eligible,
-      });
-      if (target != null) {
-        scatter = buildScatterPoints({
-          members,
-          target,
-          floor: policyFloorForKind(primaryKind, input.economyThresholdPoints),
-        });
+  if (chartMode === "scatter" && dayTargets.size > 0) {
+    const axisTarget =
+      [...dayTargets.values()].reduce((sum, value) => sum + value, 0) /
+      dayTargets.size;
+    target = axisTarget;
+    const scatterMembers: VsReportMemberScore[] = rows.map((row) => {
+      let effectiveness = 0;
+      let counted = 0;
+      for (const [date, dayTarget] of dayTargets) {
+        const day = row.days.find((d) => d.date === date);
+        const raw = day?.score;
+        if (raw == null || raw === "") continue;
+        const score = Number(raw);
+        if (!Number.isFinite(score)) continue;
+        effectiveness += score - dayTarget;
+        counted += 1;
       }
-    }
+      return {
+        memberId: row.memberId,
+        name: row.name,
+        score: counted === 0 ? null : axisTarget + effectiveness / counted,
+      };
+    });
+    scatter = buildScatterPoints({
+      members: scatterMembers,
+      target: axisTarget,
+      floor: resolveDayFloor(
+        rows,
+        dates[0]!,
+        primaryKind,
+        input.economyThresholdPoints,
+      ),
+    });
   }
 
   const distribution = ascendingScores(members);
+  const weeklyTotals: number[] = [];
+  for (const row of rows) {
+    let sum = BigInt(0);
+    let any = false;
+    for (const date of dates) {
+      const value = parseScoreBigInt(
+        row.days.find((d) => d.date === date)?.score,
+      );
+      if (value == null) continue;
+      sum += value;
+      any = true;
+    }
+    if (any && sum <= BigInt(Number.MAX_SAFE_INTEGER)) {
+      weeklyTotals.push(Number(sum));
+    }
+  }
+  let opponentWeek: bigint | null = BigInt(0);
+  for (const date of dates) {
+    const meta = dayOutcome(payload, date);
+    const value = parseScoreBigInt(meta.opponentTotal);
+    if (value == null) {
+      opponentWeek = null;
+      break;
+    }
+    opponentWeek += value;
+  }
   const contribution = contributionCurve({
-    scores: distribution.map((s) => s),
-    opponentTotal: null,
+    scores: weeklyTotals,
+    opponentTotal:
+      opponentWeek != null && opponentWeek <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(opponentWeek)
+        : null,
   });
   const baseStats = summarizeDayStats(members);
   const stats = attachPeriodDeltas(
@@ -434,27 +551,12 @@ function buildWeeklyReport(input: {
     input.priorMonthStats,
   );
   const attention = scanAttention({
-    members: rows.map((row) => ({
-      memberId: row.memberId,
-      name: row.name,
-      days: dates.map((d) => {
-        const day = row.days.find((x) => x.date === d);
-        const plan = payload.days.find((x) => x.scoreDate === d);
-        const dayKind = policyKindForRule(plan?.currentRule ?? null);
-        const dayFloor = policyFloorForKind(
-          dayKind,
-          input.economyThresholdPoints,
-        );
-        const raw = day?.score;
-        const score =
-          raw == null || raw === ""
-            ? null
-            : Number.isFinite(Number(raw))
-              ? Number(raw)
-              : null;
-        return { score, floor: dayFloor };
-      }),
-    })),
+    members: attentionMembers(
+      rows,
+      payload,
+      attentionDatesForScope(dates, "week", payload.today),
+      input.economyThresholdPoints,
+    ),
   });
 
   const { promotionNames, demotionNames, consistentlyHigh, letDown } =
@@ -462,7 +564,12 @@ function buildWeeklyReport(input: {
       rows,
       dates,
       primaryKind,
-      policyFloorForKind(primaryKind, input.economyThresholdPoints),
+      resolveDayFloor(
+        rows,
+        dates[0]!,
+        primaryKind,
+        input.economyThresholdPoints,
+      ),
     );
 
   return {
@@ -479,7 +586,12 @@ function buildWeeklyReport(input: {
       : strategyLabelKey(primaryKind, undefined),
     policyKind: primaryKind,
     target,
-    floor: policyFloorForKind(primaryKind, input.economyThresholdPoints),
+    floor: resolveDayFloor(
+      rows,
+      dates[0]!,
+      primaryKind,
+      input.economyThresholdPoints,
+    ),
     waitingOpponent: false,
     hasScores,
     chartMode,

@@ -14,20 +14,46 @@ import { addCalendarDays, getServerCalendarDate, getWeekStartMonday } from "@/li
 import { resolveVsAnnouncementLocaleForAlliance } from "@/lib/vs-calculator/announcement-locale.server";
 import { listGuildsWithVsAnnouncementsChannel } from "@/lib/vs-calculator/discord-announcements.server";
 import { loadVsMatchup } from "@/lib/vs-performance/match-results.repository.server";
-import { isReportScopeSettled } from "@/lib/vs-performance/report.shared";
-import { vsDatesForWeek } from "@/lib/vs-performance/weekly-plan.shared";
+import {
+  policyFloorForKind,
+  policyKindForRule,
+} from "@/lib/vs-performance/policy-score.shared";
+import {
+  isReportScopeSettled,
+  scanAttention,
+} from "@/lib/vs-performance/report.shared";
+import { attentionDatesForScope } from "@/lib/vs-performance/report-view.shared";
+import {
+  conductorRuleForVsPlanDay,
+  vsDatesForWeek,
+} from "@/lib/vs-performance/weekly-plan.shared";
+import {
+  loadVsWeekPlan,
+  planDraftFromRow,
+} from "@/lib/vs-performance/weekly-plan.repository.server";
+import { listVsHeads } from "@/lib/vs-scores/repository.server";
 
 import enUS from "../../../messages/en-US.json";
 import ptBR from "../../../messages/pt-BR.json";
 import idMessages from "../../../messages/id.json";
 
 type ReportCopy = (typeof enUS)["vsPerformance"]["report"];
+type ResultsCopy = (typeof enUS)["vsPerformance"]["results"];
 
 const COPY: Record<string, ReportCopy> = {
   "en-US": enUS.vsPerformance.report,
   "pt-BR": ptBR.vsPerformance.report,
   id: idMessages.vsPerformance.report,
 };
+
+const RESULTS: Record<string, ResultsCopy> = {
+  "en-US": enUS.vsPerformance.results,
+  "pt-BR": ptBR.vsPerformance.results,
+  id: idMessages.vsPerformance.results,
+};
+
+const DAILY_BACKLOG_DAYS = 14;
+const WEEKLY_BACKLOG_WEEKS = 4;
 
 function resolveEmailFromAddress(): string {
   return (
@@ -42,14 +68,26 @@ function reportCopy(locale: string): ReportCopy {
   return COPY[locale] ?? COPY["en-US"]!;
 }
 
-function reportUrl(weekStart: string, viewScope: string): string {
+function resultsCopy(locale: string): ResultsCopy {
+  return RESULTS[locale] ?? RESULTS["en-US"]!;
+}
+
+export function reportUrl(weekStart: string, viewScope: string): string {
   const origin = resolveAppOrigin();
   const params = new URLSearchParams({
     week: weekStart,
     view: "report",
   });
-  if (viewScope !== "week") params.set("reportDay", viewScope);
+  if (viewScope === "week") params.set("reportScope", "week");
+  else params.set("reportDay", viewScope);
   return `${origin}/vs-performance?${params.toString()}`;
+}
+
+export function destinationScopeKey(
+  scopeKey: string,
+  destination: string,
+): string {
+  return `${scopeKey}|${destination}`;
 }
 
 async function sendReportEmail(input: {
@@ -61,23 +99,27 @@ async function sendReportEmail(input: {
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) return false;
-  const html = `<p>${input.intro}</p><p><a href="${input.href}">${input.openLabel}</a></p>`;
-  const text = `${input.intro}\n\n${input.openLabel}: ${input.href}`;
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: resolveEmailFromAddress(),
-      to: input.to,
-      subject: input.subject,
-      html,
-      text,
-    }),
-  });
-  return res.ok;
+  try {
+    const html = `<p>${input.intro}</p><p><a href="${input.href}">${input.openLabel}</a></p>`;
+    const text = `${input.intro}\n\n${input.openLabel}: ${input.href}`;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: resolveEmailFromAddress(),
+        to: input.to,
+        subject: input.subject,
+        html,
+        text,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function listOfficerEmails(allianceId: string): Promise<string[]> {
@@ -96,6 +138,7 @@ async function listOfficerEmails(allianceId: string): Promise<string[]> {
     .where(
       and(
         eq(schema.allianceMemberships.allianceId, allianceId),
+        eq(schema.allianceMemberships.status, "active"),
         inArray(schema.roles.name, ["owner", "officer", "maintainer"]),
       ),
     );
@@ -168,6 +211,26 @@ async function claimDelivery(
   return Boolean(claimed);
 }
 
+async function legacyScopeClaimed(
+  allianceId: string,
+  scopeKind: "daily" | "weekly",
+  scopeKey: string,
+): Promise<boolean> {
+  const db = getDb();
+  const [row] = await db
+    .select({ id: schema.vsReportDeliveries.id })
+    .from(schema.vsReportDeliveries)
+    .where(
+      and(
+        eq(schema.vsReportDeliveries.allianceId, allianceId),
+        eq(schema.vsReportDeliveries.scopeKind, scopeKind),
+        eq(schema.vsReportDeliveries.scopeKey, scopeKey),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 async function releaseDelivery(
   allianceId: string,
   scopeKind: "daily" | "weekly",
@@ -183,6 +246,139 @@ async function releaseDelivery(
         eq(schema.vsReportDeliveries.scopeKey, scopeKey),
       ),
     );
+}
+
+async function countDailyAttentionMembers(
+  allianceId: string,
+  weekStart: string,
+  reportDate: string,
+  today: string,
+): Promise<number> {
+  const dates = attentionDatesForScope(
+    vsDatesForWeek(weekStart),
+    reportDate,
+    today,
+  );
+  if (dates.length === 0) return 0;
+  const [heads, planRow, alliance] = await Promise.all([
+    listVsHeads(allianceId, { dates, period: "daily" }),
+    loadVsWeekPlan(allianceId, weekStart),
+    getDb()
+      .select({
+        economyThreshold: schema.alliances.trainEconomyThresholdPoints,
+      })
+      .from(schema.alliances)
+      .where(eq(schema.alliances.id, allianceId))
+      .limit(1)
+      .then((rows) => rows[0] ?? null),
+  ]);
+  const economyThresholdPoints =
+    alliance?.economyThreshold == null
+      ? null
+      : Number(alliance.economyThreshold);
+  const draft = planRow ? planDraftFromRow(planRow) : null;
+  const weekDates = vsDatesForWeek(weekStart);
+  const floors = new Map<string, number | null>();
+  for (const date of dates) {
+    const index = weekDates.indexOf(date);
+    const planDay = index >= 0 ? draft?.days[index] : undefined;
+    const rule = planDay ? conductorRuleForVsPlanDay(planDay) : null;
+    floors.set(
+      date,
+      policyFloorForKind(
+        policyKindForRule(rule),
+        economyThresholdPoints != null && Number.isFinite(economyThresholdPoints)
+          ? economyThresholdPoints
+          : null,
+      ),
+    );
+  }
+  const members = new Map<
+    string,
+    { name: string; scores: Map<string, number | null> }
+  >();
+  for (const head of heads) {
+    const current = members.get(head.memberId) ?? {
+      name: head.memberName,
+      scores: new Map<string, number | null>(),
+    };
+    current.scores.set(
+      head.recordedDate,
+      head.score == null || !Number.isFinite(head.score) ? null : head.score,
+    );
+    members.set(head.memberId, current);
+  }
+  const items = scanAttention({
+    members: [...members.entries()].map(([memberId, member]) => ({
+      memberId,
+      name: member.name,
+      days: dates.map((date) => ({
+        score: member.scores.has(date) ? (member.scores.get(date) ?? null) : null,
+        floor: floors.get(date) ?? null,
+      })),
+    })),
+  });
+  return new Set(items.map((item) => item.memberId)).size;
+}
+
+async function deliverToDestinations(input: {
+  allianceId: string;
+  scopeKind: "daily" | "weekly";
+  scopeKey: string;
+  emails: readonly string[];
+  channels: readonly string[];
+  subject: string;
+  intro: string;
+  openLabel: string;
+  href: string;
+  discordBody: string;
+  discordSource: string;
+}): Promise<{ sent: number; failed: number }> {
+  let sent = 0;
+  let failed = 0;
+  for (const to of input.emails) {
+    const claimKey = destinationScopeKey(input.scopeKey, `email:${to}`);
+    if (!(await claimDelivery(input.allianceId, input.scopeKind, claimKey))) {
+      continue;
+    }
+    const ok = await sendReportEmail({
+      to,
+      subject: input.subject,
+      intro: input.intro,
+      openLabel: input.openLabel,
+      href: input.href,
+    });
+    if (ok) {
+      sent += 1;
+    } else {
+      await releaseDelivery(input.allianceId, input.scopeKind, claimKey);
+      failed += 1;
+    }
+  }
+  for (const channelId of input.channels) {
+    const claimKey = destinationScopeKey(
+      input.scopeKey,
+      `discord:${channelId}`,
+    );
+    if (!(await claimDelivery(input.allianceId, input.scopeKind, claimKey))) {
+      continue;
+    }
+    let ok = false;
+    try {
+      ok = await postDiscordChannelMessage(channelId, input.discordBody, {
+        source: input.discordSource,
+      });
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      sent += 1;
+    } else {
+      await releaseDelivery(input.allianceId, input.scopeKind, claimKey);
+      failed += 1;
+    }
+  }
+  return { sent, failed };
 }
 
 export async function getVsReportDeliveryPrefs(allianceId: string): Promise<{
@@ -218,15 +414,37 @@ export async function setVsReportDeliveryPrefs(
     .where(eq(schema.alliances.id, allianceId));
 }
 
+function dailyBacklogDates(today: string): string[] {
+  const dates: string[] = [];
+  for (let offset = 1; offset <= DAILY_BACKLOG_DAYS; offset++) {
+    const date = addCalendarDays(today, -offset);
+    if (vsDatesForWeek(getWeekStartMonday(date)).includes(date)) {
+      dates.push(date);
+    }
+  }
+  return dates;
+}
+
+function weeklyBacklogStarts(today: string): string[] {
+  const weeks: string[] = [];
+  const seen = new Set<string>();
+  for (let offset = 1; offset <= WEEKLY_BACKLOG_WEEKS * 7; offset++) {
+    const date = addCalendarDays(today, -offset);
+    const weekStart = getWeekStartMonday(date);
+    const saturday = addCalendarDays(weekStart, 5);
+    if (today <= saturday || seen.has(weekStart)) continue;
+    seen.add(weekStart);
+    weeks.push(weekStart);
+    if (weeks.length >= WEEKLY_BACKLOG_WEEKS) break;
+  }
+  return weeks;
+}
+
 export async function processVsReportDeliveries(options?: {
   now?: Date;
 }): Promise<{ delivered: number; skipped: number }> {
   const now = options?.now ?? new Date();
   const today = getServerCalendarDate(now);
-  // Deliver for yesterday once scores are typically settled after reset.
-  const targetDate = addCalendarDays(today, -1);
-  const weekStart = getWeekStartMonday(targetDate);
-  const dayIndex = vsDatesForWeek(weekStart).indexOf(targetDate);
 
   const db = getDb();
   const alliances = await db
@@ -240,7 +458,9 @@ export async function processVsReportDeliveries(options?: {
       sql`${schema.alliances.vsReportDailyEnabled} = 1 or ${schema.alliances.vsReportWeeklyEnabled} = 1`,
     );
 
-  const channelTargets = await listGuildsWithVsAnnouncementsChannel();
+  const channelTargets = await listGuildsWithVsAnnouncementsChannel({
+    requirePreviewOptIn: false,
+  });
   const channelsByAlliance = new Map<string, string[]>();
   for (const t of channelTargets) {
     const list = channelsByAlliance.get(t.allianceId) ?? [];
@@ -252,97 +472,105 @@ export async function processVsReportDeliveries(options?: {
   let skipped = 0;
 
   for (const alliance of alliances) {
-    const matchup = await loadVsMatchup(alliance.id, weekStart);
     const locale = await resolveVsAnnouncementLocaleForAlliance(alliance.id);
     const copy = reportCopy(locale);
+    const results = resultsCopy(locale);
     const emails = await listOfficerEmails(alliance.id);
     const channels = channelsByAlliance.get(alliance.id) ?? [];
 
-    if (alliance.daily === 1 && dayIndex >= 0) {
-      if (!daySettled(matchup, targetDate, dayIndex)) {
-        skipped += 1;
-      } else if (!(await claimDelivery(alliance.id, "daily", targetDate))) {
-        skipped += 1;
-      } else {
+    if (alliance.daily === 1) {
+      for (const targetDate of dailyBacklogDates(today)) {
+        const weekStart = getWeekStartMonday(targetDate);
+        const dayIndex = vsDatesForWeek(weekStart).indexOf(targetDate);
+        const matchup = await loadVsMatchup(alliance.id, weekStart);
+        if (dayIndex < 0 || !daySettled(matchup, targetDate, dayIndex)) {
+          skipped += 1;
+          continue;
+        }
+        if (emails.length === 0 && channels.length === 0) {
+          skipped += 1;
+          continue;
+        }
+        if (await legacyScopeClaimed(alliance.id, "daily", targetDate)) {
+          skipped += 1;
+          continue;
+        }
         const href = reportUrl(weekStart, targetDate);
         const outcome =
           matchup?.days.find((d) => d.recordedDate === targetDate)?.outcome ??
           "pending";
         const outcomeLabel =
           outcome === "won"
-            ? "Won"
+            ? results.won
             : outcome === "lost"
-              ? "Lost"
-              : "Pending";
+              ? results.lost
+              : results.pending;
+        const attentionCount = await countDailyAttentionMembers(
+          alliance.id,
+          weekStart,
+          targetDate,
+          today,
+        );
         const subject = copy.emailSubjectDaily.replace("{date}", targetDate);
-        const discordBody = copy.discordDaily
+        const discordBody = `${copy.discordDaily
           .replace("{date}", targetDate)
           .replace("{outcome}", outcomeLabel)
-          .replace("{count}", "0");
-        let ok = false;
-        for (const to of emails) {
-          ok =
-            (await sendReportEmail({
-              to,
-              subject,
-              intro: copy.emailIntro,
-              openLabel: copy.emailOpen,
-              href,
-            })) || ok;
-        }
-        for (const channelId of channels) {
-          ok =
-            (await postDiscordChannelMessage(channelId, discordBody, {
-              source: "vs.report_daily",
-            })) || ok;
-        }
-        if (!ok && emails.length === 0 && channels.length === 0) {
-          await releaseDelivery(alliance.id, "daily", targetDate);
-          skipped += 1;
-        } else if (!ok) {
-          await releaseDelivery(alliance.id, "daily", targetDate);
-          skipped += 1;
-        } else {
-          delivered += 1;
-        }
+          .replace("{count}", String(attentionCount))}\n${href}`;
+        const result = await deliverToDestinations({
+          allianceId: alliance.id,
+          scopeKind: "daily",
+          scopeKey: targetDate,
+          emails,
+          channels,
+          subject,
+          intro: copy.emailIntro,
+          openLabel: copy.emailOpen,
+          href,
+          discordBody,
+          discordSource: "vs.report_daily",
+        });
+        if (result.sent > 0) delivered += 1;
+        else skipped += 1;
       }
     }
 
-    // Weekly delivery on Sunday (break day) for the week that just finished Sat.
-    const dow = new Date(`${today}T12:00:00.000Z`).getUTCDay();
-    if (alliance.weekly === 1 && dow === 0) {
-      const finishedWeek = getWeekStartMonday(addCalendarDays(today, -1));
-      if (!weekSettled(await loadVsMatchup(alliance.id, finishedWeek), finishedWeek)) {
-        skipped += 1;
-      } else if (!(await claimDelivery(alliance.id, "weekly", finishedWeek))) {
-        skipped += 1;
-      } else {
+    if (alliance.weekly === 1) {
+      for (const finishedWeek of weeklyBacklogStarts(today)) {
+        if (
+          !weekSettled(
+            await loadVsMatchup(alliance.id, finishedWeek),
+            finishedWeek,
+          )
+        ) {
+          skipped += 1;
+          continue;
+        }
+        if (emails.length === 0 && channels.length === 0) {
+          skipped += 1;
+          continue;
+        }
+        if (await legacyScopeClaimed(alliance.id, "weekly", finishedWeek)) {
+          skipped += 1;
+          continue;
+        }
         const href = reportUrl(finishedWeek, "week");
         const subject = copy.emailSubjectWeekly.replace("{date}", finishedWeek);
-        const discordBody = copy.discordWeekly.replace("{date}", finishedWeek);
-        let ok = false;
-        for (const to of emails) {
-          ok =
-            (await sendReportEmail({
-              to,
-              subject,
-              intro: copy.emailIntro,
-              openLabel: copy.emailOpen,
-              href,
-            })) || ok;
-        }
-        for (const channelId of channels) {
-          ok =
-            (await postDiscordChannelMessage(channelId, discordBody, {
-              source: "vs.report_weekly",
-            })) || ok;
-        }
-        if (!ok) {
-          await releaseDelivery(alliance.id, "weekly", finishedWeek);
-          skipped += 1;
-        } else {
-          delivered += 1;
-        }
+        const discordBody = `${copy.discordWeekly.replace("{date}", finishedWeek)}\n${href}`;
+        const result = await deliverToDestinations({
+          allianceId: alliance.id,
+          scopeKind: "weekly",
+          scopeKey: finishedWeek,
+          emails,
+          channels,
+          subject,
+          intro: copy.emailIntro,
+          openLabel: copy.emailOpen,
+          href,
+          discordBody,
+          discordSource: "vs.report_weekly",
+        });
+        if (result.sent > 0) delivered += 1;
+        else skipped += 1;
       }
     }
   }

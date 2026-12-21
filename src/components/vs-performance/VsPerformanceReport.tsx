@@ -15,7 +15,10 @@ import {
   type VsReportViewModel,
 } from "@/lib/vs-performance/report-view.shared";
 import type { VsMemberRow } from "@/lib/vs-performance/member-performance.shared";
-import type { VsMemberWeekResponse } from "@/lib/vs-performance/member-performance-view.shared";
+import {
+  formatVsScore,
+  type VsMemberWeekResponse,
+} from "@/lib/vs-performance/member-performance-view.shared";
 import { vsDatesForWeek } from "@/lib/vs-performance/weekly-plan.shared";
 import type { VsWeekPayload } from "@/lib/vs-performance/weekly-view.shared";
 import type { VsReportPeriodDelta } from "@/lib/vs-performance/report.shared";
@@ -24,7 +27,17 @@ type Props = {
   payload: VsWeekPayload;
   canEdit: boolean;
   navBusy: boolean;
+  reportDay?: string | null;
+  reportScope?: string | null;
 };
+
+function formatReportTotal(value: string, locale: string): string {
+  try {
+    return formatVsScore(value, locale);
+  } catch {
+    return value;
+  }
+}
 
 function formatScore(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(
@@ -46,15 +59,15 @@ function DeltaTile({
   week: boolean;
 }) {
   const t = useTranslations("vsPerformance.report");
+  const locale = useLocale();
   if (delta.direction === "flat") {
-    const label = week
-      ? t("deltaUpWeek", { percent: formatPercent(0, "en-US") })
-      : t("deltaUpMonth", { percent: formatPercent(0, "en-US") });
     return (
-      <span className="text-[11px] text-hq-fg-muted">{label.replace(/^Up /, "")}</span>
+      <span className="text-[11px] text-hq-fg-muted">
+        {formatPercent(0, locale)}
+      </span>
     );
   }
-  const percent = formatPercent(delta.percent, "en-US");
+  const percent = formatPercent(delta.percent, locale);
   const key =
     delta.direction === "up"
       ? week
@@ -71,10 +84,17 @@ function DeltaTile({
   );
 }
 
-export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
+export function VsPerformanceReport({
+  payload,
+  canEdit,
+  navBusy,
+  reportDay,
+  reportScope,
+}: Props) {
   const t = useTranslations("vsPerformance.report");
   const tResults = useTranslations("vsPerformance.results");
   const tPlan = useTranslations("vsPerformance");
+  const tErrors = useTranslations("vsPerformance.errors");
   const locale = useLocale();
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -83,12 +103,14 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
     [payload.weekStart],
   );
   const [scope, setScope] = useState<VsReportScope>(() => {
+    if (reportScope === "week") return "week";
+    if (reportDay && dates.includes(reportDay)) return reportDay;
     const today = payload.today;
     return dates.includes(today) ? today : dates[0] ?? "week";
   });
   const [rows, setRows] = useState<VsMemberRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<"load" | "forbidden" | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [subscribeDaily, setSubscribeDaily] = useState(false);
@@ -100,7 +122,8 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      setLoadError(false);
+      setLoadError(null);
+      setRows([]);
       try {
         const params = new URLSearchParams({
           weekStart: payload.weekStart,
@@ -110,6 +133,7 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
           direction: "asc",
         });
         const res = await fetch(`/api/vs-performance/members?${params}`);
+        if (res.status === 403) throw new Error("forbidden");
         if (!res.ok) throw new Error("load");
         const body = (await res.json()) as VsMemberWeekResponse;
         let all = body.rows ?? [];
@@ -120,13 +144,20 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
         for (let page = 2; page <= totalPages; page++) {
           params.set("page", String(page));
           const next = await fetch(`/api/vs-performance/members?${params}`);
-          if (!next.ok) break;
+          if (next.status === 403) throw new Error("forbidden");
+          if (!next.ok) throw new Error("load");
           const nextBody = (await next.json()) as VsMemberWeekResponse;
           all = all.concat(nextBody.rows ?? []);
         }
         if (!cancelled) setRows(all);
-      } catch {
-        if (!cancelled) setLoadError(true);
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error && error.message === "forbidden"
+              ? "forbidden"
+              : "load",
+          );
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -134,7 +165,7 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [payload.weekStart]);
+  }, [payload.weekStart, payload.contextScope]);
 
   useEffect(() => {
     let cancelled = false;
@@ -156,7 +187,7 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [payload.contextScope]);
 
   const report: VsReportViewModel | null = useMemo(() => {
     if (rows.length === 0 && loading) return null;
@@ -253,7 +284,7 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
   if (loadError || !report) {
     return (
       <p className="text-sm text-hq-danger" role="alert">
-        {t("noScores")}
+        {loadError === "forbidden" ? tErrors("forbidden") : tErrors("load")}
       </p>
     );
   }
@@ -396,14 +427,14 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
             {report.ourTotal != null ? (
               <>
                 {" "}
-                · {tResults("ourTotal")}: {formatScore(Number(report.ourTotal), locale)}
+                · {tResults("ourTotal")}: {formatReportTotal(report.ourTotal, locale)}
               </>
             ) : null}
             {report.opponentTotal != null ? (
               <>
                 {" "}
                 · {tResults("opponentTotal")}:{" "}
-                {formatScore(Number(report.opponentTotal), locale)}
+                {formatReportTotal(report.opponentTotal, locale)}
               </>
             ) : null}
           </p>
@@ -517,7 +548,8 @@ export function VsPerformanceReport({ payload, canEdit, navBusy }: Props) {
             ) : null}
 
             {report.chartMode === "distribution" ||
-            report.chartMode === "scatter" ? (
+            report.chartMode === "scatter" ||
+            report.chartMode === "mixed" ? (
               <VsReportDistributionChart
                 scores={report.distribution}
                 marker={report.target ?? report.floor}

@@ -1284,9 +1284,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
             weekOpp &&
             (weekOpp.opponentName ||
               weekOpp.opponentTag ||
-              weekOpp.opponentServer != null) &&
-            !ocrHeader.opponentTag &&
-            !ocrHeader.opponentName;
+              weekOpp.opponentServer != null);
           if (useWeekOpp && weekOpp) {
             setOpponentServer(
               weekOpp.opponentServer != null

@@ -21,11 +21,12 @@ function vsAnnouncementsChannelExpr() {
   return sql<string>`coalesce(nullif(trim(${schema.discordGuildAlliances.vsAnnouncementsChannelId}), ''), nullif(trim(${schema.discordGuildAlliances.regularEventsChannelId}), ''))`;
 }
 
-export async function listGuildsWithVsAnnouncementsChannel(): Promise<
-  ChannelTarget[]
-> {
+export async function listGuildsWithVsAnnouncementsChannel(options?: {
+  requirePreviewOptIn?: boolean;
+}): Promise<ChannelTarget[]> {
   const db = getDb();
   const channelId = vsAnnouncementsChannelExpr();
+  const requirePreviewOptIn = options?.requirePreviewOptIn !== false;
   const rows = await db
     .select({
       guildId: schema.discordGuildAlliances.guildId,
@@ -39,7 +40,9 @@ export async function listGuildsWithVsAnnouncementsChannel(): Promise<
     )
     .where(
       and(
-        eq(schema.alliances.vsAnnouncementsEnabled, 1),
+        requirePreviewOptIn
+          ? eq(schema.alliances.vsAnnouncementsEnabled, 1)
+          : undefined,
         sql`${channelId} is not null`,
       ),
     );
