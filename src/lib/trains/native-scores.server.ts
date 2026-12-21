@@ -13,8 +13,10 @@ import { listAllianceSeasonVrForLeaderboard } from "@/lib/vr/repository";
 export async function fetchNativeVrTopScorers(
   allianceId: string,
   limit: number,
+  seasonKey?: string,
 ): Promise<RollCandidate[]> {
-  const { seasonKey } = await getEffectiveSeasonForAlliance(allianceId);
+  const resolvedSeasonKey =
+    seasonKey ?? (await getEffectiveSeasonForAlliance(allianceId)).seasonKey;
   const members = await listActiveAllianceMembersForPool(allianceId);
   const nameById = new Map(
     members.map((member) => [member.ashedMemberId, member.currentName]),
@@ -25,7 +27,7 @@ export async function fetchNativeVrTopScorers(
 
   const allianceRows = await listAllianceSeasonVrForLeaderboard(
     allianceId,
-    seasonKey,
+    resolvedSeasonKey,
   );
   const candidates: RollCandidate[] = [];
   for (const row of allianceRows) {
