@@ -16,7 +16,14 @@ import {
   expectedVsPeriod,
   type MissingScoreGap,
 } from "@/lib/ops/missing-score-digest.shared";
-import { syncInboundScoresForAlliance } from "@/lib/scores/inbound-sync.server";
+import {
+  inboundScoreSyncBlocked,
+  inboundScoreSyncIsFresh,
+} from "@/lib/scores/inbound-sync.shared";
+import {
+  readInboundScoreSyncState,
+  syncInboundScoresForAlliance,
+} from "@/lib/scores/inbound-sync.server";
 import { getServerCalendarDate } from "@/lib/trains/game-time";
 
 function escapeHtml(value: string): string {
@@ -78,8 +85,13 @@ export async function collectMissingScoreGaps(
 
     let syncBlocked = false;
     if (alliance.mode === "ashed") {
-      const sync = await syncInboundScoresForAlliance(alliance.id, today);
-      syncBlocked = sync.status === "credentials_required" || sync.status === "failed";
+      const lastSync = await readInboundScoreSyncState(alliance.id);
+      if (inboundScoreSyncIsFresh(lastSync)) {
+        syncBlocked = inboundScoreSyncBlocked(lastSync?.status);
+      } else {
+        const sync = await syncInboundScoresForAlliance(alliance.id, today);
+        syncBlocked = inboundScoreSyncBlocked(sync.status);
+      }
     }
 
     const [dailyPresent, weeklyPresent, donationPresent] = await Promise.all([

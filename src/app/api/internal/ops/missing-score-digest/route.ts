@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 
 import { runMissingScoreDigestPass } from "@/lib/ops/missing-score-digest.server";
 
+/**
+ * Maintainer missing-score digest.
+ *
+ * Scheduled `20 2 * * *` (UTC) in `vercel.json`, after the nightly inbound
+ * Ashed score sync at 02:10 UTC.
+ */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;

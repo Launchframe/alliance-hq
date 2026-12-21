@@ -19,15 +19,53 @@ import { validateVsPeriod, type VsPeriod } from "@/lib/vs-scores/evidence.shared
 import { lockAlliance } from "@/lib/vs-scores/repository.server";
 import { fetchRemoteVsScope } from "@/lib/vs-scores/sync.server";
 import { appApiUrl, authHeaders } from "@/lib/base44/fetch";
+import type { InboundScoreSyncStatus } from "@/lib/scores/inbound-sync.shared";
 
 const LOOKBACK_DAYS = 14;
 
 export type InboundSyncResult = {
   allianceId: string;
-  status: "synced" | "skipped" | "credentials_required" | "failed";
+  status: InboundScoreSyncStatus;
   vsDates: number;
   donationDates: number;
 };
+
+export type InboundScoreSyncState = {
+  status: InboundScoreSyncStatus;
+  syncedAt: Date;
+};
+
+async function recordInboundSyncResult(result: InboundSyncResult): Promise<void> {
+  const syncedAt = new Date();
+  await getDb()
+    .insert(schema.inboundScoreSyncState)
+    .values({
+      allianceId: result.allianceId,
+      status: result.status,
+      syncedAt,
+    })
+    .onConflictDoUpdate({
+      target: schema.inboundScoreSyncState.allianceId,
+      set: {
+        status: result.status,
+        syncedAt,
+      },
+    });
+}
+
+export async function readInboundScoreSyncState(
+  allianceId: string,
+): Promise<InboundScoreSyncState | null> {
+  const [row] = await getDb()
+    .select({
+      status: schema.inboundScoreSyncState.status,
+      syncedAt: schema.inboundScoreSyncState.syncedAt,
+    })
+    .from(schema.inboundScoreSyncState)
+    .where(eq(schema.inboundScoreSyncState.allianceId, allianceId))
+    .limit(1);
+  return row ?? null;
+}
 
 type RemoteDonation = { memberId: string; memberName: string; amount: number };
 
@@ -233,9 +271,9 @@ async function importRemoteVsScope(
   });
 }
 
-export async function syncInboundScoresForAlliance(
+async function pullInboundScoresForAlliance(
   allianceId: string,
-  today = getServerCalendarDate(),
+  today: string,
 ): Promise<InboundSyncResult> {
   let context: VsAshedConnection | null;
   try {
@@ -298,6 +336,15 @@ export async function syncInboundScoresForAlliance(
       donationDates,
     };
   }
+}
+
+export async function syncInboundScoresForAlliance(
+  allianceId: string,
+  today = getServerCalendarDate(),
+): Promise<InboundSyncResult> {
+  const result = await pullInboundScoresForAlliance(allianceId, today);
+  await recordInboundSyncResult(result);
+  return result;
 }
 
 export async function runInboundScoreSyncPass(

@@ -5752,6 +5752,17 @@ export const vsScoreSyncScopes = pgTable("vs_score_sync_scopes", {
   managedScores: jsonb("managed_scores").$type<Record<string, { previous: number | null; desired: number | null }>>().notNull().default({}),
 }, (table) => [unique("vs_score_sync_scopes_key_unique").on(table.allianceId, table.period, table.recordedDate)]);
 
+export const inboundScoreSyncState = pgTable("inbound_score_sync_state", {
+  allianceId: text("alliance_id").primaryKey().references(() => alliances.id, { onDelete: "cascade" }),
+  status: text("status").$type<"synced" | "skipped" | "credentials_required" | "failed">().notNull(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check(
+    "inbound_score_sync_state_status_check",
+    sql`${table.status} in ('synced', 'skipped', 'credentials_required', 'failed')`,
+  ),
+]);
+
 export const donationScoreHeads = pgTable("donation_score_heads", {
   id: text("id").primaryKey(),
   allianceId: text("alliance_id").notNull().references(() => alliances.id, { onDelete: "cascade" }),

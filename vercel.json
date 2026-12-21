@@ -98,7 +98,7 @@
     },
     {
       "path": "/api/internal/scores/inbound-sync",
-      "schedule": "*/15 * * * *"
+      "schedule": "10 2 * * *"
     },
     {
       "path": "/api/internal/ops/missing-score-digest",
