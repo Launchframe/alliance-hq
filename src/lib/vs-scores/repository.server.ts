@@ -57,7 +57,7 @@ function recomputeSaturdays(context: MutationContext) {
       if (context.manualMemberId && memberId !== context.manualMemberId) continue;
       const own = rows.filter((row) => row.memberId === memberId);
       const previous = own.find((row) => row.period === "daily" && row.recordedDate === saturday);
-      if (previous?.origin === "hq" && previous.score != null) continue;
+      if ((previous?.origin === "hq" || previous?.origin === "ashed") && previous.score != null) continue;
       const raw = own.filter((row) => row.origin === "hq" && row.score != null);
       const result = evaluateVsWeek(raw.map((row) => ({ id: row.id, period: row.period, recordedDate: row.recordedDate, score: row.score! })), week);
       const weekly = raw.find((row) => row.period === "weekly" && row.recordedDate === week);
