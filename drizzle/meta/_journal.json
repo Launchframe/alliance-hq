@@ -1492,6 +1492,13 @@
       "when": 1791900000229,
       "tag": "0229_omfg_train_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 213,
+      "version": "7",
+      "when": 1791900000232,
+      "tag": "0232_scoreboard_member_offers_default_on",
+      "breakpoints": true
     }
   ]
 }
