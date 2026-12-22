@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { readSessionId } from "@/lib/session";
+import { getAshedConnection, readSessionId } from "@/lib/session";
 import {
   isAllianceVideoJobOpsDenied,
   loadAllianceScopedVideoJob,
   requireAllianceVideoJobOps,
 } from "@/lib/video/alliance-video-jobs-access.server";
 import { loadVideoJobDetail } from "@/lib/video/video-job-detail.server";
+import { buildVideoProcessPreview } from "@/lib/video/video-process-preview.server";
 
 type RouteParams = { params: Promise<{ jobId: string }> };
 
@@ -21,10 +22,21 @@ export async function GET(_request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
   }
 
-  const payload = await loadVideoJobDetail(jobId);
+  const [payload, preview, connection] = await Promise.all([
+    loadVideoJobDetail(jobId),
+    buildVideoProcessPreview({ job: access.job, sessionId: ops.sessionId }),
+    getAshedConnection(ops.sessionId),
+  ]);
   if (!payload) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
   }
 
-  return NextResponse.json(payload);
+  return NextResponse.json({
+    ...payload,
+    lifecycle: {
+      canProcess: preview.canProcess,
+      ashedConnected: Boolean(connection),
+      requiresAshedConnection: preview.requiresAshedConnection,
+    },
+  });
 }
