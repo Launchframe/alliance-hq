@@ -140,6 +140,21 @@ function weekDayLocator(page: Page, date: string): Locator {
     .first();
 }
 
+/** Month tab clicks can land before hydration and get discarded. */
+async function openMonthSchedule(page: Page) {
+  await expect(page.getByTestId("trains-schedule-section")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(async () => {
+    if (!(await page.getByTestId("trains-month-toolbar").isVisible())) {
+      await page.getByRole("tab", { name: /^month$/i }).click();
+    }
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 20_000 });
+}
+
 /** Prefer tomorrow when it stays in the visible train week; else use today. */
 function pickPaintDateInWeek(fixture: TrainsScheduleFixture): string {
   const tomorrow = addCalendarDays(fixture.today, 1);
@@ -763,10 +778,7 @@ test.describe("Week strip day template menu", () => {
     await page.context().addCookies(fixture.cookies);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/trains");
-    await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
-      timeout: 15_000,
-    });
+    await openMonthSchedule(page);
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -809,10 +821,7 @@ test.describe("Week strip day template menu", () => {
     await page.context().addCookies(fixture.cookies);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/trains");
-    await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
-      timeout: 15_000,
-    });
+    await openMonthSchedule(page);
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -858,10 +867,7 @@ test.describe("Week strip day template menu", () => {
     await page.context().addCookies(fixture.cookies);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/trains");
-    await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
-      timeout: 15_000,
-    });
+    await openMonthSchedule(page);
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -889,7 +895,11 @@ test.describe("Week strip day template menu", () => {
     await expect(page.getByTestId("dirty-navigation-dialog")).toBeVisible();
     await page.getByTestId("dirty-navigation-save").click();
     await expect(page.getByTestId("dirty-navigation-dialog")).not.toBeVisible();
-    await expect(page.getByTestId("trains-week-carousel")).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^week$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(weekDayLocator(page, paintDate)).toBeVisible();
     await expect
       .poll(async () =>
         readDayRule(request, fixture.cookieHeader, fixture.weekStart, paintDate),
