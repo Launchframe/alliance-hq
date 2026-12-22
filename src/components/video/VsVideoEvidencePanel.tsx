@@ -16,6 +16,7 @@ import {
   hasVsVideoOpponent,
   matchKnownVsOpponent,
   mergeKnownVsOpponent,
+  vsVideoScreenshotDayMismatch,
 } from "@/lib/vs-performance/video-evidence-review.shared";
 import { normalizedVsCaptureTag } from "@/lib/vs-performance/vs-capture.shared";
 import { vsPerformanceDayNumberForDate } from "@/lib/video/vs-recorded-date.shared";
@@ -232,7 +233,9 @@ export function VsVideoEvidencePanel(props: {
     form.day != null &&
     expectedDay != null &&
     form.day !== expectedDay;
-  const showContextMismatch = !controller.contextMatches || reviewedDayMismatch;
+  const screenshotDayMismatch = vsVideoScreenshotDayMismatch(state);
+  const showContextMismatch =
+    !controller.contextMatches || reviewedDayMismatch || screenshotDayMismatch;
   const ourOutcome =
     kind === "daily_totals" && ourSide
       ? dailyOutcome(

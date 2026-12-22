@@ -62,6 +62,18 @@ describe("parseVsCaptureImage redacted game fixtures", () => {
     expect(candidate.ongoing).toBe(true);
   },300_000);
 
+  it("reads completed Day 1 totals when the outlined day label OCRs as letters", async () => {
+    const candidate = await parseVsCaptureImage(
+      readFileSync("src/lib/vs-performance/fixtures/vs-day-one-completed-redacted.png"),
+      "daily_totals",
+    );
+    expect(candidate.day).toBe(1);
+    expect(candidate.left.tag).toBe("LFgo");
+    expect(candidate.right.tag).toBe("EveR");
+    expect(candidate.leftScore).toBe("1866233077");
+    expect(candidate.rightScore).toBe("1675380035");
+  }, 300_000);
+
   it("reads completed Day 2 totals without treating numbers or a player as alliance names", async () => {
     const candidate=await parseVsCaptureImage(readFileSync("src/lib/vs-performance/fixtures/vs-day-two-completed-redacted.png"),"daily_totals");
     expect(candidate.day).toBe(2);

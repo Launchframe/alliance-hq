@@ -6,6 +6,8 @@ import {
   matchKnownVsOpponent,
   mergeVsVideoCandidate,
   seedVsVideoDraftForm,
+  vsVideoScreenshotDayMismatch,
+  withVsVideoJobDay,
   vsVideoScreenshotMatchPending,
   vsVideoScreenshotOwnTotal,
 } from "./video-evidence-review.shared";
@@ -60,6 +62,7 @@ function response(over: {
   draftIsOwn?: boolean;
   draft?: VsVideoEvidenceResponse["evidence"]["draft"];
   today?: string;
+  appliedImageVersion?: number | null;
 }): VsVideoEvidenceResponse {
   return {
     evidence: {
@@ -73,7 +76,7 @@ function response(over: {
       candidate: over.candidate === undefined ? dailyCandidate : over.candidate,
       errorCode: null,
       draft: over.draft ?? null,
-      appliedImageVersion: null,
+      appliedImageVersion: over.appliedImageVersion ?? null,
       previewUrl: "/api/tools/video-upload/job-1/vs-evidence/image",
     },
     canEditMatch: over.canEditMatch ?? true,
@@ -176,6 +179,59 @@ describe("seedVsVideoDraftForm", () => {
     });
   });
 
+  it("uses the upload VS day when OCR missed the screenshot day", () => {
+    const missed = response({
+      recordedDate: "2026-09-28",
+      candidate: { ...dailyCandidate, day: null },
+    });
+    const form = seedVsVideoDraftForm(missed);
+    expect(form.day).toBe(1);
+    expect(vsVideoScreenshotDayMismatch(missed)).toBe(false);
+    expect(vsVideoScreenshotOwnTotal(missed, form, "en-US")).toEqual({
+      visible: true,
+      total: "2241713380",
+    });
+  });
+
+  it("flags a screenshot whose visible day does not match the upload day", () => {
+    const mismatched = response({
+      recordedDate: "2026-09-28",
+      candidate: { ...dailyCandidate, day: 2 },
+    });
+    const form = seedVsVideoDraftForm(mismatched);
+    expect(form.day).toBe(1);
+    expect(vsVideoScreenshotDayMismatch(mismatched)).toBe(true);
+    expect(() =>
+      buildVsVideoMatchSubmission(
+        mismatched,
+        { includeResults: true, submission: null, form },
+        "en-US",
+      ),
+    ).toThrowError(expect.objectContaining({ code: "context_mismatch" }));
+  });
+
+  it("restores the upload VS day unless the reviewer changed it", () => {
+    const missed = response({
+      recordedDate: "2026-09-28",
+      candidate: { ...dailyCandidate, day: null },
+    });
+    const restored = withVsVideoJobDay(
+      { ...seedVsVideoDraftForm(missed), day: null },
+      missed,
+    );
+    expect(restored.day).toBe(1);
+    const staleOcr = withVsVideoJobDay(
+      { ...seedVsVideoDraftForm(missed), day: 2, dirtyFields: [] },
+      missed,
+    );
+    expect(staleOcr.day).toBe(1);
+    const reviewerOverride = withVsVideoJobDay(
+      { ...seedVsVideoDraftForm(missed), day: 2, dirtyFields: ["day"] },
+      missed,
+    );
+    expect(reviewerOverride.day).toBe(2);
+  });
+
   it("seeds a manual source when no candidate exists", () => {
     const form = seedVsVideoDraftForm(response({ candidate: null }));
     expect(form.source).toBe("manual");
@@ -276,7 +332,8 @@ describe("chooseVsVideoSide / mergeVsVideoCandidate", () => {
     };
     const merged = mergeVsVideoCandidate(form, nextRes);
     expect(merged.leftScore).toBe("999");
-    expect(merged.day).toBe(3);
+    expect(merged.day).toBe(2);
+    expect(vsVideoScreenshotDayMismatch(nextRes)).toBe(true);
     expect(merged.winners[0]).toBe("right");
     expect(merged.expectedMatchupVersion).toBe(form.expectedMatchupVersion);
   });

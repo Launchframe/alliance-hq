@@ -19,6 +19,7 @@ import {
   mergeVsVideoCandidate,
   seedVsVideoDraftForm,
   vsVideoScreenshotMatchPending,
+  withVsVideoJobDay,
 } from "@/lib/vs-performance/video-evidence-review.shared";
 import {
   vsVideoWeekStart,
@@ -199,7 +200,7 @@ export function useVsVideoEvidence(input: {
             includeResultsForDraft(response, serverDraft?.includeResults),
           );
         }
-        applyForm(restored);
+        applyForm(withVsVideoJobDay(restored, response));
       } else {
         applyInclude(includeResultsForFreshSeed(response));
         applyForm(seedVsVideoDraftForm(response));
@@ -266,14 +267,14 @@ export function useVsVideoEvidence(input: {
               includeResultsForDraft(response, serverDraft?.includeResults),
             );
           }
-          applyForm(restored);
+          applyForm(withVsVideoJobDay(restored, response));
         } else {
           applyInclude(includeResultsForFreshSeed(response));
           applyForm(seedVsVideoDraftForm(response));
         }
         persistedRevisionRef.current = editRevisionRef.current;
       } else {
-        applyForm(mergeVsVideoCandidate(local, response));
+        applyForm(withVsVideoJobDay(mergeVsVideoCandidate(local, response), response));
       }
       return true;
     },
@@ -557,11 +558,16 @@ export function useVsVideoEvidence(input: {
       const local = formRef.current;
       if (local && local.dirtyFields.length > 0) {
         const fresh = seedVsVideoDraftForm(response);
-        applyForm({
-          ...local,
-          expectedMatchupVersion: fresh.expectedMatchupVersion,
-          expectedDayVersions: fresh.expectedDayVersions,
-        });
+        applyForm(
+          withVsVideoJobDay(
+            {
+              ...local,
+              expectedMatchupVersion: fresh.expectedMatchupVersion,
+              expectedDayVersions: fresh.expectedDayVersions,
+            },
+            response,
+          ),
+        );
       } else {
         ingestResponse(epoch, response);
       }
@@ -888,11 +894,16 @@ export function useVsVideoEvidence(input: {
           persistedRevisionRef.current = editRevisionRef.current;
         } else {
           const fresh = seedVsVideoDraftForm(next);
-          applyForm({
-            ...local,
-            expectedMatchupVersion: fresh.expectedMatchupVersion,
-            expectedDayVersions: fresh.expectedDayVersions,
-          });
+          applyForm(
+            withVsVideoJobDay(
+              {
+                ...local,
+                expectedMatchupVersion: fresh.expectedMatchupVersion,
+                expectedDayVersions: fresh.expectedDayVersions,
+              },
+              next,
+            ),
+          );
         }
       };
       if (response) {

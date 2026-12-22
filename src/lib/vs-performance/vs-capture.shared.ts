@@ -137,7 +137,18 @@ export type VsCaptureOcrLine = {
   confidence?: number;
   bbox?: { x0: number; y0: number; x1: number; y1: number } | null;
 };
-export type VsCaptureFieldText = Partial<Record<"leftPoints" | "rightPoints" | "leftScore" | "rightScore" | "leftTag" | "rightTag", readonly string[]>>;
+export type VsCaptureFieldText = Partial<Record<"leftPoints" | "rightPoints" | "leftScore" | "rightScore" | "leftTag" | "rightTag" | "day", readonly string[]>>;
+
+const DAY_ONE_OCR = /^[1lLiIjJ|!\}]+$/;
+
+/** Read a daily "Day N" label, including common OCR confusions of the digit 1. */
+export function parseVsCaptureDayNumber(text: string): number | null {
+  const digit = /(?:^|[^A-Za-z])(?:Day|Dia)[^\d\r\n]{0,3}([1-6])(?!\d)/i.exec(text);
+  if (digit) return Number(digit[1]);
+  const one = /(?:^|[^A-Za-z])(?:Day|Dia)\s*([lLiIjJ|!\}1]{1,2})(?![A-Za-z0-9])/i.exec(text);
+  if (one && DAY_ONE_OCR.test(one[1]!)) return 1;
+  return null;
+}
 
 function uniqueValue<T>(values: readonly T[]): T | null {
   const distinct = [...new Set(values)];
@@ -174,9 +185,10 @@ function fieldScore(values: readonly string[] | undefined): string | null {
     : [ranked[1]!, ranked[0]!];
   const extra = longer[0].length - shorter[0].length;
   if (extra > 0 && extra <= 2) {
-    // Leading digit dropped (crop often prefixes junk): prefer the longer
-    // reading only when the shorter crop was clipped.
+    // Leading digit dropped: the short crop may start on a real digit, so a
+    // missing prefix is not always marked clipped.
     if (longer[0].endsWith(shorter[0])) {
+      if (extra === 1) return longer[0];
       const shorterWasClipped = shorter[1].clipped === shorter[1].count;
       return shorterWasClipped ? longer[0] : shorter[0];
     }
@@ -291,12 +303,16 @@ export function parseVsCaptureLines(input: {
     }
   }
   if (input.kind === "daily_totals") {
-    const dayNumbers = input.lines.flatMap(line => {
+    const lineDays = input.lines.flatMap(line => {
       if (!line.bbox || line.bbox.x0 > input.imageWidth * .65 || line.bbox.x1 < input.imageWidth * .35) return [];
-      const match = /\b(?:Day|Dia)[^\d\r\n]{0,3}([1-6])\b/i.exec(line.text);
-      return match ? [Number(match[1])] : [];
+      const day = parseVsCaptureDayNumber(line.text);
+      return day == null ? [] : [day];
     });
-    result.day = uniqueValue(dayNumbers);
+    const fieldDays = (input.fields?.day ?? []).flatMap(text => {
+      const day = parseVsCaptureDayNumber(text);
+      return day == null ? [] : [day];
+    });
+    result.day = uniqueValue(lineDays) ?? uniqueValue(fieldDays);
     result.leftScore = scoreOrLines(input.fields?.leftScore, dailyLeft);
     result.rightScore = scoreOrLines(input.fields?.rightScore, dailyRight);
     const leftBanner = bannerResult(dailyLeft);
