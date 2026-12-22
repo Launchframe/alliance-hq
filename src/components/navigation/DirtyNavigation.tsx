@@ -21,6 +21,7 @@ export type DirtyNavigationLabels = {
   keepEditing: string;
   discard: string;
   keep?: string;
+  save?: string;
   saveFailed: string;
 };
 
@@ -108,13 +109,14 @@ export function DirtyNavigation({
     return () => { window.removeEventListener("popstate", pop, true); document.removeEventListener("click", click, true); };
   }, [store, router, pop, normalize]);
   return <Context.Provider value={{ store, url: snapshot.url }}>{children}
-    <dialog ref={dialog} aria-label={labels.title} onCancel={(event) => { event.preventDefault(); void store.resolve("cancel"); }} className="fixed inset-0 m-auto w-[min(94vw,32rem)] rounded-xl border border-hq-border bg-hq-canvas p-6 text-hq-fg shadow-xl backdrop:bg-black/60">
+    <dialog ref={dialog} aria-label={labels.title} data-testid="dirty-navigation-dialog" onCancel={(event) => { event.preventDefault(); void store.resolve("cancel"); }} className="fixed inset-0 m-auto w-[min(94vw,32rem)] rounded-xl border border-hq-border bg-hq-canvas p-6 text-hq-fg shadow-xl backdrop:bg-black/60">
       <div className="space-y-4"><h2 className="text-lg font-semibold">{labels.title}</h2><p className="text-sm text-hq-fg-muted">{labels.body}</p>
         {snapshot.error ? <p role="alert" className="text-sm text-hq-danger">{snapshot.error instanceof Error ? snapshot.error.message : labels.saveFailed}</p> : null}
         <div className="flex flex-wrap justify-end gap-2">
-          <button disabled={snapshot.busy} onClick={() => { void store.resolve("cancel"); }} className="rounded-lg border border-hq-border px-3 py-2 text-sm">{labels.keepEditing}</button>
-          <button disabled={snapshot.busy} onClick={() => { void store.resolve("discard"); }} className="rounded-lg bg-hq-danger px-3 py-2 text-sm text-white">{labels.discard}</button>
-          {snapshot.canKeep && labels.keep ? <button disabled={snapshot.busy} onClick={() => { void store.resolve("keep"); }} className="rounded-lg border border-hq-border px-3 py-2 text-sm">{labels.keep}</button> : null}
+          <button type="button" data-testid="dirty-navigation-stay" disabled={snapshot.busy} onClick={() => { void store.resolve("cancel"); }} className="rounded-lg border border-hq-border px-3 py-2 text-sm">{labels.keepEditing}</button>
+          <button type="button" data-testid="dirty-navigation-discard" disabled={snapshot.busy} onClick={() => { void store.resolve("discard"); }} className="rounded-lg bg-hq-danger px-3 py-2 text-sm text-white">{labels.discard}</button>
+          {snapshot.canKeep && labels.keep ? <button type="button" data-testid="dirty-navigation-keep" disabled={snapshot.busy} onClick={() => { void store.resolve("keep"); }} className="rounded-lg border border-hq-border px-3 py-2 text-sm">{labels.keep}</button> : null}
+          {snapshot.canSave && labels.save ? <button type="button" data-testid="dirty-navigation-save" disabled={snapshot.busy} onClick={() => { void store.resolve("save"); }} className="rounded-lg bg-hq-accent px-3 py-2 text-sm text-white">{labels.save}</button> : null}
         </div>
       </div>
     </dialog>
