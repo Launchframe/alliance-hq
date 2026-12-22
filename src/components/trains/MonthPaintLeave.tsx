@@ -33,13 +33,7 @@ type MonthPaintLeaveValue = {
 
 const MonthPaintLeaveContext = createContext<MonthPaintLeaveValue | null>(null);
 
-function MonthPaintLeaveInner({
-  children,
-  saveFailedMessage,
-}: {
-  children: ReactNode;
-  saveFailedMessage: string;
-}) {
+function MonthPaintLeaveInner({ children }: { children: ReactNode }) {
   const sessionRef = useRef<MonthPaintDraftSession | null>(null);
   const navigation = useDirtyNavigation();
   const publishSession = useCallback((session: MonthPaintDraftSession | null) => {
@@ -61,9 +55,11 @@ function MonthPaintLeaveInner({
       keys: ["pathname"],
       save: async () => {
         const saved = await session?.save();
-        if (!saved) {
-          throw new Error(saveFailedMessage);
-        }
+        if (saved) return;
+        // Paint gates and request errors already surface on the page. Close
+        // this interrupt so that confirmation or error is reachable, and keep
+        // the drafts until the officer finishes or saves again.
+        navigation?.store.reset();
       },
       discard: () => {
         session?.discard();
@@ -112,9 +108,7 @@ export function MonthPaintLeaveProvider({ children }: { children: ReactNode }) {
         saveFailed: t("saveFailed"),
       }}
     >
-      <MonthPaintLeaveInner saveFailedMessage={t("saveFailed")}>
-        {children}
-      </MonthPaintLeaveInner>
+      <MonthPaintLeaveInner>{children}</MonthPaintLeaveInner>
     </DirtyNavigation>
   );
 }
