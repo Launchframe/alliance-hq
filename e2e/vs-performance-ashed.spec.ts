@@ -1174,6 +1174,13 @@ test.describe("VS Ashed sync and capture UI", () => {
     await expect(
       page.getByTestId("vs-matchup-results").locator("visible=true"),
     ).toBeVisible();
+    // SSR can paint the matchup before Next patches history. A pushState in
+    // that window changes the URL without updating useSearchParams.
+    await expect
+      .poll(() =>
+        page.evaluate(() => Boolean(window.history.state?.__NA)),
+      )
+      .toBe(true);
     await page.evaluate(
       (week) =>
         window.history.pushState({ vsThemeProbe: true }, "", `?week=${week}`),

@@ -121,9 +121,18 @@ test.describe("Trains schedule preview (no blank state)", () => {
     );
 
     await page.goto("/trains");
-    await page.getByRole("tab", { name: /^month$/i }).click();
-
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+    await expect(page.getByTestId("trains-schedule-section")).toBeVisible({
+      timeout: 15_000,
+    });
+    // Month tab clicks can land before hydration and get discarded.
+    await expect(async () => {
+      if (!(await page.getByTestId("trains-month-toolbar").isVisible())) {
+        await page.getByRole("tab", { name: /^month$/i }).click();
+      }
+      await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 20_000 });
     await expect(page.getByTestId("trains-template-selector")).toHaveCount(0);
     await expect(
       page.getByText(/faded days are drafts/i),
