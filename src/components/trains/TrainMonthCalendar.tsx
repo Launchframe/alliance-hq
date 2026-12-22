@@ -764,7 +764,7 @@ export function TrainMonthCalendar({
 
       {canPaint && drafts.size > 0 ? (
         <div
-          className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-50 flex flex-col gap-2 md:hidden"
+          className="pointer-events-none fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] left-4 z-50 flex flex-col gap-2 md:hidden"
           data-testid="trains-month-paint-fabs"
         >
           <button

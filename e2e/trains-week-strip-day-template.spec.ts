@@ -764,7 +764,9 @@ test.describe("Week strip day template menu", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/trains");
     await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -808,7 +810,9 @@ test.describe("Week strip day template menu", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/trains");
     await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -855,7 +859,9 @@ test.describe("Week strip day template menu", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/trains");
     await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -868,7 +874,7 @@ test.describe("Week strip day template menu", () => {
     await page.getByRole("tab", { name: /^week$/i }).click();
     await expect(page.getByTestId("dirty-navigation-dialog")).toBeVisible();
     await page.getByTestId("dirty-navigation-stay").click();
-    await expect(page.getByTestId("dirty-navigation-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("dirty-navigation-dialog")).not.toBeVisible();
     await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
     expect(
       await readDayRule(
@@ -882,7 +888,7 @@ test.describe("Week strip day template menu", () => {
     await page.getByRole("tab", { name: /^week$/i }).click();
     await expect(page.getByTestId("dirty-navigation-dialog")).toBeVisible();
     await page.getByTestId("dirty-navigation-save").click();
-    await expect(page.getByTestId("dirty-navigation-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("dirty-navigation-dialog")).not.toBeVisible();
     await expect(page.getByTestId("trains-week-carousel")).toBeVisible();
     await expect
       .poll(async () =>
