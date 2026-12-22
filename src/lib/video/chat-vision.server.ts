@@ -4,7 +4,11 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { generateObject } from "ai";
 
 import { knowledgeTestProviderEnabled } from "@/lib/officer-intel/embed-corpus.server";
-import { isOfficerIntelLlmConfigured, officerIntelLlmModel } from "@/lib/officer-intel/llm-config.server";
+import { openAiReasoningParityProviderOptions } from "@/lib/officer-intel/llm-config.shared";
+import {
+  isOfficerIntelLlmConfigured,
+  officerIntelLlmModel,
+} from "@/lib/officer-intel/llm-config.server";
 import {
   CHAT_PARSER_CONFIG_VERSION,
   parsedChatFrameOutputSchema,
@@ -86,6 +90,7 @@ export function resolveChatFrameParser(): { parse: ChatFrameParser; model: strin
       maxOutputTokens: 6000,
       maxRetries: 1,
       abortSignal: AbortSignal.timeout(45_000),
+      providerOptions: openAiReasoningParityProviderOptions(model),
     });
     return parsedChatFrameOutputSchema.parse(generated.object);
   };

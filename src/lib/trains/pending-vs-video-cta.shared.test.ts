@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   appendReturnToQuery,
   buildPendingVsVideoCta,
+  buildVideoQueueFocusHref,
   buildVideoQueueReviewHref,
+  parseVideoQueueFocusJobId,
   toTrainsPendingVsVideo,
 } from "./pending-vs-video-cta.shared";
 
@@ -100,7 +102,7 @@ describe("buildPendingVsVideoCta", () => {
     );
   });
 
-  it("links processing jobs to the video job page", () => {
+  it("links processing jobs to the video queue with that job in context", () => {
     const pending = toTrainsPendingVsVideo({
       scoreDate: "2026-07-24",
       jobId: "job-2",
@@ -113,8 +115,29 @@ describe("buildPendingVsVideoCta", () => {
       uploadHref,
     });
     expect(cta.kind).toBe("processing");
-    expect(cta.href.startsWith("/tools/video-jobs/job-2")).toBe(true);
+    expect(cta.href.startsWith("/tools/video-upload/queue?")).toBe(true);
+    expect(cta.href).toContain("job=job-2");
     expect(cta.href).toContain("returnTo=");
+    expect(cta.href).not.toContain("/tools/video-jobs/");
+  });
+
+  it("links pending_approval jobs to the video queue so the officer can approve", () => {
+    const pending = toTrainsPendingVsVideo({
+      scoreDate: "2026-07-24",
+      jobId: "clever-sparrow-046a9d54",
+      status: "pending_approval",
+    });
+    const cta = buildPendingVsVideoCta({
+      pending,
+      trainDate: "2026-12-23",
+      returnMode: "scoresReady",
+      uploadHref,
+    });
+    expect(cta.kind).toBe("processing");
+    expect(cta.href).toContain("job=clever-sparrow-046a9d54");
+    expect(cta.href).toContain(
+      encodeURIComponent("/trains?date=2026-12-23&scoresReady=1"),
+    );
   });
 });
 
@@ -157,5 +180,26 @@ describe("appendReturnToQuery / buildVideoQueueReviewHref", () => {
         recordedDate: "2026-07-24",
       }),
     ).toBe("/tools/video-upload/j1/review");
+  });
+});
+
+describe("parseVideoQueueFocusJobId / buildVideoQueueFocusHref", () => {
+  it("accepts slug job ids and rejects junk", () => {
+    expect(parseVideoQueueFocusJobId("clever-sparrow-046a9d54")).toBe(
+      "clever-sparrow-046a9d54",
+    );
+    expect(parseVideoQueueFocusJobId("../etc")).toBeNull();
+    expect(parseVideoQueueFocusJobId("")).toBeNull();
+  });
+
+  it("builds a queue href with job and returnTo", () => {
+    expect(
+      buildVideoQueueFocusHref({
+        jobId: "job-2",
+        returnTo: "/trains?date=2026-07-25&scoresReady=1",
+      }),
+    ).toBe(
+      "/tools/video-upload/queue?job=job-2&returnTo=%2Ftrains%3Fdate%3D2026-07-25%26scoresReady%3D1",
+    );
   });
 });

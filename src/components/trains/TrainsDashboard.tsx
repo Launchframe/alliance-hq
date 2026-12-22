@@ -88,6 +88,8 @@ import {
 } from "@/components/trains/TrainEligibilityDialog";
 import { TrainSpinSourcePanel } from "@/components/trains/TrainSpinSourcePanel";
 import { TrainMonthCalendar } from "@/components/trains/TrainMonthCalendar";
+import { MonthPaintLeaveProvider } from "@/components/trains/MonthPaintLeave";
+import { MonthPaintLeaveBridge } from "@/components/trains/MonthPaintLeaveBridge";
 import {
   formatTrainReadyMessage,
   shouldAnnounceTrainLockForDate,
@@ -378,6 +380,9 @@ export function TrainsDashboard({
   const viewedWeekStartRef = useRef(openingWeek.weekStart);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
   const scheduleViewRef = useRef(scheduleView);
+  const monthPaintLeaveRequestRef = useRef<(action: () => void) => void>(
+    (action) => action(),
+  );
   const initialMonthKey = getMonthKey(initial.today);
   const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
     monthKey: initialMonthKey,
@@ -862,19 +867,21 @@ export function TrainsDashboard({
   );
 
   const goToToday = useCallback(() => {
-    const today = data.today;
-    selectDate(today);
-    // An explicit ?date= wins over the stale-lock default. Keep Next's history
-    // state so this updates the URL for the next full load without remounting.
-    const params = new URLSearchParams(window.location.search);
-    params.set("date", today);
-    const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
-    window.history.replaceState(window.history.state, "", nextUrl);
-    if (scheduleView === "month") {
-      void fetchMonth(getMonthKey(today));
-      return;
-    }
-    void fetchWeek(getTrainWeekStart(today, trainWeekConfig));
+    monthPaintLeaveRequestRef.current(() => {
+      const today = data.today;
+      selectDate(today);
+      // An explicit ?date= wins over the stale-lock default. Keep Next's history
+      // state so this updates the URL for the next full load without remounting.
+      const params = new URLSearchParams(window.location.search);
+      params.set("date", today);
+      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+      window.history.replaceState(window.history.state, "", nextUrl);
+      if (scheduleView === "month") {
+        void fetchMonth(getMonthKey(today));
+        return;
+      }
+      void fetchWeek(getTrainWeekStart(today, trainWeekConfig));
+    });
   }, [data.today, fetchMonth, fetchWeek, scheduleView, selectDate, trainWeekConfig]);
 
   const isOnTodayView = useMemo(() => {
@@ -894,15 +901,17 @@ export function TrainsDashboard({
 
   const handleScheduleViewChange = useCallback(
     (view: ScheduleView) => {
-      setScheduleView(view);
-      if (view === "month") {
-        walkthroughRef.current?.emitAction({ type: "schedule-view-month" });
-        void fetchMonth(getMonthKey(selectedDateRef.current));
-        return;
-      }
-      void fetchWeek(
-        getTrainWeekStart(selectedDateRef.current, trainWeekConfig),
-      );
+      monthPaintLeaveRequestRef.current(() => {
+        setScheduleView(view);
+        if (view === "month") {
+          walkthroughRef.current?.emitAction({ type: "schedule-view-month" });
+          void fetchMonth(getMonthKey(selectedDateRef.current));
+          return;
+        }
+        void fetchWeek(
+          getTrainWeekStart(selectedDateRef.current, trainWeekConfig),
+        );
+      });
     },
     [fetchMonth, fetchWeek, trainWeekConfig],
   );
@@ -3526,7 +3535,7 @@ export function TrainsDashboard({
   ]);
 
   // VS video upload only — VR prerequisites must not get this uploader.
-  // Prefer Finalize / View video job when a pending job already covers the day.
+  // Prefer Finalize / Video Queue when a pending job already covers the day.
   const inlineScoreUpload =
     selectedPendingVsVideo == null &&
     selectedDate === data.today &&
@@ -3545,6 +3554,8 @@ export function TrainsDashboard({
     ) : null;
 
   return (
+    <MonthPaintLeaveProvider>
+    <MonthPaintLeaveBridge requestRef={monthPaintLeaveRequestRef} />
     <TrainsWalkthroughProvider
       active={walkthroughOpen}
       contextRef={walkthroughRef}
@@ -3736,9 +3747,12 @@ export function TrainsDashboard({
                   value={selectedTrack}
                   data-testid="trains-track-switch"
                   className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
-                  onChange={(event) =>
-                    selectDate(selectedDate, parseTrainTrack(event.target.value))
-                  }
+                  onChange={(event) => {
+                    const nextTrack = parseTrainTrack(event.target.value);
+                    monthPaintLeaveRequestRef.current(() => {
+                      selectDate(selectedDate, nextTrack);
+                    });
+                  }}
                 >
                   <option value={1}>{t("tracks.weekRow", { n: 1 })}</option>
                   <option value={2}>{t("tracks.weekRow", { n: 2 })}</option>
@@ -5313,5 +5327,6 @@ export function TrainsDashboard({
       />
     </div>
     </TrainsWalkthroughProvider>
+    </MonthPaintLeaveProvider>
   );
 }
