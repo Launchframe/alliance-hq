@@ -67,8 +67,10 @@ describe("economic victory report GET", () => {
       ],
       report: {
         scoreDate: "2026-06-09",
+        mode: "median",
         floor: 15_000_000,
         median: 16_000_000,
+        shareLine: null,
         match: null,
         highFlyers: [],
         leftHanging: [],
