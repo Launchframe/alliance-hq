@@ -1,6 +1,8 @@
 import "server-only";
 
-const DEFAULT_OFFICER_INTEL_MODEL = "gpt-4o-mini";
+import { DEFAULT_OFFICER_INTEL_MODEL_ID } from "./llm-config.shared";
+
+const DEFAULT_OFFICER_INTEL_MODEL = DEFAULT_OFFICER_INTEL_MODEL_ID;
 const DEFAULT_OFFICER_INTEL_EMBED_MODEL = "text-embedding-3-small";
 
 export function isOfficerIntelLlmConfigured(): boolean {
@@ -19,3 +21,4 @@ export function officerIntelEmbedModel(): string {
     DEFAULT_OFFICER_INTEL_EMBED_MODEL
   );
 }
+

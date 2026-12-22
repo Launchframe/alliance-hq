@@ -51,7 +51,7 @@ describe("resolveChatFrameParser", () => {
 
   it("sends the PNG as an image part with strict bounds to generateObject", async () => {
     mocks.isOfficerIntelLlmConfigured.mockReturnValue(true);
-    mocks.officerIntelLlmModel.mockReturnValue("gpt-4o-mini");
+    mocks.officerIntelLlmModel.mockReturnValue("gpt-6-luna");
     const modelFn = vi.fn().mockReturnValue("model-handle");
     mocks.createOpenAI.mockReturnValue(modelFn);
     mocks.generateObject.mockResolvedValue({
@@ -67,12 +67,15 @@ describe("resolveChatFrameParser", () => {
       },
     });
     const { parse, model } = resolveChatFrameParser();
-    expect(model).toBe("gpt-4o-mini");
+    expect(model).toBe("gpt-6-luna");
     const output = await parse({ png, frameIndex: 0, frameHash: "h" });
     expect(output.messages[0]!.originalText).toBe("hi");
     const call = mocks.generateObject.mock.calls[0]![0] as Record<string, unknown>;
     expect(call.maxOutputTokens).toBe(6000);
     expect(call.maxRetries).toBe(1);
+    expect(call.providerOptions).toEqual({
+      openai: { reasoningEffort: "none" },
+    });
     const content = (call.messages as Array<{ content: Array<Record<string, unknown>> }>)[0]!.content;
     const image = content.find((part) => part.type === "image");
     expect(image).toEqual(expect.objectContaining({ image: png, mediaType: "image/png" }));
@@ -80,7 +83,7 @@ describe("resolveChatFrameParser", () => {
 
   it("rejects provider output that violates the strict schema", async () => {
     mocks.isOfficerIntelLlmConfigured.mockReturnValue(true);
-    mocks.officerIntelLlmModel.mockReturnValue("gpt-4o-mini");
+    mocks.officerIntelLlmModel.mockReturnValue("gpt-6-luna");
     mocks.createOpenAI.mockReturnValue(vi.fn().mockReturnValue("model-handle"));
     mocks.generateObject.mockResolvedValue({
       object: {
@@ -101,9 +104,9 @@ describe("resolveChatFrameParser", () => {
 
 describe("chatParserProvenance", () => {
   it("stamps the openai provider, model, config version, and frame hash", () => {
-    expect(chatParserProvenance("gpt-4o-mini", "abc")).toEqual({
+    expect(chatParserProvenance("gpt-6-luna", "abc")).toEqual({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       configVersion: "chat-video-v1",
       frameHash: "abc",
     });
