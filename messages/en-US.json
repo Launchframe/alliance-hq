@@ -5106,6 +5106,24 @@
       "cancel": "Cancel",
       "back": "Back"
     },
+    "economicVictory": {
+      "missingOpponent": {
+        "title": "Opponent's scores not uploaded",
+        "body": "Fair share uses the opponent’s VS day total divided by how many of us cleared the alliance minimum. Add day totals for a fair-share draw, or continue with the median fallback.",
+        "continueAnyway": "Continue with median draw",
+        "enterTotals": "Enter day totals",
+        "uploadScreenshot": "Upload score screenshot"
+      },
+      "enterTotals": {
+        "title": "VS day totals",
+        "ourLabel": "Our alliance total",
+        "opponentLabel": "Opponent total",
+        "save": "Save and spin",
+        "cancel": "Cancel"
+      },
+      "emptySharePool": "Nobody reached their fair share of the opponent’s day total.",
+      "emptySharePoolCta": "Switch to a save day (R3 lottery)"
+    },
     "wheelBlocked": {
       "title": "Can't spin the wheel",
       "poolEmptyR3": "No members on your roster are ranked R3, so R3 lottery eligibility is empty. Assign R3 ranks on the Members page, then try again.",
@@ -5218,7 +5236,7 @@
       "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
       "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
       "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
-      "economic_victory": "Equal draw among members who hit their minimums and scored above the median score. If 80 members hit their minimums, then rank 40 and better are eligible with equal odds on the draw. Higher scores do not improve the odds of simply being better than rank 50.",
+      "economic_victory": "Equal draw among your members who hit the alliance VS minimum and scored at or above their fair share of the opponent’s total score. If opponent totals are missing, you can continue with an equal draw above the median of those who cleared the minimum. Higher scores do not buy extra tickets.",
       "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
       "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
       "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
@@ -5354,6 +5372,7 @@
         "noMatch": "Opponent score isn't in yet",
         "highFlyers": "High-flyers",
         "highFlyersEmpty": "Nobody was 2 or more standard deviations above the median.",
+        "highFlyersEmptyShare": "Nobody was 2 or more standard deviations above the fair share.",
         "leftHanging": "Left us hanging",
         "leftHangingEmpty": "Everyone who scored hit the minimum.",
         "andMore": "and {count} more",
