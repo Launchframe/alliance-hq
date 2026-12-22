@@ -8604,6 +8604,8 @@
     "saveDepositSlips": "Save {count} deposit slips",
     "saveKills": "Save {count} kill counts",
     "saveRoster": "Apply {count} roster rows to HQ",
+    "submit": "Kirim",
+    "saveDraft": "Simpan draf",
     "saveScores": "Save {count} scores",
     "scoreConflictHint": "Some players were read with conflicting scores across video frames. Pick the correct score and delete the extra row for each player.",
     "scoreConflictRow": "Conflicting scores — verify and delete the duplicate row.",

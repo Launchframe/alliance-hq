@@ -5649,6 +5649,8 @@
     "clearMemberMatch": "Limpar correspondência do membro",
     "memberSearchNoResults": "Nenhum membro correspondente.",
     "deleteRow": "Excluir",
+    "submit": "Enviar",
+    "saveDraft": "Salvar rascunho",
     "saveScores": "Salvar {count} pontuações",
     "saveKills": "Salvar {count} contagens de kills",
     "saveRoster": "Aplicar {count} linhas do elenco no HQ",

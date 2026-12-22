@@ -65,6 +65,20 @@ export function useVideoReviewExtractDraft({
     setDraftRestored(false);
   }, [dirtyVersion, jobId, viewMode]);
 
+  const writeDraft = useCallback(() => {
+    if (!enabled || rows.length === 0) return false;
+    const draft = buildVideoReviewDraft({
+      jobId,
+      viewMode,
+      rows,
+      form,
+    });
+    writeVideoReviewDraftToStorage(draft);
+    setDraftSavedAt(draft.savedAt);
+    setBaselineDirtyVersion(dirtyVersion);
+    return true;
+  }, [dirtyVersion, enabled, form, jobId, rows, viewMode]);
+
   const persistDraft = useCallback(() => {
     if (
       !shouldAutosaveVideoReviewDraft({
@@ -77,24 +91,14 @@ export function useVideoReviewExtractDraft({
     ) {
       return;
     }
-    const draft = buildVideoReviewDraft({
-      jobId,
-      viewMode,
-      rows,
-      form,
-    });
-    writeVideoReviewDraftToStorage(draft);
-    setDraftSavedAt(draft.savedAt);
-    setBaselineDirtyVersion(dirtyVersion);
+    writeDraft();
   }, [
     autosaveReady,
     baselineDirtyVersion,
     dirtyVersion,
     enabled,
-    form,
-    jobId,
-    rows,
-    viewMode,
+    rows.length,
+    writeDraft,
   ]);
 
   useEffect(() => {
@@ -122,11 +126,14 @@ export function useVideoReviewExtractDraft({
     rows.length,
   ]);
 
+  const saveDraftNow = useCallback(() => writeDraft(), [writeDraft]);
+
   return {
     draftRestored,
     setDraftRestored,
     draftSavedAt,
     markAutosaveReady,
     clearDraft,
+    saveDraftNow,
   };
 }

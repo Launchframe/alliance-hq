@@ -4,6 +4,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AppSelect } from "@/components/ui/AppSelect";
+import { ReviewMobileFabs } from "@/components/video/ReviewMobileFabs";
+import { useReviewIssueNav } from "@/lib/video/use-review-issue-nav";
 import { Link } from "@/i18n/navigation";
 import { buildMemberMatchSelectOptions } from "@/lib/video/member-select-options";
 import { formatEventScore } from "@/lib/hq-events/workspace.shared";
@@ -232,6 +234,23 @@ export function EventEvidenceReview({ jobId }: Props) {
     !missingReason &&
     (!hasPollRows || pollConfirmed);
 
+  const issueRowIds = activeRows
+    .filter((row) => {
+      if (!row.memberId) return true;
+      if (row.evidence?.unresolvedOption === true) return true;
+      if (row.edited && !row.correctionReason.trim()) return true;
+      return (
+        row.kind === "leaderboard" &&
+        (!row.realScore || !/^\d+$/.test(row.realScore))
+      );
+    })
+    .map((row) => row.rowId);
+  const { goToNext, goToPrev } = useReviewIssueNav(issueRowIds, (rowId) => {
+    document
+      .getElementById(`event-review-row-${rowId}`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+
   function updateRow(rowId: string, patch: Partial<ReviewRow>) {
     setRows((prev) =>
       prev.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row)),
@@ -404,6 +423,7 @@ export function EventEvidenceReview({ jobId }: Props) {
           return (
             <li
               key={row.rowId}
+              id={`event-review-row-${row.rowId}`}
               className={`rounded-xl border border-hq-border bg-hq-surface p-3 ${
                 row.excluded ? "opacity-50" : ""
               }`}
@@ -588,12 +608,26 @@ export function EventEvidenceReview({ jobId }: Props) {
         type="button"
         disabled={!canSubmit}
         onClick={() => void handleSave()}
-        className="rounded-lg border border-hq-success bg-hq-success px-4 py-2 text-sm text-white disabled:opacity-50"
+        className="hidden rounded-lg border border-hq-success bg-hq-success px-4 py-2 text-sm text-white disabled:opacity-50 md:inline-flex"
       >
         {submitting
           ? tCommon("loading")
           : t("saveScores", { count: activeRows.length })}
       </button>
+      {loading ? null : (
+        <ReviewMobileFabs
+          issueCount={issueRowIds.length}
+          onPrevIssue={goToPrev}
+          onNextIssue={goToNext}
+          showSaveDraft={false}
+          onSaveDraft={() => undefined}
+          submitDisabled={!canSubmit}
+          submitting={submitting}
+          onSubmit={() => {
+            void handleSave();
+          }}
+        />
+      )}
     </div>
   );
 }

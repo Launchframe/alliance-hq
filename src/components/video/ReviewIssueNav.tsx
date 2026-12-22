@@ -40,7 +40,7 @@ export function ReviewIssueNav({
         type="button"
         onClick={onPrev}
         aria-label={t("reviewNavPrev")}
-        className="inline-flex touch-manipulation items-center rounded-md border border-hq-border p-2 text-hq-fg hover:bg-hq-surface-muted"
+        className="hidden touch-manipulation items-center rounded-md border border-hq-border p-2 text-hq-fg hover:bg-hq-surface-muted md:inline-flex"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden />
       </button>
@@ -48,7 +48,7 @@ export function ReviewIssueNav({
         type="button"
         onClick={onNext}
         aria-label={t("reviewNavNext")}
-        className="inline-flex touch-manipulation items-center rounded-md border border-hq-border p-2 text-hq-fg hover:bg-hq-surface-muted"
+        className="hidden touch-manipulation items-center rounded-md border border-hq-border p-2 text-hq-fg hover:bg-hq-surface-muted md:inline-flex"
       >
         <ChevronRight className="h-4 w-4" aria-hidden />
       </button>

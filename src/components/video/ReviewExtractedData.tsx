@@ -159,6 +159,7 @@ import type {
 import { PassComparisonSheet } from "@/components/video/PassComparisonSheet";
 import { OcrRatingPrompt, type OcrRatingReason } from "@/components/video/OcrRatingPrompt";
 import { ReviewIssueNav } from "@/components/video/ReviewIssueNav";
+import { ReviewMobileFabs } from "@/components/video/ReviewMobileFabs";
 import {
   RosterVideoReviewTable,
   useRosterReviewValidation,
@@ -710,6 +711,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     draftSavedAt,
     markAutosaveReady,
     clearDraft,
+    saveDraftNow,
   } = useVideoReviewExtractDraft({
     jobId,
     viewMode,
@@ -4932,7 +4934,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
         <button
           type="submit"
           disabled={!canSubmit}
-          className="rounded-lg border border-hq-success bg-hq-success px-4 py-2 text-sm text-white disabled:opacity-50"
+          className="hidden rounded-lg border border-hq-success bg-hq-success px-4 py-2 text-sm text-white disabled:opacity-50 md:inline-flex"
         >
           {submitting
             ? t("submitting")
@@ -5217,6 +5219,21 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           {t("previewVideo")}
         </button>
       ) : null}
+      <ReviewMobileFabs
+        issueCount={reviewProblemRowIds.length}
+        onPrevIssue={goToPrevReviewProblem}
+        onNextIssue={goToNextReviewProblem}
+        showSaveDraft={draftEnabled}
+        onSaveDraft={() => {
+          saveDraftNow();
+        }}
+        submitDisabled={!canSubmit}
+        submitting={submitting}
+        onSubmit={() => {
+          void handleSubmit();
+        }}
+        bottomOffsetPx={showBottomPreview ? previewDockHeightPx : 0}
+      />
       <VideoReviewSettingsFab onClick={() => setReviewSettingsOpen(true)} />
       <VideoReviewSettingsDialog
         open={reviewSettingsOpen}

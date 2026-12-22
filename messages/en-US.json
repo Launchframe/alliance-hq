@@ -5703,6 +5703,8 @@
     "clearMemberMatch": "Clear member match",
     "memberSearchNoResults": "No matching members.",
     "deleteRow": "Delete",
+    "submit": "Submit",
+    "saveDraft": "Save draft",
     "saveScores": "Save {count} scores",
     "saveKills": "Save {count} kill counts",
     "saveRoster": "Apply {count} roster rows to HQ",
