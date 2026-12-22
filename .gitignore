@@ -30,6 +30,9 @@ OMFG_export*
 # testing
 /coverage
 
+# ship-it / agent QA captures (local only)
+.qa/
+
 # next.js
 /.next/
 /.next-e2e/

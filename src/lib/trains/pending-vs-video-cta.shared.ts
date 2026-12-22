@@ -21,7 +21,7 @@ export type TrainsPendingVsVideo = {
   status: string;
   /** Lifecycle stage for CTA branching. */
   stage: VideoJobLifecycleStage;
-  /** Job deep-link without returnTo (from dayCoverageJobHref). */
+  /** Day-coverage job href (review or inspect); trains processing CTA uses the queue. */
   href: string;
 };
 
@@ -120,11 +120,44 @@ export function buildPendingVsVideoCta(input: {
   if (pendingVsVideoIsProcessing(pending.stage)) {
     return {
       kind: "processing",
-      href: appendReturnToQuery(pending.href, returnTo),
+      href: buildVideoQueueFocusHref({
+        jobId: pending.jobId,
+        returnTo,
+      }),
     };
   }
 
   return { kind: "upload", href: input.uploadHref };
+}
+
+const QUEUE_FOCUS_JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Safe video job id from a queue `?job=` query (blocks open paths / junk). */
+export function parseVideoQueueFocusJobId(
+  value: string | null | undefined,
+): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed || !QUEUE_FOCUS_JOB_ID.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Trains processing CTA: Video Queue with this job in context, not the
+ * inspect-only `/tools/video-jobs/{id}` console (no approve/process actions).
+ */
+export function buildVideoQueueFocusHref(input: {
+  jobId: string;
+  returnTo?: string | null;
+}): string {
+  const jobId = parseVideoQueueFocusJobId(input.jobId);
+  const params = new URLSearchParams();
+  if (jobId) params.set("job", jobId);
+  const returnTo = parseVideoUploadReturnToParam(input.returnTo);
+  if (returnTo) params.set("returnTo", returnTo);
+  const query = params.toString();
+  return query
+    ? `/tools/video-upload/queue?${query}`
+    : "/tools/video-upload/queue";
 }
 
 /**

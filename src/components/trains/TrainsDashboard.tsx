@@ -3500,7 +3500,7 @@ export function TrainsDashboard({
   ]);
 
   // VS video upload only — VR prerequisites must not get this uploader.
-  // Prefer Finalize / View video job when a pending job already covers the day.
+  // Prefer Finalize / Video Queue when a pending job already covers the day.
   const inlineScoreUpload =
     selectedPendingVsVideo == null &&
     selectedDate === data.today &&
