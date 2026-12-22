@@ -7590,7 +7590,7 @@
       "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
       "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
       "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
-      "economic_victory": "Undian setara di antara anggota yang mencapai minimum dan mencetak skor di atas median. Jika 80 anggota mencapai minimum, peringkat 40 dan yang lebih baik ikut undian dengan peluang yang sama. Skor yang lebih tinggi tidak menambah peluang hanya karena lebih baik dari peringkat 50.",
+      "economic_victory": "Equal draw among your members who hit the alliance VS minimum and scored at or above their fair share of the opponent’s total score. If opponent totals are missing, you can continue with an equal draw above the median of those who cleared the minimum. Higher scores do not buy extra tickets.",
       "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
       "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
       "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
@@ -7981,6 +7981,7 @@
         "noMatch": "Skor lawan belum masuk",
         "highFlyers": "Penampil unggulan",
         "highFlyersEmpty": "Tidak ada yang 2 simpangan baku atau lebih di atas median.",
+        "highFlyersEmptyShare": "Nobody was 2 or more standard deviations above the fair share.",
         "leftHanging": "Meninggalkan kami",
         "leftHangingEmpty": "Semua yang mencetak skor mencapai minimum.",
         "andMore": "dan {count} lainnya",
@@ -8001,6 +8002,24 @@
         "top1Title": "Top VS Score",
         "topNVrTitle": "Top {count} VR Scores",
         "topNVsTitle": "Top {count} VS Scores"
+      }
+    },
+    "economicVictory": {
+      "emptySharePool": "Nobody reached their fair share of the opponent’s day total.",
+      "emptySharePoolCta": "Switch to a save day (R3 lottery)",
+      "enterTotals": {
+        "cancel": "Cancel",
+        "opponentLabel": "Opponent total",
+        "ourLabel": "Our alliance total",
+        "save": "Save and spin",
+        "title": "VS day totals"
+      },
+      "missingOpponent": {
+        "body": "Fair share uses the opponent’s VS day total divided by how many of us cleared the alliance minimum. Add day totals for a fair-share draw, or continue with the median fallback.",
+        "continueAnyway": "Continue with median draw",
+        "enterTotals": "Enter day totals",
+        "title": "Opponent's scores not uploaded",
+        "uploadScreenshot": "Upload score screenshot"
       }
     },
     "wheelBlocked": {

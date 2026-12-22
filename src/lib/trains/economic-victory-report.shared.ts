@@ -4,8 +4,11 @@
  * The match outcome is how far our share sits from a tie:
  * within 2% is an economic victory, then overshot, overcooked, and pyrrhic.
  * High-flyers are qualified scores at least two standard deviations above the
- * median. Everyone under the alliance minimum is listed separately.
+ * selection baseline (fair-share line or median). Everyone under the alliance
+ * minimum is listed separately.
  */
+
+import type { EconomicVictoryPoolMode } from "@/lib/trains/economic-victory.shared";
 
 /** Inclusive edges, as a share of the combined score (2% = 0.02). */
 export const ECONOMIC_VICTORY_TIE_BAND = 0.02;
@@ -37,8 +40,12 @@ export type EconomicVictoryMatchSplit = {
 
 export type EconomicVictoryReport = {
   scoreDate: string;
+  mode: EconomicVictoryPoolMode;
   floor: number;
-  median: number;
+  /** Present in median mode. */
+  median: number | null;
+  /** Fair-share line (decimal string) in share mode. */
+  shareLine: string | null;
   match: EconomicVictoryMatchSplit | null;
   highFlyers: EconomicVictoryReportMember[];
   leftHanging: EconomicVictoryReportMember[];
@@ -88,30 +95,63 @@ export function populationStdDev(scores: readonly number[]): number {
   return Math.sqrt(variance);
 }
 
+function highFlyerBaseline(input: {
+  mode: EconomicVictoryPoolMode;
+  median: number | null;
+  shareLine: string | null;
+}): number | null {
+  if (input.mode === "share") {
+    if (input.shareLine == null) return null;
+    try {
+      const line = BigInt(input.shareLine);
+      if (line > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+      return Number(line);
+    } catch {
+      return null;
+    }
+  }
+  return input.median;
+}
+
 export function buildEconomicVictoryReport(input: {
   scoreDate: string;
+  mode: EconomicVictoryPoolMode;
   floor: number;
-  median: number;
+  median: number | null;
+  shareLine?: string | null;
   members: readonly EconomicVictoryReportMember[];
   match?: EconomicVictoryMatchSplit | null;
 }): EconomicVictoryReport {
+  const shareLine = input.shareLine ?? null;
   const qualified = input.members.filter((member) => member.score >= input.floor);
   const spread = populationStdDev(qualified.map((member) => member.score));
-  const cutoff =
-    input.median + ECONOMIC_VICTORY_HIGH_FLYER_SIGMAS * spread;
+  const baseline = highFlyerBaseline({
+    mode: input.mode,
+    median: input.median,
+    shareLine,
+  });
   const highFlyers =
-    spread > 0
+    spread > 0 && baseline != null
       ? qualified
-          .filter((member) => member.score >= cutoff)
-          .sort((a, b) => b.score - a.score || a.memberName.localeCompare(b.memberName))
+          .filter(
+            (member) =>
+              member.score >=
+              baseline + ECONOMIC_VICTORY_HIGH_FLYER_SIGMAS * spread,
+          )
+          .sort(
+            (a, b) =>
+              b.score - a.score || a.memberName.localeCompare(b.memberName),
+          )
       : [];
   const leftHanging = input.members
     .filter((member) => member.score < input.floor)
     .sort((a, b) => a.score - b.score || a.memberName.localeCompare(b.memberName));
   return {
     scoreDate: input.scoreDate,
+    mode: input.mode,
     floor: input.floor,
     median: input.median,
+    shareLine,
     match: input.match ?? null,
     highFlyers,
     leftHanging,
