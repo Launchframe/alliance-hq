@@ -275,7 +275,9 @@ test.describe("Member access — no Ashed embeds until connected", () => {
     await page.context().addCookies(playwrightAuthCookies(accepted));
     await page.goto("/account");
 
-    await expect(page.getByText(/reconnect to refresh your token/i)).toBeVisible();
+    await expect(
+      page.getByText(/reconnect to refresh your token/i).locator("visible=true"),
+    ).toBeVisible();
   });
 
   test("native member with Ashed credential can open embed routes but not sidebar iframe nav", async ({
