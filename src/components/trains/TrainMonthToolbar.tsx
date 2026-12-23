@@ -201,24 +201,26 @@ export function TrainMonthToolbar({
             >
               {t("draftCount", { count: draftCount })}
             </span>
-            <button
-              type="button"
-              data-testid="trains-month-toolbar-discard"
-              disabled={busy}
-              onClick={onDiscardDraft}
-              className="rounded-md border border-hq-border px-2 py-1 text-[11px] font-medium text-hq-fg hover:bg-hq-canvas disabled:opacity-40"
-            >
-              {t("discard")}
-            </button>
-            <button
-              type="button"
-              data-testid="trains-month-toolbar-save"
-              disabled={busy}
-              onClick={onSaveDraft}
-              className="rounded-md bg-hq-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-            >
-              {t("save")}
-            </button>
+            <div className="hidden items-center gap-1.5 md:flex">
+              <button
+                type="button"
+                data-testid="trains-month-toolbar-discard"
+                disabled={busy}
+                onClick={onDiscardDraft}
+                className="rounded-md border border-hq-border px-2 py-1 text-[11px] font-medium text-hq-fg hover:bg-hq-canvas disabled:opacity-40"
+              >
+                {t("discard")}
+              </button>
+              <button
+                type="button"
+                data-testid="trains-month-toolbar-save"
+                disabled={busy}
+                onClick={onSaveDraft}
+                className="rounded-md bg-hq-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40"
+              >
+                {t("save")}
+              </button>
+            </div>
           </div>
         ) : null}
       </div>

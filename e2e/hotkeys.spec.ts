@@ -270,13 +270,31 @@ test.describe("App hotkeys", () => {
       }),
     );
 
+    const bindingsReady = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/settings/hotkeys" &&
+        response.request().method() === "GET",
+    );
     await page.goto("/members");
+    expect((await bindingsReady).ok()).toBe(true);
+
+    // Wait until hq:admin is reflected in the shell so g p is bound.
+    // Admin portal may sit in a collapsed Tools section; the ops inbox
+    // bell is always mounted for maintainers.
+    await expect(
+      page.getByRole("link", {
+        name: /^(Open ops inbox|\d+ ops items? need(?:s)? attention)$/,
+      }),
+    ).toBeVisible();
+
     await page
       .getByRole("link", { name: "Activity", exact: true })
       .focus();
-    await page.keyboard.press("g");
-    await page.keyboard.press("p");
-    await expect(page).toHaveURL(/\/admin$/);
+    await expect(async () => {
+      await page.keyboard.press("g");
+      await page.keyboard.press("p");
+      await expect(page).toHaveURL(/\/admin$/);
+    }).toPass({ timeout: 10_000 });
     await page.keyboard.press("j");
     await expect(page).toHaveURL(/\/activity\?scope=global/);
     await expect(

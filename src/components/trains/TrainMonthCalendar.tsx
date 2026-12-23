@@ -45,6 +45,7 @@ import {
   type MonthPaintBrush,
 } from "@/components/trains/TrainMonthToolbar";
 import { TrainEligibilityOverrideMark } from "@/components/trains/TrainEligibilityOverrideMark";
+import { useMonthPaintLeave } from "@/components/trains/MonthPaintLeave";
 
 type Props = {
   today: string;
@@ -148,6 +149,8 @@ export function TrainMonthCalendar({
 }: Props) {
   const tc = useTranslations("common");
   const tTrains = useTranslations("trains");
+  const tMonthToolbar = useTranslations("trains.monthToolbar");
+  const monthPaintLeave = useMonthPaintLeave();
   const [viewMonthKey, setViewMonthKey] = useState(initialMonthKey);
   const [page, setPage] = useState<MonthSchedulePagePayload>({
     monthKey: initialMonthKey,
@@ -166,6 +169,7 @@ export function TrainMonthCalendar({
     () => new Map(),
   );
   const [savingDrafts, setSavingDrafts] = useState(false);
+  const draftsRef = useRef(drafts);
   const brushRef = useRef<MonthPaintBrush | null>(null);
   const savingDraftsRef = useRef(false);
   const rangeAnchorRef = useRef<string | null>(null);
@@ -210,11 +214,19 @@ export function TrainMonthCalendar({
     [onMonthChange],
   );
 
+  const replaceDrafts = useCallback(
+    (next: Map<string, ConductorRule | null>) => {
+      draftsRef.current = next;
+      setDrafts(next);
+    },
+    [],
+  );
+
   const loadMonth = useCallback(
     async (monthKey: string) => {
       setSelectedRange(null);
       selectedRangeRef.current = null;
-      setDrafts(new Map());
+      replaceDrafts(new Map());
       if (monthKey === initialMonthKey) {
         applyPage({
           monthKey: initialMonthKey,
@@ -251,6 +263,7 @@ export function TrainMonthCalendar({
       initialMonthKey,
       initialMonthRecords,
       onMonthLoadError,
+      replaceDrafts,
       track,
     ],
   );
@@ -295,13 +308,11 @@ export function TrainMonthCalendar({
   const stampDraft = useCallback(
     (dates: string[], rule: ConductorRule | null) => {
       if (dates.length === 0 || savingDraftsRef.current) return;
-      setDrafts((prev) => {
-        const next = new Map(prev);
-        for (const date of dates) next.set(date, rule);
-        return next;
-      });
+      const next = new Map(draftsRef.current);
+      for (const date of dates) next.set(date, rule);
+      replaceDrafts(next);
     },
-    [],
+    [replaceDrafts],
   );
 
   const commitSelectionRange = useCallback(
@@ -332,14 +343,17 @@ export function TrainMonthCalendar({
 
   const discardDrafts = useCallback(() => {
     if (savingDraftsRef.current) return;
-    setDrafts(new Map());
-  }, []);
+    replaceDrafts(new Map());
+    monthPaintLeave?.syncSessionFlags({ dirty: false, busy: false });
+  }, [monthPaintLeave, replaceDrafts]);
 
   const saveDrafts = useCallback(async () => {
-    if (drafts.size === 0 || !onPaintDates || savingDraftsRef.current) return;
+    if (draftsRef.current.size === 0 || !onPaintDates || savingDraftsRef.current) {
+      return draftsRef.current.size === 0;
+    }
     savingDraftsRef.current = true;
     setSavingDrafts(true);
-    const snapshot = new Map(drafts);
+    const snapshot = new Map(draftsRef.current);
     const groups = new Map<
       string,
       { rule: ConductorRule | null; dates: string[] }
@@ -362,17 +376,18 @@ export function TrainMonthCalendar({
         for (const date of group.dates) submitted.add(date);
       }
       if (submitted.size > 0) {
-        setDrafts((prev) => {
-          const next = new Map(prev);
-          for (const date of submitted) next.delete(date);
-          return next;
-        });
+        const next = new Map(draftsRef.current);
+        for (const date of submitted) next.delete(date);
+        replaceDrafts(next);
       }
+      const saved = draftsRef.current.size === 0;
+      monthPaintLeave?.syncSessionFlags({ dirty: !saved, busy: false });
+      return saved;
     } finally {
       savingDraftsRef.current = false;
       setSavingDrafts(false);
     }
-  }, [drafts, onPaintDates]);
+  }, [monthPaintLeave, onPaintDates, replaceDrafts]);
 
   const handleSelectionPointerDown = useCallback(
     (date: string, event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -434,6 +449,33 @@ export function TrainMonthCalendar({
     [onSelectDate],
   );
 
+  const requestMonthChange = useCallback(
+    (monthKey: string) => {
+      const run = () => {
+        void loadMonth(monthKey);
+      };
+      if (monthPaintLeave && drafts.size > 0) {
+        monthPaintLeave.requestLeave(run);
+        return;
+      }
+      run();
+    },
+    [drafts.size, loadMonth, monthPaintLeave],
+  );
+
+  useEffect(() => {
+    if (!monthPaintLeave) return;
+    monthPaintLeave.publishSession({
+      dirty: drafts.size > 0,
+      busy: savingDrafts,
+      save: saveDrafts,
+      discard: discardDrafts,
+    });
+    return () => {
+      monthPaintLeave.publishSession(null);
+    };
+  }, [discardDrafts, drafts.size, monthPaintLeave, saveDrafts, savingDrafts]);
+
   const displayPage =
     externalMonth?.monthKey === page.monthKey ? externalMonth : page;
   const { dayConfigs, monthRecords } = displayPage;
@@ -461,11 +503,11 @@ export function TrainMonthCalendar({
   const focusRecord = recordForDate(displayPage.monthRecords, selectedDate);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${drafts.size > 0 ? "pb-24 md:pb-0" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => void loadMonth(addCalendarMonths(viewMonthKey, -1))}
+          onClick={() => requestMonthChange(addCalendarMonths(viewMonthKey, -1))}
           disabled={loading}
           aria-label={navLabels.previousMonth}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hq-border text-hq-fg hover:bg-hq-canvas disabled:opacity-50"
@@ -477,7 +519,7 @@ export function TrainMonthCalendar({
         </span>
         <button
           type="button"
-          onClick={() => void loadMonth(addCalendarMonths(viewMonthKey, 1))}
+          onClick={() => requestMonthChange(addCalendarMonths(viewMonthKey, 1))}
           disabled={loading}
           aria-label={navLabels.nextMonth}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hq-border text-hq-fg hover:bg-hq-canvas disabled:opacity-50"
@@ -718,6 +760,34 @@ export function TrainMonthCalendar({
         <p className="text-[11px] leading-relaxed text-hq-fg-subtle">
           {navLabels.previewLegend}
         </p>
+      ) : null}
+
+      {canPaint && drafts.size > 0 ? (
+        <div
+          className="pointer-events-none fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.5rem))] left-4 z-50 flex flex-col gap-2 md:hidden"
+          data-testid="trains-month-paint-fabs"
+        >
+          <button
+            type="button"
+            data-testid="trains-month-paint-discard-fab"
+            disabled={savingDrafts || Boolean(monthToolbar?.busy)}
+            onClick={discardDrafts}
+            className="pointer-events-auto inline-flex h-12 min-w-12 items-center justify-center rounded-full border border-hq-border bg-hq-surface px-4 text-sm font-semibold text-hq-fg shadow-lg hover:bg-hq-canvas disabled:opacity-40"
+          >
+            {tMonthToolbar("discard")}
+          </button>
+          <button
+            type="button"
+            data-testid="trains-month-paint-save-fab"
+            disabled={savingDrafts || Boolean(monthToolbar?.busy)}
+            onClick={() => {
+              void saveDrafts();
+            }}
+            className="pointer-events-auto inline-flex h-12 min-w-12 items-center justify-center rounded-full bg-hq-accent px-5 text-sm font-semibold text-white shadow-lg hover:opacity-90 disabled:opacity-40"
+          >
+            {tMonthToolbar("save")}
+          </button>
+        </div>
       ) : null}
     </div>
   );

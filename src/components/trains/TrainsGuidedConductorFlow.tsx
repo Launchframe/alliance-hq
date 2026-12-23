@@ -112,7 +112,7 @@ export type TrainsGuidedConductorFlowProps = {
   videoUploadHref?: string;
   /**
    * When a VS video for the score day is already pending/ready, prefer
-   * Finalize / View video job over Upload (entry-aware returnTo baked in).
+   * Finalize / Video Queue over Upload (entry-aware returnTo baked in).
    */
   pendingVsVideoCta?: PendingVsVideoCta | null;
   /** Inline VS score upload. Replaces the prerequisites link when today's scores are missing. */

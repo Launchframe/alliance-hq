@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { nanoid } from "nanoid";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { addCalendarDays } from "../src/lib/trains/game-time";
 import {
@@ -122,6 +122,20 @@ async function lockConductorForDate(
   expect(lockRes.ok(), await lockRes.text()).toBeTruthy();
 }
 
+async function openHistoryImportFromTrains(page: Page) {
+  const shell = page.locator("#hq-app-shell");
+  await expect(shell.getByTestId("trains-schedule-section")).toBeVisible({
+    timeout: 15_000,
+  });
+  // History import sits below the fold and remounts with schedule refreshes.
+  await expect(async () => {
+    const historyImport = shell.getByTestId("trains-history-import-open");
+    await expect(historyImport).toBeVisible();
+    await historyImport.click();
+    await expect(page).toHaveURL(/\/trains\/history-import/);
+  }).toPass({ timeout: 15_000 });
+}
+
 test.describe("Conductor history import", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -143,10 +157,7 @@ test.describe("Conductor history import", () => {
 
     await page.context().addCookies(fixture.cookies);
     await page.goto("/trains");
-    const historyImport = page.getByTestId("trains-history-import-open");
-    await expect(historyImport).toBeVisible();
-    await historyImport.click();
-    await expect(page).toHaveURL(/\/trains\/history-import/);
+    await openHistoryImportFromTrains(page);
 
     await page.getByTestId("trains-history-import-paste").fill(
       `${fixture.memberA.name}\n${fixture.memberB.name}`,
@@ -206,8 +217,7 @@ test.describe("Conductor history import", () => {
 
     await page.context().addCookies(fixture.cookies);
     await page.goto("/trains");
-    await page.getByTestId("trains-history-import-open").click();
-    await expect(page).toHaveURL(/\/trains\/history-import/);
+    await openHistoryImportFromTrains(page);
     await page.getByTestId("trains-history-import-paste").fill(fixture.memberB.name);
     await page.locator('input[type="date"]').nth(0).fill(targetDate);
     await page.locator('input[type="date"]').nth(1).fill(targetDate);

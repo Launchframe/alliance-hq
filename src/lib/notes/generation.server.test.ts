@@ -5,7 +5,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("ai", () => ({ generateObject: testState.generate }));
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: () => (model: string) => model }));
 vi.mock("@/lib/officer-intel/embed-corpus.server", () => ({ knowledgeTestProviderEnabled: () => false }));
-vi.mock("@/lib/officer-intel/llm-config.server", () => ({ isOfficerIntelLlmConfigured: () => true, officerIntelLlmModel: () => "test-model" }));
+vi.mock("@/lib/officer-intel/llm-config.server", () => ({
+  isOfficerIntelLlmConfigured: () => true,
+  officerIntelLlmModel: () => "gpt-6-luna",
+}));
 vi.mock("./access.server", () => ({ getKnowledgeActorForGenerationJob: vi.fn() }));
 vi.mock("@/lib/db", async (original) => ({
   ...await original<typeof import("@/lib/db")>(),
@@ -67,7 +70,12 @@ it("instructs generation to preserve reported task status rather than treat canc
   expect(request.system).toContain("cancelled or abandoned work is cancelled, never done");
   expect(request.system).toContain("Respect negation and mixed clauses");
   expect(request.system).toContain("do not infer dependencies, commitments, or future intent");
-  expect(request).toMatchObject({ model: "test-model", maxRetries: 0, schema: generationPartSchema });
+  expect(request).toMatchObject({
+    model: "gpt-6-luna",
+    maxRetries: 0,
+    schema: generationPartSchema,
+    providerOptions: { openai: { reasoningEffort: "none" } },
+  });
   expect(JSON.parse(request.prompt)).toEqual(generationInput);
 });
 it("requests localized titles and all generated prose while retaining original evidence quotes", async () => {

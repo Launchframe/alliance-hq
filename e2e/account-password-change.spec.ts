@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   createAllianceMembership,
@@ -43,6 +43,16 @@ async function loadPasswordHash(hqUserId: string): Promise<string | null> {
   return row?.password_hash ?? null;
 }
 
+/** Soft-nav can leave a hidden copy of the page; scope to the visible shell card. */
+function passwordCard(page: Page) {
+  return page
+    .locator("#hq-app-shell")
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Password", exact: true }),
+    });
+}
+
 test.describe("Account password change", () => {
   test("anonymous request cannot set a password", async ({ playwright }) => {
     const anonymous = await playwright.request.newContext({
@@ -75,8 +85,10 @@ test.describe("Account password change", () => {
     );
 
     await page.goto("/settings/account");
-    await expect(page.locator('input[autocomplete="new-password"]').first()).toBeVisible();
-    await expect(page.locator('input[autocomplete="current-password"]')).toHaveCount(0);
+    await expect(
+      passwordCard(page).locator('input[autocomplete="new-password"]').first(),
+    ).toBeVisible();
+    await expect(passwordCard(page).getByLabel("Current password")).toHaveCount(0);
 
     const firstPassword = `first-${nanoid(8)}!`;
     const setRes = await page.request.post("/api/auth/password/set", {
@@ -118,6 +130,8 @@ test.describe("Account password change", () => {
     expect(nextHash).not.toBe(firstHash);
 
     await page.goto("/settings/account");
-    await expect(page.locator('input[autocomplete="current-password"]')).toBeVisible();
+    await expect(
+      passwordCard(page).getByLabel("Current password"),
+    ).toBeVisible();
   });
 });
