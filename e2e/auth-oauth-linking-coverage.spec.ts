@@ -132,7 +132,7 @@ test.describe("OAuth linking — error surfaces", () => {
     await page.goto("/account?linkError=OAuthProviderTypeAlreadyLinked");
 
     await expect(
-      page.getByText(/already has Google or Discord linked/i),
+      page.getByText(/already has Google or Discord linked/i).locator("visible=true"),
     ).toBeVisible();
   });
 
@@ -346,7 +346,9 @@ test.describe("OAuth linking — browser shim round-trip", () => {
 
     await expect(page).toHaveURL(/\/account\?linked=discord/);
     await expect(
-      page.getByText(/Discord is now linked to your account/i),
+      page
+        .getByText(/Discord is now linked to your account/i)
+        .locator("visible=true"),
     ).toBeVisible();
   });
 
@@ -377,7 +379,7 @@ test.describe("OAuth linking — browser shim round-trip", () => {
 
     await expect(page).toHaveURL(/\/account\?linkError=OAuthProviderTypeAlreadyLinked/);
     await expect(
-      page.getByText(/already has Google or Discord linked/i),
+      page.getByText(/already has Google or Discord linked/i).locator("visible=true"),
     ).toBeVisible();
   });
 });

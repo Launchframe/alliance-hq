@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, useImperativeHandle, forwardRef
 import { useTranslations } from "next-intl";
 
 import { ConductorWheelModal } from "@/components/trains/ConductorWheelModal";
+import { EconomicVictoryMissingOpponentDialog } from "@/components/trains/EconomicVictoryMissingOpponentDialog";
 import { EconomyWeekScoresOptionalDialog } from "@/components/trains/EconomyWeekScoresOptionalDialog";
 import { SpinWeekConfirmDialog } from "@/components/trains/SpinWeekConfirmDialog";
 import {
@@ -130,6 +131,13 @@ export const SpinWeekConductorFlow = forwardRef<
   const [pendingEconomyConfirmDates, setPendingEconomyConfirmDates] = useState<
     string[] | null
   >(null);
+  const [evMissingOpponentDate, setEvMissingOpponentDate] = useState<
+    string | null
+  >(null);
+  const evOpponentGateRef = useRef<{
+    date: string;
+    resolve: (proceed: boolean) => void;
+  } | null>(null);
 
   const pendingRollRef = useRef<{
     date: string;
@@ -169,6 +177,33 @@ export const SpinWeekConductorFlow = forwardRef<
         wheelDoneRef.current = resolve;
       }),
     [],
+  );
+
+  const resolveEvOpponentGate = useCallback((proceed: boolean) => {
+    const pending = evOpponentGateRef.current;
+    evOpponentGateRef.current = null;
+    setEvMissingOpponentDate(null);
+    pending?.resolve(proceed);
+  }, []);
+
+  const ensureEconomicVictoryOpponent = useCallback(
+    async (date: string) => {
+      const rule =
+        dayConfigs.find((row) => row.date === date)?.conductorRule ?? null;
+      if (rule?.kind !== "economic_victory") return true;
+      const statusRes = await fetch(
+        `/api/trains/economic-victory/match-status?date=${encodeURIComponent(date)}`,
+      );
+      const statusBody = (await statusRes.json().catch(() => null)) as {
+        opponentPresent?: boolean;
+      } | null;
+      if (!statusRes.ok || statusBody?.opponentPresent === true) return true;
+      return new Promise<boolean>((resolve) => {
+        evOpponentGateRef.current = { date, resolve };
+        setEvMissingOpponentDate(date);
+      });
+    },
+    [dayConfigs],
   );
 
   const rollConductorForDate = useCallback(async (date: string) => {
@@ -277,6 +312,12 @@ export const SpinWeekConductorFlow = forwardRef<
         for (const date of dates) {
           if (abortRef.current) break;
 
+          const opponentReady = await ensureEconomicVictoryOpponent(date);
+          if (!opponentReady) {
+            abortRef.current = true;
+            break;
+          }
+
           const body = await rollUntilQualified(date);
           const result = body.result;
           if (!result) continue;
@@ -350,6 +391,7 @@ export const SpinWeekConductorFlow = forwardRef<
     },
     [
       dayConfigs,
+      ensureEconomicVictoryOpponent,
       onError,
       onSpinBatchComplete,
       onWheelBlocked,
@@ -447,6 +489,25 @@ export const SpinWeekConductorFlow = forwardRef<
           const dates = pendingEconomyConfirmDates;
           setPendingEconomyConfirmDates(null);
           if (dates) void runSpinDates(dates);
+        }}
+      />
+
+      <EconomicVictoryMissingOpponentDialog
+        open={evMissingOpponentDate != null}
+        uploadHref={videoUploadHref}
+        onClose={() => resolveEvOpponentGate(false)}
+        onContinueAnyway={() => resolveEvOpponentGate(true)}
+        onSaveTotals={async ({ ourScore, opponentScore }) => {
+          const trainDate = evMissingOpponentDate;
+          if (!trainDate) return false;
+          const res = await fetch("/api/trains/economic-victory/day-totals", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ trainDate, ourScore, opponentScore }),
+          });
+          if (!res.ok) return false;
+          resolveEvOpponentGate(true);
+          return true;
         }}
       />
 
