@@ -37,7 +37,10 @@ import {
 import { renderConductorWheelSharePngBlob } from "@/lib/client/conductor-wheel-share-image.client";
 import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
 import { fetchEconomicVictoryShare } from "@/lib/client/economic-victory-share.client";
-import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
+import {
+  economicVictoryReportLine,
+  type EconomicVictoryReport,
+} from "@/lib/trains/economic-victory-report.shared";
 import { PRICE_IS_RIGHT_MIN_VS_SCORE } from "@/lib/trains/train-economy-threshold.shared";
 import { fetchConductorShareScoreProof } from "@/lib/client/conductor-share-score-proof.client";
 import { buildShareViewportForWinner } from "@/lib/trains/conductor-wheel-reel.shared";
@@ -2838,6 +2841,21 @@ export function TrainsDashboard({
         },
         locale,
       );
+      const evShareLine = evShare
+        ? economicVictoryReportLine(evShare.report)
+        : null;
+      const evBoardRows =
+        evShare && evShare.report.members.length > 0
+          ? (wheelShareScoreBoard(
+              shareRule,
+              evShare.report.members.map((member) => ({
+                memberId: member.memberId,
+                memberName: member.memberName,
+                priorDayVsScore: member.score,
+              })),
+              { economicShareLine: evShareLine },
+            )?.rows ?? [])
+          : [];
       const blob = await renderConductorWheelSharePngBlob({
         title: t("wheel.title"),
         dayLabel,
@@ -2857,12 +2875,24 @@ export function TrainsDashboard({
                 }`
               : null,
         leaderboard:
-          evShare && evShare.pool.length > 0
+          evShare && evBoardRows.length > 0
             ? {
                 title: t("wheel.share.drawTitle"),
                 winnerMemberId: winner.memberId,
-                rows: wheelShareScoreBoard(shareRule, evShare.pool)?.rows ?? [],
+                rows: evBoardRows,
                 scoreFormat: "compact" as const,
+                shareLine: evShareLine,
+                shareLineLabel:
+                  evShareLine != null
+                    ? t(
+                        evShare.report.mode === "median"
+                          ? "wheel.share.medianLineLabel"
+                          : "wheel.share.shareLineLabel",
+                        {
+                          score: formatWheelShareScore(evShareLine, locale),
+                        },
+                      )
+                    : null,
               }
             :
           scoreProof.leaderboard.length > 0 &&
@@ -2920,6 +2950,9 @@ export function TrainsDashboard({
               leftHanging: t("wheel.share.leftHanging"),
               leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
               andMore: (count) => t("wheel.share.andMore", { count }),
+              distributionTitle: t("wheel.share.distributionTitle"),
+              shareLineMarker: t("wheel.share.shareLineMarker"),
+              medianMarker: t("wheel.share.medianMarker"),
             },
             locale,
           )

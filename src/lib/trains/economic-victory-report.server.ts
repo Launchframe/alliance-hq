@@ -84,6 +84,7 @@ export async function prepareEconomicVictoryDraw(input: {
     input.trainDate,
     ECONOMIC_VICTORY_BOARD_LIMIT,
     input.leadDays,
+    { includeZeroScores: true },
   );
   const candidates = board.map((candidate) => ({
     ...candidate,
@@ -141,17 +142,11 @@ export async function prepareEconomicVictoryDraw(input: {
       median: selected.median,
       shareLine: selected.shareLine,
       match,
-      members: board.flatMap((candidate) =>
-        candidate.priorDayVsScore == null
-          ? []
-          : [
-              {
-                memberId: candidate.memberId,
-                memberName: candidate.memberName,
-                score: candidate.priorDayVsScore,
-              },
-            ],
-      ),
+      members: board.map((candidate) => ({
+        memberId: candidate.memberId,
+        memberName: candidate.memberName,
+        score: candidate.priorDayVsScore ?? 0,
+      })),
     }),
   };
 }

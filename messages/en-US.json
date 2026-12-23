@@ -5372,7 +5372,7 @@
         "eligibilityTpif": "Prior-day VS {score} — closest to {sweetSpot}",
         "eligibilityTpifWithChance": "Prior-day VS {score} · {chance} win chance",
         "eligibilityEconomicVictory": "{score} · {chance} equal odds",
-        "drawTitle": "In the draw",
+        "drawTitle": "Around the fair share",
         "reportTitle": "How the alliance did",
         "reportDownload": "Day report",
         "economicVictory": "Economic Victory!",
@@ -5386,6 +5386,11 @@
         "leftHanging": "Left us hanging",
         "leftHangingEmpty": "Everyone who scored hit the minimum.",
         "andMore": "and {count} more",
+        "distributionTitle": "Score distribution",
+        "shareLineMarker": "Fair share",
+        "medianMarker": "Median",
+        "shareLineLabel": "Fair share · {score}",
+        "medianLineLabel": "Median · {score}",
         "eligibilityVsLeaderboardRank": "#{rank} · {score} {suffix}",
         "eligibilityVsLeaderboardScore": "{score} {suffix}"
       }

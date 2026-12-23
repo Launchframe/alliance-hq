@@ -21,7 +21,9 @@ export async function fetchEconomicVictoryShare(
     );
     if (!res.ok) return null;
     const body = (await res.json()) as EconomicVictorySharePayload;
-    if (!body?.report || !Array.isArray(body.pool)) return null;
+    if (!body?.report || !Array.isArray(body.pool) || !Array.isArray(body.report.members)) {
+      return null;
+    }
     return body;
   } catch {
     return null;

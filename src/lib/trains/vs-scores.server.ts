@@ -288,6 +288,7 @@ export async function fetchAllianceVsTopScorersForTrainDate(
   trainDate: string,
   limit: number,
   leadDays = 0,
+  options?: { includeZeroScores?: boolean },
 ): Promise<RollCandidate[]> {
   if (limit <= 0) return [];
 
@@ -318,9 +319,18 @@ export async function fetchAllianceVsTopScorersForTrainDate(
     );
   }
 
-  return [...scores.entries()]
+  const includeZeroScores = options?.includeZeroScores === true;
+  const scoredRows: Array<[string, number]> = includeZeroScores
+    ? activeMembers.map((member) => [
+        member.ashedMemberId,
+        scores.get(member.ashedMemberId) ?? 0,
+      ])
+    : [...scores.entries()];
+
+  return scoredRows
     .filter(([memberId, score]) => {
-      if (score <= 0 || !activeById.has(memberId)) return false;
+      if (!activeById.has(memberId)) return false;
+      if (includeZeroScores ? score < 0 : score <= 0) return false;
       return isMemberEligibleForTopScoreTrain(
         resolvedRankByMember.get(memberId),
         eligibility.trainTopScoreMinRank,

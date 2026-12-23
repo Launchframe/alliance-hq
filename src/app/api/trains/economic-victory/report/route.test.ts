@@ -74,6 +74,13 @@ describe("economic victory report GET", () => {
         match: null,
         highFlyers: [],
         leftHanging: [],
+        members: [
+          {
+            memberId: "mem-1",
+            memberName: "Alpha",
+            score: 18_000_000,
+          },
+        ],
       },
     });
 

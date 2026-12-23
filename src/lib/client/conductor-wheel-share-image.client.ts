@@ -38,6 +38,9 @@ export type ConductorWheelShareImageInput = {
     rows: ConductorWheelShareLeaderboardRow[];
     /** VS Save Days boards show delta from 7.2M instead of compact absolute. */
     scoreFormat?: "compact" | "tpif_delta";
+    /** Fair-share / median line drawn between scores that cleared it and those that did not. */
+    shareLine?: number | null;
+    shareLineLabel?: string | null;
   } | null;
   winnerScoreLabel?: string | null;
   locale?: string;
@@ -148,6 +151,8 @@ function drawShareLeaderboard(
     locale: string;
     top: number;
     scoreFormat?: "compact" | "tpif_delta";
+    shareLine?: number | null;
+    shareLineLabel?: string | null;
   },
 ): number {
   ctx.textAlign = "center";
@@ -158,12 +163,32 @@ function drawShareLeaderboard(
   const listTop = input.top + 24;
   const listLeft = 90;
   const listWidth = WIDTH - 180;
-  const available = HEIGHT - 96 - listTop;
+  const shareLine =
+    input.shareLine != null && Number.isFinite(input.shareLine)
+      ? input.shareLine
+      : null;
+  const dividerIndex =
+    shareLine == null
+      ? -1
+      : input.rows.findIndex((row) => row.score < shareLine);
+  const showDivider = shareLine != null && input.rows.length > 0;
+  const dividerAt = showDivider
+    ? dividerIndex === -1
+      ? input.rows.length
+      : dividerIndex
+    : -1;
+  const dividerHeight = showDivider ? 44 : 0;
+  const available = HEIGHT - 128 - listTop;
   const rowHeight = Math.max(
-    40,
-    Math.min(52, Math.floor((available - 24) / Math.max(input.rows.length, 1))),
+    32,
+    Math.min(
+      52,
+      Math.floor(
+        (available - 24 - dividerHeight) / Math.max(input.rows.length, 1),
+      ),
+    ),
   );
-  const listHeight = input.rows.length * rowHeight + 20;
+  const listHeight = input.rows.length * rowHeight + dividerHeight + 20;
 
   ctx.fillStyle = "rgba(22, 27, 34, 0.92)";
   ctx.strokeStyle = "rgba(48, 54, 61, 0.9)";
@@ -174,30 +199,35 @@ function drawShareLeaderboard(
   ctx.stroke();
 
   input.rows.forEach((row, index) => {
-    const y = listTop + 10 + index * rowHeight;
+    const dividerOffset = showDivider && index >= dividerAt ? dividerHeight : 0;
+    const y = listTop + 10 + index * rowHeight + dividerOffset;
     const isWinner = row.memberId === input.winnerMemberId;
+    const cleared = shareLine != null && row.score >= shareLine;
     if (isWinner) {
       ctx.fillStyle = "rgba(56, 139, 253, 0.16)";
       ctx.beginPath();
-      ctx.roundRect(listLeft + 8, y, listWidth - 16, rowHeight, 12);
+      ctx.roundRect(listLeft + 8, y + 2, listWidth - 16, rowHeight - 4, 12);
       ctx.fill();
     }
 
     const textY = y + rowHeight / 2 + 8;
     ctx.textAlign = "left";
-    ctx.fillStyle = "#8b949e";
-    ctx.font = "700 24px system-ui, -apple-system, Segoe UI, sans-serif";
-    ctx.fillText(`#${row.rank}`, listLeft + 24, textY);
+    if (shareLine == null) {
+      ctx.fillStyle = "#8b949e";
+      ctx.font = "700 24px system-ui, -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(`#${row.rank}`, listLeft + 24, textY);
+    }
 
-    ctx.fillStyle = isWinner ? "#f0f6fc" : "#e6edf3";
+    ctx.fillStyle = isWinner ? "#f0f6fc" : cleared || shareLine == null ? "#e6edf3" : "#8b949e";
     ctx.font = isWinner
       ? "700 28px system-ui, -apple-system, Segoe UI, sans-serif"
       : "600 26px system-ui, -apple-system, Segoe UI, sans-serif";
-    const name = truncateName(ctx, row.memberName, listWidth - 280);
-    ctx.fillText(name, listLeft + 100, textY);
+    const nameLeft = shareLine == null ? listLeft + 100 : listLeft + 28;
+    const name = truncateName(ctx, row.memberName, listWidth - (shareLine == null ? 280 : 220));
+    ctx.fillText(name, nameLeft, textY);
 
     ctx.textAlign = "right";
-    ctx.fillStyle = "#facc15";
+    ctx.fillStyle = cleared || shareLine == null ? "#facc15" : "#f0883e";
     ctx.font = "700 26px system-ui, -apple-system, Segoe UI, sans-serif";
     const scoreLabel =
       input.scoreFormat === "tpif_delta"
@@ -205,6 +235,26 @@ function drawShareLeaderboard(
         : formatWheelShareScore(row.score, input.locale);
     ctx.fillText(scoreLabel, listLeft + listWidth - 24, textY);
   });
+
+  if (showDivider && shareLine != null) {
+    const dividerY = listTop + 10 + dividerAt * rowHeight;
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(listLeft + 20, dividerY + dividerHeight / 2);
+    ctx.lineTo(listLeft + listWidth - 20, dividerY + dividerHeight / 2);
+    ctx.stroke();
+    const label =
+      input.shareLineLabel ??
+      formatWheelShareScore(shareLine, input.locale);
+    ctx.font = "700 22px system-ui, -apple-system, Segoe UI, sans-serif";
+    const labelWidth = ctx.measureText(label).width + 24;
+    ctx.fillStyle = "rgba(22, 27, 34, 0.96)";
+    ctx.fillRect(WIDTH / 2 - labelWidth / 2, dividerY + 4, labelWidth, dividerHeight - 8);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#facc15";
+    ctx.fillText(label, WIDTH / 2, dividerY + dividerHeight / 2 + 7);
+  }
 
   ctx.textAlign = "center";
   return listTop + listHeight + 8;
@@ -327,13 +377,15 @@ export function renderConductorWheelShareCanvas(
       locale,
       top: contentY + 8,
       scoreFormat: input.leaderboard.scoreFormat,
+      shareLine: input.leaderboard.shareLine,
+      shareLineLabel: input.leaderboard.shareLineLabel,
     });
   }
 
   if (input.statsLine) {
     ctx.fillStyle = "#8b949e";
     ctx.font = "500 28px system-ui, -apple-system, Segoe UI, sans-serif";
-    ctx.fillText(input.statsLine, WIDTH / 2, Math.min(contentY + 36, HEIGHT - 80));
+    ctx.fillText(input.statsLine, WIDTH / 2, Math.min(contentY + 28, HEIGHT - 72));
   }
 
   drawConfetti(ctx, confetti.slice(0, 40));

@@ -5318,7 +5318,7 @@
         "eligibilityTpif": "VS do dia anterior {score} — mais perto de {sweetSpot}",
         "eligibilityTpifWithChance": "VS do dia anterior {score} · {chance} de chance",
         "eligibilityEconomicVictory": "{score} · {chance} de chance igual",
-        "drawTitle": "No sorteio",
+        "drawTitle": "Perto da parte justa",
         "reportTitle": "Como a aliança foi",
         "reportDownload": "Relatório do dia",
         "economicVictory": "Vitória econômica!",
@@ -5332,6 +5332,11 @@
         "leftHanging": "Nos deixaram na mão",
         "leftHangingEmpty": "Quem pontuou atingiu o mínimo.",
         "andMore": "e mais {count}",
+        "distributionTitle": "Distribuição das pontuações",
+        "shareLineMarker": "Parte justa",
+        "medianMarker": "Mediana",
+        "shareLineLabel": "Parte justa · {score}",
+        "medianLineLabel": "Mediana · {score}",
         "eligibilityVsLeaderboardRank": "#{rank} · {score} {suffix}",
         "eligibilityVsLeaderboardScore": "{score} {suffix}"
       }

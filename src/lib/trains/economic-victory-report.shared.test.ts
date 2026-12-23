@@ -4,6 +4,7 @@ import {
   buildEconomicVictoryReport,
   economicVictoryMatchSplit,
   economicVictoryOutcome,
+  economicVictoryReportLine,
   economicVictorySharePercents,
 } from "@/lib/trains/economic-victory-report.shared";
 
@@ -50,6 +51,35 @@ describe("buildEconomicVictoryReport", () => {
     });
     expect(report.highFlyers.map((member) => member.memberId)).toEqual(["whale"]);
     expect(report.leftHanging.map((member) => member.memberId)).toEqual(["low"]);
+    expect(report.members.map((member) => member.memberId)).toEqual([
+      "low",
+      "pack-a",
+      "pack-b",
+      "pack-c",
+      "whale",
+    ]);
+  });
+
+  it("lists zeros as left hanging and hides scores at or above 7.2M", () => {
+    const report = buildEconomicVictoryReport({
+      scoreDate: "2026-06-08",
+      mode: "share",
+      floor: 8_500_000,
+      median: null,
+      shareLine: "27300000",
+      members: [
+        { memberId: "zero", memberName: "Zero", score: 0 },
+        { memberId: "low", memberName: "Low", score: 2_900_000 },
+        { memberId: "near", memberName: "Near", score: 7_300_000 },
+        { memberId: "floor", memberName: "Floor", score: 8_000_000 },
+        { memberId: "ok", memberName: "Ok", score: 9_000_000 },
+      ],
+    });
+    expect(report.leftHanging.map((member) => member.memberId)).toEqual([
+      "zero",
+      "low",
+    ]);
+    expect(economicVictoryReportLine(report)).toBe(27_300_000);
   });
 
   it("lists high-flyers relative to the fair-share line in share mode", () => {

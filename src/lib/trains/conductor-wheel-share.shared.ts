@@ -299,11 +299,64 @@ export function closestAboveCliffWheelShareLeaderboard(
     }));
 }
 
+/**
+ * Scores nearest the fair-share / median line, highest first, so the share
+ * image can show who just cleared the line instead of the highest scorers.
+ */
+export function aroundShareLineWheelShareLeaderboard(
+  candidates: ReadonlyArray<{
+    memberId: string;
+    memberName: string;
+    priorDayVsScore?: number;
+  }>,
+  line: number,
+  limit = 10,
+): WheelShareLeaderboardRow[] {
+  if (!Number.isFinite(line) || limit <= 0) return [];
+  const sorted = [...candidates]
+    .filter(
+      (row) =>
+        row.priorDayVsScore != null &&
+        Number.isFinite(row.priorDayVsScore) &&
+        row.priorDayVsScore >= 0,
+    )
+    .sort(
+      (a, b) =>
+        (b.priorDayVsScore ?? 0) - (a.priorDayVsScore ?? 0) ||
+        a.memberName.localeCompare(b.memberName),
+    );
+  if (sorted.length === 0) return [];
+
+  const split = sorted.findIndex((row) => (row.priorDayVsScore ?? 0) < line);
+  const firstBelow = split === -1 ? sorted.length : split;
+  const belowWanted = Math.floor(limit / 2);
+  const aboveWanted = limit - belowWanted;
+  let start = Math.max(0, firstBelow - aboveWanted);
+  let end = Math.min(sorted.length, firstBelow + belowWanted);
+  while (end - start < Math.min(limit, sorted.length)) {
+    if (start > 0) start -= 1;
+    else if (end < sorted.length) end += 1;
+    else break;
+  }
+
+  return sorted.slice(start, end).map((row, index) => ({
+    memberId: row.memberId,
+    memberName: row.memberName,
+    rank: start + index + 1,
+    score: row.priorDayVsScore!,
+  }));
+}
+
 export type WheelShareScoreBoard = {
-  /** `top` ranks highest first; `closest_above_cliff` ranks from the cliff up. */
+  /**
+   * `top` ranks highest first; `closest_above_cliff` ranks from the cliff up;
+   * `economic_draw` lists scores nearest the fair-share line.
+   */
   kind: "top" | "closest_above_cliff" | "economic_draw";
   suffix: "VS" | "VR";
   rows: WheelShareLeaderboardRow[];
+  /** Fair-share or median line for Economic Victory boards. */
+  shareLine?: number | null;
 };
 
 /** Score board for the rule a wheel was drawn under, or null when it has none. */
@@ -314,12 +367,18 @@ export function wheelShareScoreBoard(
     memberName: string;
     priorDayVsScore?: number;
   }>,
+  options?: { economicShareLine?: number | null },
 ): WheelShareScoreBoard | null {
   if (rule?.kind === "economic_victory") {
+    const shareLine = options?.economicShareLine ?? null;
     return {
       kind: "economic_draw",
       suffix: "VS",
-      rows: rankedWheelShareLeaderboard(candidates),
+      shareLine,
+      rows:
+        shareLine != null
+          ? aroundShareLineWheelShareLeaderboard(candidates, shareLine)
+          : rankedWheelShareLeaderboard(candidates),
     };
   }
   if (rule?.kind === "price_is_freight" && rule.board === "weekday") {

@@ -10,7 +10,10 @@ import {
   type ConductorWheelSharePreview,
 } from "@/components/trains/ConductorWheelSharePreviewDialog";
 import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
-import type { EconomicVictoryReport } from "@/lib/trains/economic-victory-report.shared";
+import {
+  economicVictoryReportLine,
+  type EconomicVictoryReport,
+} from "@/lib/trains/economic-victory-report.shared";
 import {
   buildConductorWheelReelSession,
   restingShareViewport,
@@ -168,9 +171,23 @@ export function ConductorWheelModal({
         ?.priorDayVsScore ?? winner.priorDayVsScore)
     : undefined;
 
+  const economicShareLine = report ? economicVictoryReportLine(report) : null;
+  const scoreBoardCandidates = useMemo(() => {
+    if (rule?.kind === "economic_victory" && report?.members?.length) {
+      return report.members.map((member) => ({
+        memberId: member.memberId,
+        memberName: member.memberName,
+        priorDayVsScore: member.score,
+      }));
+    }
+    return candidates;
+  }, [rule, report, candidates]);
   const scoreBoard = useMemo(
-    () => wheelShareScoreBoard(rule, candidates),
-    [rule, candidates],
+    () =>
+      wheelShareScoreBoard(rule, scoreBoardCandidates, {
+        economicShareLine: economicShareLine,
+      }),
+    [rule, scoreBoardCandidates, economicShareLine],
   );
   const rankedCandidates = useMemo(() => scoreBoard?.rows ?? [], [scoreBoard]);
   const scoreBoardTitle =
@@ -298,6 +315,9 @@ export function ConductorWheelModal({
               leftHanging: t("share.leftHanging"),
               leftHangingEmpty: t("share.leftHangingEmpty"),
               andMore: (count) => t("share.andMore", { count }),
+              distributionTitle: t("share.distributionTitle"),
+              shareLineMarker: t("share.shareLineMarker"),
+              medianMarker: t("share.medianMarker"),
             },
             locale,
           )
@@ -323,6 +343,21 @@ export function ConductorWheelModal({
                 winnerMemberId: winner.memberId,
                 rows: rankedCandidates,
                 scoreFormat: isTpifWeekday ? "tpif_delta" : "compact",
+                shareLine: scoreBoard?.shareLine ?? null,
+                shareLineLabel:
+                  scoreBoard?.shareLine != null
+                    ? t(
+                        report?.mode === "median"
+                          ? "share.medianLineLabel"
+                          : "share.shareLineLabel",
+                        {
+                          score: formatWheelShareScore(
+                            scoreBoard.shareLine,
+                            locale,
+                          ),
+                        },
+                      )
+                    : null,
               }
             : null,
       });
@@ -357,6 +392,7 @@ export function ConductorWheelModal({
     scoreSuffix,
     isTpifWeekday,
     rankedCandidates,
+    scoreBoard,
     scoreBoardTitle,
     report,
     t,
@@ -616,38 +652,78 @@ export function ConductorWheelModal({
             </p>
             <div className="overflow-hidden rounded-lg border border-hq-border">
               <ul className="divide-y divide-hq-border/60">
-                {rankedCandidates.map((candidate) => {
+                {rankedCandidates.map((candidate, index) => {
                   const isWinner =
                     winner && candidate.memberId === winner.memberId;
+                  const shareLine = scoreBoard?.shareLine ?? null;
+                  const showShareLine =
+                    scoreBoard?.kind === "economic_draw" &&
+                    shareLine != null &&
+                    (index === 0
+                      ? candidate.score < shareLine
+                      : rankedCandidates[index - 1]!.score >= shareLine &&
+                        candidate.score < shareLine);
+                  const showShareLineAfter =
+                    scoreBoard?.kind === "economic_draw" &&
+                    shareLine != null &&
+                    index === rankedCandidates.length - 1 &&
+                    candidate.score >= shareLine;
                   return (
-                    <li
-                      key={candidate.memberId}
-                      className={`flex items-center justify-between gap-3 px-3 py-2 ${
-                        isWinner ? "bg-[#388bfd]/10" : "bg-hq-surface/60"
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 text-xs font-semibold text-hq-fg-muted">
-                          #{candidate.rank}
-                        </span>
+                    <li key={candidate.memberId}>
+                      {showShareLine ? (
+                        <div className="bg-hq-surface px-3 py-1.5 text-center text-xs font-semibold text-hq-warning">
+                          {t(
+                            report?.mode === "median"
+                              ? "share.medianLineLabel"
+                              : "share.shareLineLabel",
+                            {
+                              score: formatWheelShareScore(shareLine, locale),
+                            },
+                          )}
+                        </div>
+                      ) : null}
+                      <div
+                        className={`flex items-center justify-between gap-3 px-3 py-2 ${
+                          isWinner ? "bg-[#388bfd]/10" : "bg-hq-surface/60"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          {scoreBoard?.kind === "economic_draw" ? null : (
+                            <span className="shrink-0 text-xs font-semibold text-hq-fg-muted">
+                              #{candidate.rank}
+                            </span>
+                          )}
+                          <span
+                            className={`truncate text-sm font-medium ${
+                              isWinner
+                                ? "text-hq-accent dark:text-white"
+                                : "text-hq-fg"
+                            }`}
+                          >
+                            {candidate.memberName}
+                          </span>
+                        </div>
                         <span
-                          className={`truncate text-sm font-medium ${
-                            isWinner
-                              ? "text-hq-accent dark:text-white"
-                              : "text-hq-fg"
-                          }`}
+                          className={`shrink-0 text-sm font-semibold ${vsScoreColor(candidate.score)}`}
                         >
-                          {candidate.memberName}
+                          {formatVsScore(candidate.score, {
+                            tpifDelta: isTpifWeekday,
+                            locale,
+                          })}
                         </span>
                       </div>
-                      <span
-                        className={`shrink-0 text-sm font-semibold ${vsScoreColor(candidate.score)}`}
-                      >
-                        {formatVsScore(candidate.score, {
-                          tpifDelta: isTpifWeekday,
-                          locale,
-                        })}
-                      </span>
+                      {showShareLineAfter ? (
+                        <div className="bg-hq-surface px-3 py-1.5 text-center text-xs font-semibold text-hq-warning">
+                          {t(
+                            report?.mode === "median"
+                              ? "share.medianLineLabel"
+                              : "share.shareLineLabel",
+                            {
+                              score: formatWheelShareScore(shareLine, locale),
+                            },
+                          )}
+                        </div>
+                      ) : null}
                     </li>
                   );
                 })}

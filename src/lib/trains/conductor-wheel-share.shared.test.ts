@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  aroundShareLineWheelShareLeaderboard,
   formatWheelShareEligibilityLine,
   formatWheelShareScore,
   formatWheelShareWinChance,
@@ -89,6 +90,7 @@ describe("resolveWheelShareEligibility", () => {
           { memberId: "a", memberName: "Alpha", priorDayVsScore: 18_000_000 },
           { memberId: "b", memberName: "Beta", priorDayVsScore: 22_000_000 },
         ],
+        { economicShareLine: 20_000_000 },
       )?.kind,
     ).toBe("economic_draw");
   });
@@ -262,6 +264,31 @@ describe("rankedWheelShareLeaderboard", () => {
         rank: 3,
         score: 39_100_000,
       },
+    ]);
+  });
+});
+
+describe("aroundShareLineWheelShareLeaderboard", () => {
+  it("keeps the scores nearest the fair-share line instead of the top scorers", () => {
+    const rows = aroundShareLineWheelShareLeaderboard(
+      [
+        { memberId: "whale", memberName: "Whale", priorDayVsScore: 85_500_000 },
+        { memberId: "high", memberName: "High", priorDayVsScore: 55_500_000 },
+        { memberId: "pass-a", memberName: "Pass A", priorDayVsScore: 29_100_000 },
+        { memberId: "pass-b", memberName: "Pass B", priorDayVsScore: 28_000_000 },
+        { memberId: "miss-a", memberName: "Miss A", priorDayVsScore: 26_800_000 },
+        { memberId: "miss-b", memberName: "Miss B", priorDayVsScore: 25_100_000 },
+        { memberId: "low", memberName: "Low", priorDayVsScore: 9_000_000 },
+        { memberId: "zero", memberName: "Zero", priorDayVsScore: 0 },
+      ],
+      27_300_000,
+      4,
+    );
+    expect(rows.map((row) => row.memberId)).toEqual([
+      "pass-a",
+      "pass-b",
+      "miss-a",
+      "miss-b",
     ]);
   });
 });

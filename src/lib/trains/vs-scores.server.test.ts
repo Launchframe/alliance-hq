@@ -302,6 +302,32 @@ describe("fetchAllianceVsTopScorersForTrainDate", () => {
     ]);
   });
 
+  it("includes zero and missing scores when asked for the Economic Victory board", async () => {
+    mocks.listActiveAllianceMembersForPool.mockResolvedValue([
+      { ashedMemberId: "m2", currentName: "Beta", allianceRank: 3 },
+      { ashedMemberId: "m3", currentName: "Gamma", allianceRank: 4 },
+      { ashedMemberId: "m5", currentName: "Epsilon", allianceRank: 5 },
+    ]);
+    mocks.base44Json.mockResolvedValue([
+      { member_id: "m5", member_name: "Epsilon", score: 10_000_000 },
+      { member_id: "m2", member_name: "Beta", score: 0 },
+    ]);
+
+    const board = await fetchAllianceVsTopScorersForTrainDate(
+      "hq-1",
+      "2026-07-09",
+      10,
+      0,
+      { includeZeroScores: true },
+    );
+
+    expect(board.map((row) => [row.memberId, row.priorDayVsScore])).toEqual([
+      ["m5", 10_000_000],
+      ["m2", 0],
+      ["m3", 0],
+    ]);
+  });
+
   it("filters out R4/R5 before the Top N slice when the alliance disables them", async () => {
     mocks.loadTrainTopScoreEligibility.mockResolvedValue({
       trainTopScoreMinRank: 3,

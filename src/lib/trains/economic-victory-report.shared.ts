@@ -9,6 +9,7 @@
  */
 
 import type { EconomicVictoryPoolMode } from "@/lib/trains/economic-victory.shared";
+import { PRICE_IS_RIGHT_MIN_VS_SCORE } from "@/lib/trains/train-economy-threshold.shared";
 
 /** Inclusive edges, as a share of the combined score (2% = 0.02). */
 export const ECONOMIC_VICTORY_TIE_BAND = 0.02;
@@ -49,7 +50,12 @@ export type EconomicVictoryReport = {
   match: EconomicVictoryMatchSplit | null;
   highFlyers: EconomicVictoryReportMember[];
   leftHanging: EconomicVictoryReportMember[];
+  /** Full eligible board, including zeros, for the distribution chart and share line. */
+  members: EconomicVictoryReportMember[];
 };
+
+/** Scores at or above this are never listed as left hanging. */
+export const ECONOMIC_VICTORY_LEFT_HANGING_CEILING = PRICE_IS_RIGHT_MIN_VS_SCORE;
 
 export function economicVictoryMatchSplit(
   ourScore: string,
@@ -143,9 +149,21 @@ export function buildEconomicVictoryReport(input: {
               b.score - a.score || a.memberName.localeCompare(b.memberName),
           )
       : [];
+  const hangingCeiling = Math.min(
+    input.floor,
+    ECONOMIC_VICTORY_LEFT_HANGING_CEILING,
+  );
   const leftHanging = input.members
-    .filter((member) => member.score < input.floor)
+    .filter(
+      (member) =>
+        Number.isFinite(member.score) && member.score < hangingCeiling,
+    )
     .sort((a, b) => a.score - b.score || a.memberName.localeCompare(b.memberName));
+  const members = [...input.members]
+    .filter((member) => Number.isFinite(member.score) && member.score >= 0)
+    .sort(
+      (a, b) => a.score - b.score || a.memberName.localeCompare(b.memberName),
+    );
   return {
     scoreDate: input.scoreDate,
     mode: input.mode,
@@ -155,7 +173,25 @@ export function buildEconomicVictoryReport(input: {
     match: input.match ?? null,
     highFlyers,
     leftHanging,
+    members,
   };
+}
+
+/** Fair-share line, or the qualified median when opponent totals are missing. */
+export function economicVictoryReportLine(
+  report: Pick<EconomicVictoryReport, "mode" | "median" | "shareLine">,
+): number | null {
+  if (report.mode === "share") {
+    if (report.shareLine == null) return null;
+    try {
+      const line = BigInt(report.shareLine);
+      if (line < BigInt(0) || line > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+      return Number(line);
+    } catch {
+      return null;
+    }
+  }
+  return report.median;
 }
 
 /** Headline percents that add to 100. */
