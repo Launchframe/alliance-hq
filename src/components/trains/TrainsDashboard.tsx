@@ -81,6 +81,7 @@ import {
   type TrainsHotkeyActionId,
 } from "@/lib/hotkeys/trains-hotkeys.shared";
 import { WheelBlockedDialog } from "@/components/trains/WheelBlockedDialog";
+import { EconomicVictoryMissingOpponentDialog } from "@/components/trains/EconomicVictoryMissingOpponentDialog";
 import {
   TrainEligibilityDialog,
   type PoolDetailsOption,
@@ -460,6 +461,10 @@ export function TrainsDashboard({
     useState(false);
   const requestConductorSpinRef = useRef<() => void>(() => {});
   const [wheelBlockedRole, setWheelBlockedRole] = useState<
+    "conductor" | "vip"
+  >("conductor");
+  const [evMissingOpponentOpen, setEvMissingOpponentOpen] = useState(false);
+  const [evMissingOpponentRole, setEvMissingOpponentRole] = useState<
     "conductor" | "vip"
   >("conductor");
   const [shareExportBusy, setShareExportBusy] = useState(false);
@@ -1478,6 +1483,7 @@ export function TrainsDashboard({
     options?: {
       acknowledgePollFallback?: boolean;
       confirmSkipLastAndReseed?: boolean;
+      acknowledgeMissingOpponent?: boolean;
     },
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
@@ -1487,10 +1493,27 @@ export function TrainsDashboard({
     setError(null);
     setWheelBlocked(null);
     setPollFallbackConfirm(null);
-    setRollingRole(role);
     try {
       const eventRule =
         role === "vip" ? selectedVipRule : selectedConductorRule;
+      if (
+        eventRule?.kind === "economic_victory" &&
+        !options?.acknowledgeMissingOpponent
+      ) {
+        const statusRes = await coverageFetch(
+          `/api/trains/economic-victory/match-status?date=${encodeURIComponent(selectedDate)}`,
+        );
+        const statusBody = (await statusRes.json().catch(() => null)) as {
+          opponentPresent?: boolean;
+        } | null;
+        if (statusRes.ok && statusBody?.opponentPresent !== true) {
+          setEvMissingOpponentRole(role);
+          setEvMissingOpponentOpen(true);
+          return;
+        }
+      }
+      if (rollingRole || reseedingPool || conductorLockBusy) return;
+      setRollingRole(role);
       let eventCandidates: RollCandidate[] | null = null;
       let eventFallbackCount = 0;
       const requestBody: Record<string, unknown> = {
@@ -2860,7 +2883,10 @@ export function TrainsDashboard({
               pyrrhic: t("wheel.share.pyrrhic"),
               noMatch: t("wheel.share.noMatch"),
               highFlyers: t("wheel.share.highFlyers"),
-              highFlyersEmpty: t("wheel.share.highFlyersEmpty"),
+              highFlyersEmpty:
+                evShare.report.mode === "share"
+                  ? t("wheel.share.highFlyersEmptyShare")
+                  : t("wheel.share.highFlyersEmpty"),
               leftHanging: t("wheel.share.leftHanging"),
               leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
               andMore: (count) => t("wheel.share.andMore", { count }),
@@ -4931,6 +4957,48 @@ export function TrainsDashboard({
         onRetrySpin={() => void runRollRef.current(wheelBlockedRole)}
         canSyncRoster={showWheelRosterSync}
         onSyncRoster={() => void handleRosterSync()}
+        onSwitchToSaveDay={() => {
+          void paintDates([selectedDate], {
+            conductorRule: {
+              kind: "rank_pool",
+              pool: "r3",
+              draw: "wheel",
+            },
+          });
+        }}
+      />
+
+      <EconomicVictoryMissingOpponentDialog
+        open={evMissingOpponentOpen}
+        busy={rollingRole != null}
+        uploadHref={missingScoresSpinCta.href}
+        onClose={() => setEvMissingOpponentOpen(false)}
+        onContinueAnyway={() => {
+          setEvMissingOpponentOpen(false);
+          void runRollRef.current(evMissingOpponentRole, {
+            acknowledgeMissingOpponent: true,
+          });
+        }}
+        onSaveTotals={async ({ ourScore, opponentScore }) => {
+          const res = await coverageFetch(
+            "/api/trains/economic-victory/day-totals",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                trainDate: selectedDate,
+                ourScore,
+                opponentScore,
+              }),
+            },
+          );
+          if (!res.ok) return false;
+          setEvMissingOpponentOpen(false);
+          void runRollRef.current(evMissingOpponentRole, {
+            acknowledgeMissingOpponent: true,
+          });
+          return true;
+        }}
       />
 
       <TrainEligibilityDialog

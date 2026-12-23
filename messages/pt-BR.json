@@ -5052,6 +5052,24 @@
       "cancel": "Cancelar",
       "back": "Voltar"
     },
+    "economicVictory": {
+      "missingOpponent": {
+        "title": "Pontuações do oponente não enviadas",
+        "body": "A parte justa usa o total de VS do dia do oponente dividido por quantos de nós atingimos o mínimo da aliança. Adicione os totais do dia para um sorteio por parte justa, ou continue com a mediana.",
+        "continueAnyway": "Continuar com sorteio pela mediana",
+        "enterTotals": "Informar totais do dia",
+        "uploadScreenshot": "Enviar captura do placar"
+      },
+      "enterTotals": {
+        "title": "Totais de VS do dia",
+        "ourLabel": "Total da nossa aliança",
+        "opponentLabel": "Total do oponente",
+        "save": "Salvar e girar",
+        "cancel": "Cancelar"
+      },
+      "emptySharePool": "Ninguém atingiu a sua parte justa do total do oponente no dia.",
+      "emptySharePoolCta": "Mudar para um dia de economia (loteria R3)"
+    },
     "wheelBlocked": {
       "title": "Não dá para girar a roleta",
       "poolEmptyR3": "Nenhum membro da sua lista está com rank R3, então a elegibilidade da loteria R3 está vazia. Defina ranks R3 na página Membros e tente de novo.",
@@ -5164,7 +5182,7 @@
       "thpWeekGain": "Membro cujo poder de herói mais subiu na semana passada, usando a sincronização semanal do LastRank.",
       "thp_week_pct_gain": "Sorteio entre quem mais aumentou o poder de herói em porcentagem na semana passada. Escopo 1 designa o maior ganho automaticamente.",
       "thpWeekPctGain": "Sorteio entre quem mais aumentou o poder de herói em porcentagem na semana passada. Escopo 1 designa o maior ganho automaticamente.",
-      "economic_victory": "Sorteio igual entre os membros que atingiram o mínimo e pontuaram acima da mediana. Se 80 membros atingirem o mínimo, a posição 40 e as melhores entram no sorteio com a mesma chance. Pontuações mais altas não aumentam a chance só por ficarem acima da posição 50.",
+      "economic_victory": "Sorteio igual entre os membros que atingiram o mínimo de VS da aliança e pontuaram no mínimo a sua parte justa do total do oponente. Se o total do oponente estiver ausente, você pode continuar com um sorteio igual acima da mediana de quem atingiu o mínimo. Pontuações mais altas não compram tickets extras.",
       "recognition": "Jogadores ativos que ajudam a aliança de forma constante. A liderança acompanha nomes, e sugestões por DM são bem-vindas. Isso inclui kills, limpar cinzas e ajudar em rallies de monstros.",
       "alliance_star_mvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
       "allianceStarMvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
@@ -5300,6 +5318,7 @@
         "noMatch": "A pontuação do oponente ainda não entrou",
         "highFlyers": "Acima da curva",
         "highFlyersEmpty": "Ninguém ficou 2 ou mais desvios padrão acima da mediana.",
+        "highFlyersEmptyShare": "Ninguém ficou 2 ou mais desvios padrão acima da parte justa.",
         "leftHanging": "Nos deixaram na mão",
         "leftHangingEmpty": "Quem pontuou atingiu o mínimo.",
         "andMore": "e mais {count}",

@@ -287,7 +287,10 @@ export function ConductorWheelModal({
               pyrrhic: t("share.pyrrhic"),
               noMatch: t("share.noMatch"),
               highFlyers: t("share.highFlyers"),
-              highFlyersEmpty: t("share.highFlyersEmpty"),
+              highFlyersEmpty:
+                report.mode === "share"
+                  ? t("share.highFlyersEmptyShare")
+                  : t("share.highFlyersEmpty"),
               leftHanging: t("share.leftHanging"),
               leftHangingEmpty: t("share.leftHangingEmpty"),
               andMore: (count) => t("share.andMore", { count }),
