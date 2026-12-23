@@ -4893,6 +4893,11 @@
         "subtitle": "Classificação de VR da temporada — maiores pontuações primeiro.",
         "podiumAria": "Três maiores VR da temporada"
       },
+      "economicVictory": {
+        "title": "Pódio de Vitória Econômica",
+        "subtitle": "Mais próximos da meta: total do adversário ÷ comandantes que atingiram o mínimo.",
+        "podiumAria": "Três melhores pontuações de Vitória Econômica mais próximas da meta"
+      },
       "donations": {
         "unavailableTitle": "Pontuação de doações ainda indisponível",
         "unavailableBody": "O HQ ainda não armazena totais de doação. Use escolha manual do condutor até a pontuação de doações estar disponível."
@@ -8584,21 +8589,36 @@
       "next": "Próxima semana",
       "current": "Esta semana"
     },
+    "views": {
+      "scores": "Pontuações",
+      "podium": "Pódio"
+    },
+    "sections": {
+      "opponent": "Adversário",
+      "plan": "Plano semanal"
+    },
     "plan": {
       "title": "Plano VS semanal",
       "empty": "Nenhum plano VS foi definido para esta semana.",
       "edit": "Editar plano VS",
       "platform": "Plataforma da semana",
       "strategy": "Estratégia do dia",
-      "push": "Push",
+      "push": "Hard Push",
       "hardSave": "Economia pesada — The Price Is Freight",
       "softSave": "Economia leve — Loteria R3",
+      "economicVictory": "Vitória Econômica",
       "undecided": "Indeciso",
       "unrestricted": "Livre",
       "breakDay": "Domingo — pausa do VS",
       "strategicHint": "Misture dias de push, economia pesada e economia leve conforme a disputa evolui. Dias indecisos não alteram a escala de trens.",
       "freightHint": "Mire 7,2M de segunda a quinta. Sexta alimenta o sorteio de heavy hitter; sábado é livre.",
+      "economicVictoryHint": "Empate com o adversário mirando perto da meta compartilhada quando as pontuações entrarem. Abaixo do mínimo ou muito acima da meta são destacados.",
       "protected": "Dias de VS concluídos e trens passados ou travados permanecem inalterados."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "A pontuação está abaixo do mínimo do dia ({minimum}).",
+      "highFlyerHint": "Bem acima da meta ({target}).",
+      "noShowHint": "Ausência — pontuação 0."
     },
     "defaults": {
       "title": "Recompensas de condutor em dias de push",
@@ -8648,7 +8668,12 @@
       "noData": "Ainda não há pontuações de dias de Price Is Freight concluídos.",
       "noQualifiers": "Nenhum comandante R3 se classificou em todos os dias contados ainda.",
       "aria": "Três melhores comandantes semanais do Price Is Freight",
-      "listAria": "Posições quatro a dez do Price Is Freight semanal"
+      "listAria": "Posições quatro a dez do Price Is Freight semanal",
+      "economicVictoryTitle": "Vitória Econômica — pódio semanal",
+      "economicVictorySubtitle": "Mais próximos da meta derivada do adversário entre os comandantes que atingiram o mínimo.",
+      "hardPushTitle": "Hard Push — pódio semanal",
+      "hardPushSubtitle": "Maiores pontuações dos dias de Hard Push.",
+      "share": "Compartilhar imagem do pódio"
     },
     "sync": {
       "preview": "Revisar alterações dos trens",
@@ -8657,6 +8682,8 @@
       "trainDate": "Trem: {date}",
       "before": "Regra atual",
       "after": "Regra planejada",
+      "weekBefore": "Semana de trens antes",
+      "weekAfter": "Semana de trens depois",
       "override": "Substituição de trem",
       "overrideHint": "A regra deste trem difere do plano VS. Revise antes de aplicar o plano novamente.",
       "clearDraft": "Esta alteração removerá um condutor pendente inelegível.",

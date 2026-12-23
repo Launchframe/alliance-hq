@@ -26,9 +26,10 @@ type Props = {
 /** Sub-namespace under `trains.scoreLeaderboard` holding this kind's title/subtitle/aria copy. */
 function copyKeyForKind(
   kind: ScoreLeaderboardKind,
-): "tpif" | "vsPush" | "vrPush" {
+): "tpif" | "vsPush" | "vrPush" | "economicVictory" {
   if (kind === "vs_push") return "vsPush";
   if (kind === "vr_push") return "vrPush";
+  if (kind === "economic_victory") return "economicVictory";
   return "tpif";
 }
 
@@ -121,7 +122,27 @@ export function ScoreLeaderboardPodium({ trainDate, kind }: Props) {
 
   if (!payload) return null;
 
+  const copyKey = copyKeyForKind(kind);
+
   if (payload.unavailable) {
+    if (kind === "economic_victory") {
+      return (
+        <section
+          className="overflow-hidden rounded-xl border border-hq-border bg-hq-surface p-5"
+          data-testid="score-leaderboard-podium"
+        >
+          <h3 className="text-base font-semibold text-hq-fg">
+            {t("economicVictory.title")}
+          </h3>
+          <p className="mt-1 text-sm text-hq-fg-muted">
+            {t("economicVictory.subtitle")}
+          </p>
+          <p className="mt-3 text-sm text-hq-fg-muted" role="status">
+            {t("podium.empty")}
+          </p>
+        </section>
+      );
+    }
     return (
       <section
         className="overflow-hidden rounded-xl border border-hq-border bg-hq-surface p-5"
@@ -137,7 +158,6 @@ export function ScoreLeaderboardPodium({ trainDate, kind }: Props) {
     );
   }
 
-  const copyKey = copyKeyForKind(kind);
   const podiumByRank = new Map(
     payload.podium.map((entry) => [entry.rank, entry] as const),
   );

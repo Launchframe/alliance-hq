@@ -12,7 +12,8 @@ import { VsComplianceError, type VsComplianceEvaluation } from "@/lib/vs-complia
 import { lastClosedVsWeek } from "@/lib/vs-compliance/workflow.shared";
 import { validateVsPeriod } from "@/lib/vs-scores/evidence.shared";
 import { currentVsWeekStart, buildVsMemberRow, vsMemberDisplayThreshold } from "./member-performance.shared";
-import type { VsMemberDay } from "./member-performance.shared";
+import type { VsMemberDay, VsMemberRow } from "./member-performance.shared";
+import { enrichMemberRowsWithPolicyAttention } from "./policy-attention.server";
 import { addCalendarDays } from "@/lib/trains/game-time";
 import { mapPersistedMyVsDays } from "./my-performance.shared";
 import type {
@@ -125,6 +126,76 @@ function myHistoryStatus(evaluation: VsComplianceEvaluation): MyVsHistoryWeek["s
     return verifiedZero ? "zero" : "below";
   }
   return evaluation.score === 0 ? "zero" : "below";
+}
+
+async function enrichMyMemberDays(input: {
+  allianceId: string;
+  weekStart: string;
+  weekEnding: string;
+  memberId: string;
+  days: VsMemberDay[];
+  result: Awaited<ReturnType<typeof computeComplianceRows>>;
+  external: Awaited<ReturnType<typeof prepareExternalEvidence>>;
+  policy: ReturnType<typeof policyForVsWeek>;
+  weekClosed: boolean;
+  now: number;
+}): Promise<VsMemberDay[]> {
+  const peerRows: VsMemberRow[] = [];
+  for (const peer of input.result.facts.members) {
+    const computed = input.result.rows.find(
+      (row) => row.memberId === peer.memberId && row.weekEnding === input.weekEnding,
+    );
+    if (!computed) continue;
+    const resolved = resolveComplianceEvidence(
+      input.result.facts,
+      peer.memberId,
+      input.weekEnding,
+      input.external,
+      computed.remoteEvidence,
+      computed.remoteVerifiedAt,
+    );
+    const built = buildVsMemberRow({
+      memberId: peer.memberId,
+      name: peer.name,
+      member: computed.memberSnapshot,
+      days: resolved.daily,
+      evaluation: computed.evaluation,
+      policy: input.policy,
+      weekClosed: input.weekClosed,
+      reportedTotal:
+        resolved.evidence.source === "weekly" ? resolved.evidence.score : null,
+      now: input.now,
+    });
+    peerRows.push(
+      peer.memberId === input.memberId ? { ...built, days: input.days } : built,
+    );
+  }
+  if (!peerRows.some((row) => row.memberId === input.memberId)) {
+    peerRows.push({
+      memberId: input.memberId,
+      name: "",
+      currentRank: null,
+      rosterStatus: "active",
+      days: input.days,
+      dailySubtotal: null,
+      knownDays: 0,
+      reportedTotal: null,
+      counts: { required: 0, met: 0, missed: 0, excused: 0, unknown: 0 },
+      status: "needs_evidence",
+      excusal: "none",
+      signal: { kind: "none", targetRank: null },
+      actionNeeded: false,
+      provisional: false,
+    });
+  }
+  const enriched = await enrichMemberRowsWithPolicyAttention(
+    input.allianceId,
+    input.weekStart,
+    peerRows,
+  );
+  return (
+    enriched.find((row) => row.memberId === input.memberId)?.days ?? input.days
+  );
 }
 
 function mapMySequence(evaluation: VsComplianceEvaluation): MyVsWeek["sequence"] {
@@ -297,11 +368,23 @@ export async function loadMyVsPerformance(
       reportedTotal: resolved.evidence.source === "weekly" ? resolved.evidence.score : null,
       now: now.getTime(),
     });
+    const policyDays = await enrichMyMemberDays({
+      allianceId,
+      weekStart,
+      weekEnding,
+      memberId: member.memberId,
+      days: view.days,
+      result,
+      external,
+      policy,
+      weekClosed,
+      now: now.getTime(),
+    });
     week = {
       status: view.status,
       excusal: view.excusal,
       signal: view.signal,
-      days: view.days,
+      days: policyDays,
       dailySubtotal: view.dailySubtotal,
       knownDays: view.knownDays,
       reportedTotal: view.reportedTotal,
@@ -311,7 +394,19 @@ export async function loadMyVsPerformance(
     };
   } else if (persistedRow) {
     const evaluation = persistedRow.evaluation;
-    const days: VsMemberDay[] = mapPersistedMyVsDays(evaluation.days ?? []);
+    const persistedDays: VsMemberDay[] = mapPersistedMyVsDays(evaluation.days ?? []);
+    const days = await enrichMyMemberDays({
+      allianceId,
+      weekStart,
+      weekEnding,
+      memberId: member.memberId,
+      days: persistedDays,
+      result,
+      external,
+      policy,
+      weekClosed,
+      now: now.getTime(),
+    });
     const counts = evaluation.counts ?? {
       required: days.filter((day) => day.state === "met" || day.state === "missed" || day.state === "unverified").length,
       met: days.filter((day) => day.state === "met").length,

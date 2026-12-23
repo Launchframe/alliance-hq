@@ -4947,6 +4947,11 @@
         "subtitle": "Season VR standings — highest scores first.",
         "podiumAria": "Top three season VR scores"
       },
+      "economicVictory": {
+        "title": "Economic Victory podium",
+        "subtitle": "Closest to the target from the opponent total ÷ minimum-eligible commanders.",
+        "podiumAria": "Top three Economic Victory scores closest to target"
+      },
       "donations": {
         "unavailableTitle": "Donation scores not available yet",
         "unavailableBody": "HQ does not store donation totals yet. Use manual conductor picks until donation scoring is wired."
@@ -8584,21 +8589,36 @@
       "next": "Next week",
       "current": "This week"
     },
+    "views": {
+      "scores": "Scores",
+      "podium": "Podium"
+    },
+    "sections": {
+      "opponent": "Opponent",
+      "plan": "Weekly plan"
+    },
     "plan": {
       "title": "Weekly VS plan",
       "empty": "No VS plan has been set for this week.",
       "edit": "Edit VS plan",
       "platform": "Weekly platform",
       "strategy": "Day strategy",
-      "push": "Push",
+      "push": "Hard Push",
       "hardSave": "Hard save — The Price Is Freight",
       "softSave": "Soft save — R3 lottery",
+      "economicVictory": "Economic Victory",
       "undecided": "Undecided",
       "unrestricted": "Unrestricted",
       "breakDay": "Sunday — VS break",
       "strategicHint": "Mix push, hard-save, and soft-save days as the matchup develops. Undecided days leave the train schedule unchanged.",
       "freightHint": "Aim for 7.2M Monday through Thursday. Friday feeds the heavy-hitter draw; Saturday is unrestricted.",
+      "economicVictoryHint": "Match the opponent by aiming near the shared target once scores are in. Below the floor or far above the target are flagged.",
       "protected": "Completed VS days and past or locked trains stay unchanged."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "Score is under the day minimum ({minimum}).",
+      "highFlyerHint": "Well above the target ({target}).",
+      "noShowHint": "No-show — score is 0."
     },
     "defaults": {
       "title": "Push-day conductor rewards",
@@ -8648,7 +8668,12 @@
       "noData": "No completed Price Is Freight days have scores yet.",
       "noQualifiers": "No R3 commanders qualify across all counted days yet.",
       "aria": "Top three weekly Price Is Freight commanders",
-      "listAria": "Weekly Price Is Freight places four through ten"
+      "listAria": "Weekly Price Is Freight places four through ten",
+      "economicVictoryTitle": "Economic Victory — weekly podium",
+      "economicVictorySubtitle": "Closest to the opponent-derived target among commanders who cleared the minimum.",
+      "hardPushTitle": "Hard Push — weekly podium",
+      "hardPushSubtitle": "Top scores for Hard Push days.",
+      "share": "Share podium image"
     },
     "sync": {
       "preview": "Review train changes",
@@ -8657,6 +8682,8 @@
       "trainDate": "Train: {date}",
       "before": "Current rule",
       "after": "Planned rule",
+      "weekBefore": "Train week before",
+      "weekAfter": "Train week after",
       "override": "Train override",
       "overrideHint": "This train’s rule differs from the VS plan. Review before applying the plan again.",
       "clearDraft": "This change will clear an ineligible pending conductor.",

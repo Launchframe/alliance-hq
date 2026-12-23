@@ -14,9 +14,15 @@ import { lockAllianceAvailability, type AvailabilityTransaction } from "@/lib/ti
 import { loadAllianceTrainLeadTimeDays } from "@/lib/trains/alliance-train-lead-time.server";
 import { listActiveAllianceMembersForPool } from "@/lib/members/roster.server";
 import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
-import { getConductorRecord, type TrainsDb } from "@/lib/trains/repository";
 import {
+  getConductorRecord,
+  listDayConfigsForWeek,
+  type TrainsDb,
+} from "@/lib/trains/repository";
+import {
+  addCalendarDays,
   getServerCalendarDate,
+  getWeekStartMonday,
 } from "@/lib/trains/game-time";
 import { scheduleWeekStart } from "@/lib/trains/train-week-calendar.shared";
 import { conductorRuleChanged } from "@/lib/trains/conductor-mechanism.shared";
@@ -45,11 +51,13 @@ import { loadVsMemberScoreEvidence } from "@/lib/vs-performance/member-score-che
 import { loadVsMatchup } from "@/lib/vs-performance/match-results.repository.server";
 import type { VsMemberScoreCheck } from "@/lib/vs-performance/member-score-check.shared";
 import {
+  VS_TRAIN_BASELINE_R4_RULE,
   buildVsPlatformDraft,
   VsPerformanceError,
   conductorRuleForVsPlanDay,
   vsDatesForWeek,
   vsPlanDraftSchema,
+  vsTrainApplyDates,
   vsTrainDate,
   vsWeekStartSchema,
   type VsPlanDay,
@@ -185,11 +193,70 @@ function assertReapplyDates(
   return set;
 }
 
+type BaselineTrainResolution = {
+  trainDate: string;
+  currentRule: ConductorRule | null;
+  locked: boolean;
+  editable: boolean;
+};
+
+async function resolveBaselineTrainDays(input: {
+  allianceId: string;
+  days: readonly VsPlanDay[];
+  leadDays: number;
+  seasonKey: string;
+  db?: TrainsDb;
+  updateSeason?: boolean;
+}): Promise<BaselineTrainResolution[]> {
+  const { baselineDates } = vsTrainApplyDates(input.days, input.leadDays);
+  const today = getServerCalendarDate();
+  const overrideDates = new Set<string>();
+  const weekStarts = [
+    ...new Set(baselineDates.map((date) => getWeekStartMonday(date))),
+  ];
+  for (const weekStart of weekStarts) {
+    const rows = await listDayConfigsForWeek(
+      input.allianceId,
+      weekStart,
+      addCalendarDays(weekStart, 6),
+      input.db,
+    );
+    for (const row of rows) {
+      if (row.isOverride === 1) overrideDates.add(row.date);
+    }
+  }
+  const out: BaselineTrainResolution[] = [];
+  for (const trainDate of baselineDates) {
+    const config = await resolveRollDayConfig(
+      input.allianceId,
+      trainDate,
+      input.seasonKey,
+      { db: input.db, updateSeason: input.updateSeason },
+    );
+    const record = await getConductorRecord(
+      input.allianceId,
+      trainDate,
+      input.seasonKey,
+      input.db,
+    );
+    const locked = Boolean(record?.lockedAt);
+    out.push({
+      trainDate,
+      currentRule: config.conductorRule,
+      locked,
+      editable:
+        trainDate >= today && !locked && !overrideDates.has(trainDate),
+    });
+  }
+  return out;
+}
+
 function paintPatchesForDraft(input: {
   days: readonly VsPlanDay[];
   resolved: readonly VsDayResolution[];
   savedDays: readonly VsPlanDay[] | null;
   reapplyDates: ReadonlySet<string>;
+  baselineResolved?: readonly BaselineTrainResolution[];
 }): TrainPaintPatch[] {
   const patches: TrainPaintPatch[] = [];
   input.days.forEach((day, index) => {
@@ -222,7 +289,61 @@ function paintPatchesForDraft(input: {
       patches.push({ date: resolution.trainDate, conductorRule: rule });
     }
   });
+
+  // Lead-time baseline: unmapped train weekdays (e.g. Mon–Tue at lead=1) → R4.
+  for (const baseline of input.baselineResolved ?? []) {
+    if (!baseline.editable) continue;
+    if (
+      !conductorRuleChanged(baseline.currentRule, VS_TRAIN_BASELINE_R4_RULE)
+    ) {
+      continue;
+    }
+    patches.push({
+      date: baseline.trainDate,
+      conductorRule: VS_TRAIN_BASELINE_R4_RULE,
+    });
+  }
   return patches;
+}
+
+function buildTrainWeekPreviews(input: {
+  leadDays: number;
+  draft: VsPlanDraft;
+  prepared: readonly PreparedTrainPaint[];
+  resolved: readonly VsDayResolution[];
+  baselineResolved: readonly BaselineTrainResolution[];
+}): VsPlanPreview["trainWeeks"] {
+  const preparedByTrainDate = new Map(
+    input.prepared.map((paint) => [paint.date, paint] as const),
+  );
+  const beforeByDate = new Map<string, ConductorRule | null>();
+  for (const day of input.resolved) {
+    beforeByDate.set(day.trainDate, day.currentRule);
+  }
+  for (const day of input.baselineResolved) {
+    beforeByDate.set(day.trainDate, day.currentRule);
+  }
+  const { planned, baselineDates } = vsTrainApplyDates(
+    input.draft.days,
+    input.leadDays,
+  );
+  const allDates = new Set<string>([...planned.keys(), ...baselineDates]);
+  const weekStarts = new Set<string>();
+  for (const date of allDates) {
+    weekStarts.add(getWeekStartMonday(date));
+  }
+  return [...weekStarts].sort().map((weekStart) => ({
+    weekStart,
+    days: Array.from({ length: 7 }, (_, index) => {
+      const date = addCalendarDays(weekStart, index);
+      const paint = preparedByTrainDate.get(date);
+      const before = beforeByDate.get(date) ?? null;
+      // No prepared paint means this date is not being committed. Show the
+      // rule that will remain, including locked, past, and override days.
+      const after = paint ? paint.mergedRules.conductorRule : before;
+      return { date, before, after };
+    }),
+  }));
 }
 
 function previewFromResolved(input: {
@@ -233,6 +354,7 @@ function previewFromResolved(input: {
   leadDays: number;
   prepared: readonly PreparedTrainPaint[];
   resolved: readonly VsDayResolution[];
+  baselineResolved: readonly BaselineTrainResolution[];
   scope: string;
 }): VsPlanPreview {
   const preparedByTrainDate = new Map(
@@ -264,6 +386,38 @@ function previewFromResolved(input: {
     })
     .filter((change): change is NonNullable<typeof change> => change != null);
 
+  for (const baseline of input.baselineResolved) {
+    const paint = preparedByTrainDate.get(baseline.trainDate);
+    if (!baseline.editable || !paint) continue;
+    const after = paint.mergedRules.conductorRule;
+    const clearsConductor =
+      !paint.keepAssigned && Boolean(paint.record?.conductorMemberId);
+    if (
+      !conductorRuleChanged(paint.previousConductorRule, after) &&
+      !paint.snapshotMismatch &&
+      !clearsConductor
+    ) {
+      continue;
+    }
+    changes.push({
+      scoreDate: baseline.trainDate,
+      trainDate: baseline.trainDate,
+      before: paint.previousConductorRule,
+      after,
+      clearConductorName: clearsConductor
+        ? (paint.record?.conductorMemberName ?? null)
+        : null,
+    });
+  }
+
+  const trainWeeks = buildTrainWeekPreviews({
+    leadDays: input.leadDays,
+    draft: input.draft,
+    prepared: input.prepared,
+    resolved: input.resolved,
+    baselineResolved: input.baselineResolved,
+  });
+
   const fingerprint = createHash("sha256")
     .update(
       JSON.stringify({
@@ -281,6 +435,7 @@ function previewFromResolved(input: {
           editable: day.editable,
           conductorName: day.conductorName,
         })),
+        baseline: input.baselineResolved,
         paints: input.prepared.map((paint) => ({
           date: paint.date,
           before: paint.previousConductorRule,
@@ -300,6 +455,7 @@ function previewFromResolved(input: {
     fingerprint,
     planVersion: input.planVersion,
     changes,
+    trainWeeks,
     protectedDates: input.resolved
       .filter((day) => !day.editable)
       .map((day) => day.scoreDate),
@@ -481,6 +637,7 @@ async function buildVsPlanPreview(input: {
   seasonKey: string;
   inputs: TrainPaintInputs;
   resolved: readonly VsDayResolution[];
+  baselineResolved: readonly BaselineTrainResolution[];
   savedDays: readonly VsPlanDay[] | null;
   reapplyDates: ReadonlySet<string>;
   db?: TrainsDb;
@@ -493,6 +650,7 @@ async function buildVsPlanPreview(input: {
     resolved: input.resolved,
     savedDays: input.savedDays,
     reapplyDates: input.reapplyDates,
+    baselineResolved: input.baselineResolved,
   });
   const prepared = await prepareTrainPaints(
     actor.allianceId,
@@ -513,6 +671,7 @@ async function buildVsPlanPreview(input: {
       leadDays: input.leadDays,
       prepared,
       resolved: input.resolved,
+      baselineResolved: input.baselineResolved,
       scope: vsScope(actor, draft.weekStart),
     }),
     prepared,
@@ -525,12 +684,14 @@ async function paintInputsForDraft(
   draft: VsPlanDraft,
   savedDays: readonly VsPlanDay[] | null,
   reapplyDates: ReadonlySet<string>,
+  baselineResolved: readonly BaselineTrainResolution[],
 ): Promise<TrainPaintInputs> {
   const patches = paintPatchesForDraft({
     days: draft.days,
     resolved,
     savedDays,
     reapplyDates,
+    baselineResolved,
   });
   return loadTrainPaintInputs(actor.allianceId, patches);
 }
@@ -572,12 +733,20 @@ export async function previewVsWeekPlan(
     savedDays,
   });
   const normalizedDraft: VsPlanDraft = { ...parsed, days: normalizedDays };
+  const baselineResolved = await resolveBaselineTrainDays({
+    allianceId: actor.allianceId,
+    days: normalizedDraft.days,
+    leadDays,
+    seasonKey,
+    updateSeason: false,
+  });
   const inputs = await paintInputsForDraft(
     actor,
     resolved,
     normalizedDraft,
     savedDays,
     reapply,
+    baselineResolved,
   );
   const { prepared, ...preview } = await buildVsPlanPreview({
     actor,
@@ -587,6 +756,7 @@ export async function previewVsWeekPlan(
     seasonKey,
     inputs,
     resolved,
+    baselineResolved,
     savedDays,
     reapplyDates: reapply,
     updateSeason: false,
@@ -658,11 +828,20 @@ export async function saveVsWeekPlan(
       savedDays,
     });
     const normalizedDraft: VsPlanDraft = { ...draft, days: normalizedDays };
+    const baselineResolved = await resolveBaselineTrainDays({
+      allianceId: actor.allianceId,
+      days: normalizedDays,
+      leadDays: settings.leadDays,
+      seasonKey: settings.seasonKey,
+      db: tx,
+      updateSeason: false,
+    });
     const patches = paintPatchesForDraft({
       days: normalizedDays,
       resolved,
       savedDays,
       reapplyDates: reapply,
+      baselineResolved,
     });
 
     const activeMemberIds = new Set(
@@ -691,6 +870,7 @@ export async function saveVsWeekPlan(
       seasonKey: settings.seasonKey,
       inputs: txInputs,
       resolved,
+      baselineResolved,
       savedDays,
       reapplyDates: reapply,
       db: tx,
