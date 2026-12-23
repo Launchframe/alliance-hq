@@ -6,8 +6,11 @@ import type { DayRules } from "@/lib/trains/rules/catalog.shared";
 import {
   applyOptimisticClearPendingConductor,
   applyOptimisticConductorPick,
+  applyOptimisticConductorRoll,
   applyOptimisticConductorSwap,
   applyOptimisticLock,
+  applyOptimisticNoVip,
+  applyOptimisticNumberedSpinRoll,
   applyOptimisticPaint,
   applyOptimisticWeekTemplate,
   patchDayConfigsForDates,
@@ -114,6 +117,96 @@ describe("optimistic dashboard state", () => {
       memberName: "Alice",
     });
     expect(next.data.weekRecords[0]?.eligibilityOverridden).toBe(false);
+  });
+
+  it("stores a pending numbered conductor without a synthetic member id", () => {
+    const snap = snapshot({
+      dayConfigs: [dayConfig("2026-06-10", VS_TOP_10)],
+    });
+    const next = applyOptimisticNumberedSpinRoll(snap, "2026-06-10", "conductor", {
+      rank: 2,
+      poolSize: 10,
+    });
+    const record = next.data.weekRecords[0];
+    expect(record?.conductorMemberId).toBeNull();
+    expect(record?.conductorMemberName).toBeNull();
+    expect(record?.conductorNumberedRank).toBe(2);
+    expect(record?.conductorNumberedPoolSize).toBe(10);
+  });
+
+  it("stores a pending numbered VIP without a synthetic member id", () => {
+    const snap = snapshot({
+      dayConfigs: [dayConfig("2026-06-10", VS_TOP_10)],
+      weekRecords: [
+        conductorRecord("2026-06-10", {
+          conductorNumberedRank: 2,
+          conductorNumberedPoolSize: 10,
+        }),
+      ],
+    });
+    const next = applyOptimisticNumberedSpinRoll(snap, "2026-06-10", "vip", {
+      rank: 1,
+      poolSize: 10,
+    });
+    const record = next.data.weekRecords[0];
+    expect(record?.vipMemberId).toBeNull();
+    expect(record?.vipMemberName).toBeNull();
+    expect(record?.vipNumberedRank).toBe(1);
+    expect(record?.vipNumberedPoolSize).toBe(10);
+    expect(record?.conductorNumberedRank).toBe(2);
+  });
+
+  it("clears numbered pending fields when a real conductor or VIP is assigned", () => {
+    const snap = snapshot({
+      dayConfigs: [dayConfig("2026-06-10", VS_TOP_10)],
+      weekRecords: [
+        conductorRecord("2026-06-10", {
+          conductorMemberId: null,
+          conductorMemberName: null,
+          conductorNumberedRank: 4,
+          conductorNumberedPoolSize: 10,
+          vipNumberedRank: 1,
+          vipNumberedPoolSize: 10,
+        }),
+      ],
+    });
+    const withConductor = applyOptimisticConductorPick(snap, "2026-06-10", {
+      memberId: "m1",
+      memberName: "Alice",
+    });
+    expect(withConductor.data.weekRecords[0]?.conductorNumberedRank).toBeNull();
+    expect(withConductor.data.weekRecords[0]?.conductorNumberedPoolSize).toBeNull();
+
+    const withVip = applyOptimisticConductorRoll(
+      withConductor,
+      "2026-06-10",
+      "vip",
+      { memberId: "m2", memberName: "Bob" },
+    );
+    expect(withVip.data.weekRecords[0]?.vipNumberedRank).toBeNull();
+    expect(withVip.data.weekRecords[0]?.vipNumberedPoolSize).toBeNull();
+  });
+
+  it("clears numbered pending fields on clear-pending and no-VIP", () => {
+    const snap = snapshot({
+      dayConfigs: [dayConfig("2026-06-10", VS_TOP_10)],
+      weekRecords: [
+        conductorRecord("2026-06-10", {
+          conductorNumberedRank: 3,
+          conductorNumberedPoolSize: 10,
+          vipNumberedRank: 2,
+          vipNumberedPoolSize: 10,
+        }),
+      ],
+    });
+    const cleared = applyOptimisticClearPendingConductor(snap, "2026-06-10");
+    expect(cleared.data.weekRecords[0]?.conductorNumberedRank).toBeNull();
+    expect(cleared.data.weekRecords[0]?.vipNumberedRank).toBeNull();
+
+    const noVip = applyOptimisticNoVip(snap, "2026-06-10");
+    expect(noVip.data.weekRecords[0]?.vipNumberedRank).toBeNull();
+    expect(noVip.data.weekRecords[0]?.vipNumberedPoolSize).toBeNull();
+    expect(noVip.data.weekRecords[0]?.noVip).toBe(true);
   });
 
   it("upserts a draft conductor on an empty day", () => {
