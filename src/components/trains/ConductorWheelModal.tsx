@@ -15,6 +15,10 @@ import {
   type EconomicVictoryReport,
 } from "@/lib/trains/economic-victory-report.shared";
 import {
+  formatQualifiedVsDayLabel,
+  vsDayDisplayParts,
+} from "@/lib/trains/vs-day-display.shared";
+import {
   buildConductorWheelReelSession,
   restingShareViewport,
   type ReelSession,
@@ -116,6 +120,31 @@ function vsScoreColor(score: number): string {
   return "text-hq-fg-muted";
 }
 
+function qualifiedVsDayLabel(
+  scoreDate: string,
+  locale: string,
+  tShare: ReturnType<typeof useTranslations>,
+  tEligibility: ReturnType<typeof useTranslations>,
+): string | null {
+  const parts = vsDayDisplayParts(scoreDate);
+  if (!parts.dayKey) return null;
+  return formatQualifiedVsDayLabel(
+    scoreDate,
+    locale,
+    tEligibility(
+      `vsWeekDays.${parts.dayKey}` as
+        | "vsWeekDays.radarTraining"
+        | "vsWeekDays.baseExpansion"
+        | "vsWeekDays.ageOfScience"
+        | "vsWeekDays.heroDay"
+        | "vsWeekDays.totalMobilization"
+        | "vsWeekDays.busterDay",
+    ),
+    ({ dayNumber, dayName, date }) =>
+      tShare("share.vsDayDisplay", { dayNumber, dayName, date }),
+  );
+}
+
 function formatVsScore(score: number, opts?: { tpifDelta?: boolean; locale?: string }): string {
   if (opts?.tpifDelta) {
     return formatPriceIsRightVsScoreDelta(score, opts.locale ?? "en-US");
@@ -144,6 +173,7 @@ export function ConductorWheelModal({
   onOverride,
 }: Props) {
   const t = useTranslations("trains.wheel");
+  const tEligibility = useTranslations("trains.eligibility");
   const tNumberedSpin = useTranslations("trains.numberedSpin");
   const tEvent = useTranslations("eventEvidence");
   const locale = useLocale();
@@ -244,6 +274,7 @@ export function ConductorWheelModal({
           candidates,
           winner.memberId,
         ),
+        poolSize: candidates.length,
       }),
       {
         vsMinimum: (score, minimum) =>
@@ -252,8 +283,14 @@ export function ConductorWheelModal({
           t("share.eligibilityTpif", { score, sweetSpot }),
         tpifWithChance: (score, chance) =>
           t("share.eligibilityTpifWithChance", { score, chance }),
-        economicVictory: (score, chance) =>
-          t("share.eligibilityEconomicVictory", { score, chance }),
+        economicVictory: (score, chance, poolSize) =>
+          poolSize == null
+            ? t("share.eligibilityEconomicVictory", { score, chance })
+            : t("share.eligibilityEconomicVictoryPool", {
+                score,
+                chance,
+                count: poolSize,
+              }),
         vsLeaderboardRank: (rank, score, suffix) =>
           t("share.eligibilityVsLeaderboardRank", { rank, score, suffix }),
         vsLeaderboardScore: (score, suffix) =>
@@ -307,17 +344,26 @@ export function ConductorWheelModal({
               overcooked: t("share.overcooked"),
               pyrrhic: t("share.pyrrhic"),
               noMatch: t("share.noMatch"),
-              highFlyers: t("share.highFlyers"),
               highFlyersEmpty:
                 report.mode === "share"
                   ? t("share.highFlyersEmptyShare")
                   : t("share.highFlyersEmpty"),
-              leftHanging: t("share.leftHanging"),
               leftHangingEmpty: t("share.leftHangingEmpty"),
               andMore: (count) => t("share.andMore", { count }),
               distributionTitle: t("share.distributionTitle"),
               shareLineMarker: t("share.shareLineMarker"),
               medianMarker: t("share.medianMarker"),
+              highFlyersCount: (count) =>
+                t("share.highFlyersCount", { count }),
+              leftHangingCount: (count) =>
+                t("share.leftHangingCount", { count }),
+              dayLabel,
+              vsDayLabel: qualifiedVsDayLabel(
+                report.scoreDate,
+                locale,
+                t,
+                tEligibility,
+              ),
             },
             locale,
           )
@@ -325,6 +371,9 @@ export function ConductorWheelModal({
       const blob = await renderConductorWheelSharePngBlob({
         title: t("title"),
         dayLabel,
+        vsDayLabel: report
+          ? qualifiedVsDayLabel(report.scoreDate, locale, t, tEligibility)
+          : null,
         names: shareViewport.names,
         winnerIndex: shareViewport.winnerIndex,
         eligibilityLine: shareEligibilityLine,
@@ -396,6 +445,7 @@ export function ConductorWheelModal({
     scoreBoardTitle,
     report,
     t,
+    tEligibility,
   ]);
 
   const fireConfetti = useCallback(() => {

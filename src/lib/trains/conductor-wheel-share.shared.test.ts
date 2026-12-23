@@ -18,8 +18,10 @@ const labels = {
     `Prior-day VS ${score} — closest to ${sweetSpot}`,
   tpifWithChance: (score: string, chance: string) =>
     `Prior-day VS ${score} · ${chance} win chance`,
-  economicVictory: (score: string, chance: string) =>
-    `${score} · ${chance} equal odds`,
+  economicVictory: (score: string, chance: string, poolSize: number | null) =>
+    poolSize == null
+      ? `${score} · ${chance} equal odds`
+      : `${score} · ${chance} equal odds · ${poolSize} in the drawing pool`,
   vsLeaderboardRank: (rank: number, score: string, suffix: string) =>
     `#${rank} · ${score} ${suffix}`,
   vsLeaderboardScore: (score: string, suffix: string) => `${score} ${suffix}`,
@@ -78,10 +80,15 @@ describe("resolveWheelShareEligibility", () => {
       rule: { kind: "economic_victory" },
       winner: { memberId: "a", memberName: "Alpha", priorDayVsScore: 18_000_000 },
       winProbability: 1 / 40,
+      poolSize: 40,
     });
-    expect(eligibility).toMatchObject({ kind: "economic_victory", score: 18_000_000 });
+    expect(eligibility).toMatchObject({
+      kind: "economic_victory",
+      score: 18_000_000,
+      poolSize: 40,
+    });
     expect(formatWheelShareEligibilityLine(eligibility, labels, "en-US")).toBe(
-      "18M · 2.5% equal odds",
+      "18M · 2.5% equal odds · 40 in the drawing pool",
     );
     expect(
       wheelShareScoreBoard(

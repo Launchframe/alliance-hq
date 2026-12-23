@@ -8,6 +8,7 @@ import {
   type EconomicVictoryReport,
   type EconomicVictoryReportMember,
 } from "@/lib/trains/economic-victory-report.shared";
+import { formatVsShareWeekdayDate } from "@/lib/trains/vs-day-display.shared";
 
 const WIDTH = 1080;
 const FONT = "system-ui, -apple-system, Segoe UI, sans-serif";
@@ -20,14 +21,17 @@ export type EconomicVictoryReportImageLabels = {
   overcooked: string;
   pyrrhic: string;
   noMatch: string;
-  highFlyers: string;
   highFlyersEmpty: string;
-  leftHanging: string;
   leftHangingEmpty: string;
   andMore: (count: number) => string;
   distributionTitle: string;
   shareLineMarker: string;
   medianMarker: string;
+  highFlyersCount: (count: number) => string;
+  leftHangingCount: (count: number) => string;
+  /** Same weekday label as the wheel share image, e.g. Wednesday, Dec 23. */
+  dayLabel?: string | null;
+  vsDayLabel?: string | null;
 };
 
 function outcomeTone(outcome: EconomicVictoryOutcome): string {
@@ -68,55 +72,77 @@ function truncateName(ctx: CanvasRenderingContext2D, name: string, maxWidth: num
   return `${trimmed}…`;
 }
 
-function drawMemberList(
+function columnListHeight(count: number, extra: boolean): number {
+  const rows = Math.max(Math.min(count, LIST_CAP), 1);
+  return rows * 48 + (extra ? 40 : 16);
+}
+
+function drawMemberColumn(
   ctx: CanvasRenderingContext2D,
   input: {
     members: readonly EconomicVictoryReportMember[];
     locale: string;
     top: number;
+    left: number;
+    width: number;
+    height: number;
     accent: string;
+    emptyLabel: string;
     andMore: (count: number) => string;
   },
-): number {
+): void {
   const shown = input.members.slice(0, LIST_CAP);
   const extra = input.members.length - shown.length;
   const rowHeight = 48;
-  const listLeft = 90;
-  const listWidth = WIDTH - 180;
-  const listHeight = Math.max(shown.length, 1) * rowHeight + (extra > 0 ? 40 : 16);
   ctx.fillStyle = "rgba(22, 27, 34, 0.92)";
   ctx.strokeStyle = "rgba(48, 54, 61, 0.9)";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(listLeft, input.top, listWidth, listHeight, 22);
+  ctx.roundRect(input.left, input.top, input.width, input.height, 22);
   ctx.fill();
   ctx.stroke();
 
-  if (shown.length === 0) return input.top + listHeight + 20;
+  if (shown.length === 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#8b949e";
+    ctx.font = `500 22px ${FONT}`;
+    ctx.fillText(
+      truncateName(ctx, input.emptyLabel, input.width - 36),
+      input.left + input.width / 2,
+      input.top + 42,
+    );
+    return;
+  }
 
   shown.forEach((member, index) => {
     const textY = input.top + 16 + index * rowHeight + 26;
+    const scoreLabel = formatWheelShareScore(member.score, input.locale);
+    ctx.font = `700 24px ${FONT}`;
+    const scoreWidth = ctx.measureText(scoreLabel).width;
     ctx.textAlign = "left";
     ctx.fillStyle = "#e6edf3";
-    ctx.font = `600 28px ${FONT}`;
-    ctx.fillText(truncateName(ctx, member.memberName, listWidth - 220), listLeft + 28, textY);
-    ctx.textAlign = "right";
-    ctx.fillStyle = input.accent;
-    ctx.font = `700 26px ${FONT}`;
+    ctx.font = `600 24px ${FONT}`;
     ctx.fillText(
-      formatWheelShareScore(member.score, input.locale),
-      listLeft + listWidth - 28,
+      truncateName(ctx, member.memberName, input.width - scoreWidth - 56),
+      input.left + 20,
       textY,
     );
+    ctx.textAlign = "right";
+    ctx.fillStyle = input.accent;
+    ctx.font = `700 24px ${FONT}`;
+    ctx.fillText(scoreLabel, input.left + input.width - 20, textY);
   });
 
   if (extra > 0) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#8b949e";
-    ctx.font = `500 24px ${FONT}`;
-    ctx.fillText(input.andMore(extra), WIDTH / 2, input.top + listHeight - 16);
+    ctx.font = `500 22px ${FONT}`;
+    ctx.fillText(
+      input.andMore(extra),
+      input.left + input.width / 2,
+      input.top + input.height - 16,
+    );
   }
-  return input.top + listHeight + 20;
 }
 
 function drawDistributionChart(
@@ -134,10 +160,10 @@ function drawDistributionChart(
   const chartWidth = WIDTH - 180;
   const chartHeight = 340;
   const pad = { top: 56, right: 28, bottom: 52, left: 28 };
-  ctx.fillStyle = "#facc15";
-  ctx.font = `700 32px ${FONT}`;
+  ctx.fillStyle = "#8b949e";
+  ctx.font = `600 32px ${FONT}`;
   ctx.textAlign = "center";
-  ctx.fillText(input.title.toUpperCase(), WIDTH / 2, input.top);
+  ctx.fillText(input.title, WIDTH / 2, input.top);
 
   const boxTop = input.top + 18;
   ctx.fillStyle = "rgba(22, 27, 34, 0.92)";
@@ -238,20 +264,40 @@ function paintReport(
   ctx.textAlign = "center";
   ctx.fillStyle = "#8b949e";
   ctx.font = `600 34px ${FONT}`;
-  ctx.fillText(labels.title.toUpperCase(), WIDTH / 2, 88);
+  ctx.fillText(labels.title, WIDTH / 2, 78);
 
   ctx.fillStyle = "#f0f6fc";
   ctx.font = `700 42px ${FONT}`;
-  ctx.fillText(report.scoreDate, WIDTH / 2, 146);
+  ctx.fillText(
+    labels.dayLabel?.trim() || formatVsShareWeekdayDate(report.scoreDate, locale),
+    WIDTH / 2,
+    132,
+  );
 
-  let y = 214;
+  if (labels.vsDayLabel) {
+    ctx.fillStyle = "#8b949e";
+    ctx.font = `600 26px ${FONT}`;
+    ctx.fillText(labels.vsDayLabel, WIDTH / 2, 172);
+  }
+
+  let y = labels.vsDayLabel ? 236 : 206;
   if (report.match) {
     const percents = economicVictorySharePercents(report.match);
     const tone = outcomeTone(report.match.outcome);
-    ctx.fillStyle = tone;
+    const ours = `${percents.ours}%`;
+    const rest = ` vs ${percents.theirs}%`;
     ctx.font = `700 64px ${FONT}`;
-    ctx.fillText(`${percents.ours}% vs ${percents.theirs}%`, WIDTH / 2, y);
+    const oursWidth = ctx.measureText(ours).width;
+    const restWidth = ctx.measureText(rest).width;
+    const startX = WIDTH / 2 - (oursWidth + restWidth) / 2;
+    ctx.textAlign = "left";
+    ctx.fillStyle = tone;
+    ctx.fillText(ours, startX, y);
+    ctx.fillStyle = "#8b949e";
+    ctx.fillText(rest, startX + oursWidth, y);
     y += 56;
+    ctx.textAlign = "center";
+    ctx.fillStyle = tone;
     ctx.font = `700 40px ${FONT}`;
     ctx.fillText(outcomeLabel(labels, report.match.outcome), WIDTH / 2, y);
     y += 64;
@@ -272,45 +318,63 @@ function paintReport(
     top: y,
   });
 
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#facc15";
-  ctx.font = `700 32px ${FONT}`;
-  ctx.fillText(labels.highFlyers.toUpperCase(), WIDTH / 2, y);
-  y += 20;
-  if (report.highFlyers.length === 0) {
-    ctx.fillStyle = "#8b949e";
-    ctx.font = `500 26px ${FONT}`;
-    ctx.fillText(labels.highFlyersEmpty, WIDTH / 2, y + 28);
-    y += 64;
-  } else {
-    y = drawMemberList(ctx, {
-      members: report.highFlyers,
-      locale,
-      top: y,
-      accent: "#facc15",
-      andMore: labels.andMore,
-    });
-  }
+  const columnGap = 24;
+  const columnLeft = 70;
+  const columnWidth = (WIDTH - columnLeft * 2 - columnGap) / 2;
+  const rightLeft = columnLeft + columnWidth + columnGap;
+  const highExtra = report.highFlyers.length > LIST_CAP;
+  const hangingExtra = report.leftHanging.length > LIST_CAP;
+  const columnHeight = Math.max(
+    columnListHeight(report.highFlyers.length, highExtra),
+    columnListHeight(report.leftHanging.length, hangingExtra),
+  );
 
   ctx.textAlign = "center";
+  ctx.font = `700 28px ${FONT}`;
+  ctx.fillStyle = "#facc15";
+  ctx.fillText(
+    truncateName(
+      ctx,
+      labels.highFlyersCount(report.highFlyers.length),
+      columnWidth - 12,
+    ),
+    columnLeft + columnWidth / 2,
+    y,
+  );
   ctx.fillStyle = "#f0883e";
-  ctx.font = `700 32px ${FONT}`;
-  ctx.fillText(labels.leftHanging.toUpperCase(), WIDTH / 2, y);
-  y += 20;
-  if (report.leftHanging.length === 0) {
-    ctx.fillStyle = "#8b949e";
-    ctx.font = `500 26px ${FONT}`;
-    ctx.fillText(labels.leftHangingEmpty, WIDTH / 2, y + 28);
-    y += 56;
-  } else {
-    y = drawMemberList(ctx, {
-      members: report.leftHanging,
-      locale,
-      top: y,
-      accent: "#f0883e",
-      andMore: labels.andMore,
-    });
-  }
+  ctx.fillText(
+    truncateName(
+      ctx,
+      labels.leftHangingCount(report.leftHanging.length),
+      columnWidth - 12,
+    ),
+    rightLeft + columnWidth / 2,
+    y,
+  );
+  y += 18;
+  drawMemberColumn(ctx, {
+    members: report.highFlyers,
+    locale,
+    top: y,
+    left: columnLeft,
+    width: columnWidth,
+    height: columnHeight,
+    accent: "#facc15",
+    emptyLabel: labels.highFlyersEmpty,
+    andMore: labels.andMore,
+  });
+  drawMemberColumn(ctx, {
+    members: report.leftHanging,
+    locale,
+    top: y,
+    left: rightLeft,
+    width: columnWidth,
+    height: columnHeight,
+    accent: "#f0883e",
+    emptyLabel: labels.leftHangingEmpty,
+    andMore: labels.andMore,
+  });
+  y += columnHeight + 20;
 
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(139, 148, 158, 0.75)";

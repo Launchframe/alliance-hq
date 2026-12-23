@@ -27,6 +27,8 @@ export type ConductorWheelShareLeaderboardRow = {
 export type ConductorWheelShareImageInput = {
   title: string;
   dayLabel?: string | null;
+  /** Qualified VS day for the scores on this card, e.g. Day 1 ∙ Radar Training ∙ Dec 21, 2026. */
+  vsDayLabel?: string | null;
   names: string[];
   winnerIndex: number;
   eligibilityLine?: string | null;
@@ -296,6 +298,12 @@ export function renderConductorWheelShareCanvas(
     ctx.fillText(input.dayLabel, WIDTH / 2, 180);
   }
 
+  if (input.vsDayLabel) {
+    ctx.fillStyle = "#8b949e";
+    ctx.font = "600 26px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillText(input.vsDayLabel, WIDTH / 2, 220);
+  }
+
   const locale = input.locale ?? "en-US";
   const leaderboardRows = input.leaderboard?.rows ?? [];
   const showLeaderboard = leaderboardRows.length > 0;
@@ -305,7 +313,7 @@ export function renderConductorWheelShareCanvas(
     : { names: input.names, winnerIndex: input.winnerIndex };
 
   const itemHeight = showLeaderboard ? 108 : 132;
-  const reelTop = 240;
+  const reelTop = input.vsDayLabel ? 252 : 240;
   const reelWidth = 860;
   const reelLeft = (WIDTH - reelWidth) / 2;
   const reelHeight = itemHeight * reelNames.names.length;

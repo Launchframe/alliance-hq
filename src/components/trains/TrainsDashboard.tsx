@@ -38,6 +38,10 @@ import { renderConductorWheelSharePngBlob } from "@/lib/client/conductor-wheel-s
 import { renderEconomicVictoryReportPngBlob } from "@/lib/client/economic-victory-report-image.client";
 import { fetchEconomicVictoryShare } from "@/lib/client/economic-victory-share.client";
 import {
+  formatQualifiedVsDayLabel,
+  vsDayDisplayParts,
+} from "@/lib/trains/vs-day-display.shared";
+import {
   economicVictoryReportLine,
   type EconomicVictoryReport,
 } from "@/lib/trains/economic-victory-report.shared";
@@ -2820,6 +2824,7 @@ export function TrainsDashboard({
           winProbability: evShare
             ? winProbabilityFromTicketPool(evShare.pool, winner.memberId)
             : scoreProof.winProbability,
+          poolSize: evShare ? evShare.pool.length : null,
         }),
         {
           vsMinimum: (score, minimum) =>
@@ -2828,8 +2833,14 @@ export function TrainsDashboard({
             t("wheel.share.eligibilityTpif", { score, sweetSpot }),
           tpifWithChance: (score, chance) =>
             t("wheel.share.eligibilityTpifWithChance", { score, chance }),
-          economicVictory: (score, chance) =>
-            t("wheel.share.eligibilityEconomicVictory", { score, chance }),
+          economicVictory: (score, chance, poolSize) =>
+            poolSize == null
+              ? t("wheel.share.eligibilityEconomicVictory", { score, chance })
+              : t("wheel.share.eligibilityEconomicVictoryPool", {
+                  score,
+                  chance,
+                  count: poolSize,
+                }),
           vsLeaderboardRank: (rank, score, suffix) =>
             t("wheel.share.eligibilityVsLeaderboardRank", {
               rank,
@@ -2856,9 +2867,31 @@ export function TrainsDashboard({
               { economicShareLine: evShareLine },
             )?.rows ?? [])
           : [];
+      const vsDayParts = evShare
+        ? vsDayDisplayParts(evShare.report.scoreDate)
+        : null;
+      const vsDayLabel =
+        evShare && vsDayParts?.dayKey
+          ? formatQualifiedVsDayLabel(
+              evShare.report.scoreDate,
+              locale,
+              t(
+                `eligibility.vsWeekDays.${vsDayParts.dayKey}` as
+                  | "eligibility.vsWeekDays.radarTraining"
+                  | "eligibility.vsWeekDays.baseExpansion"
+                  | "eligibility.vsWeekDays.ageOfScience"
+                  | "eligibility.vsWeekDays.heroDay"
+                  | "eligibility.vsWeekDays.totalMobilization"
+                  | "eligibility.vsWeekDays.busterDay",
+              ),
+              ({ dayNumber, dayName, date }) =>
+                t("wheel.share.vsDayDisplay", { dayNumber, dayName, date }),
+            )
+          : null;
       const blob = await renderConductorWheelSharePngBlob({
         title: t("wheel.title"),
         dayLabel,
+        vsDayLabel,
         names: viewport.names,
         winnerIndex: viewport.winnerIndex,
         eligibilityLine,
@@ -2942,17 +2975,21 @@ export function TrainsDashboard({
               overcooked: t("wheel.share.overcooked"),
               pyrrhic: t("wheel.share.pyrrhic"),
               noMatch: t("wheel.share.noMatch"),
-              highFlyers: t("wheel.share.highFlyers"),
               highFlyersEmpty:
                 evShare.report.mode === "share"
                   ? t("wheel.share.highFlyersEmptyShare")
                   : t("wheel.share.highFlyersEmpty"),
-              leftHanging: t("wheel.share.leftHanging"),
               leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
               andMore: (count) => t("wheel.share.andMore", { count }),
               distributionTitle: t("wheel.share.distributionTitle"),
               shareLineMarker: t("wheel.share.shareLineMarker"),
               medianMarker: t("wheel.share.medianMarker"),
+              highFlyersCount: (count) =>
+                t("wheel.share.highFlyersCount", { count }),
+              leftHangingCount: (count) =>
+                t("wheel.share.leftHangingCount", { count }),
+              dayLabel,
+              vsDayLabel,
             },
             locale,
           )

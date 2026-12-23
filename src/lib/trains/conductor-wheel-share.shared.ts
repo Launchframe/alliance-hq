@@ -37,6 +37,8 @@ export type WheelShareEligibility =
       score: number;
       /** Equal-odds raffle chance in (0, 1]. */
       winProbability: number | null;
+      /** Commanders who cleared the fair-share / median line. */
+      poolSize: number | null;
     }
   | null;
 
@@ -94,6 +96,8 @@ export function resolveWheelShareEligibility(input: {
   /** Explicit scoreboard rank among alliance VS/VR scores (1-based). */
   leaderboardRank?: number | null;
   winProbability?: number | null;
+  /** Economic Victory drawing-pool size, when known. */
+  poolSize?: number | null;
 }): WheelShareEligibility {
   const score =
     input.winner.priorDayVsScore != null && input.winner.priorDayVsScore > 0
@@ -118,6 +122,12 @@ export function resolveWheelShareEligibility(input: {
       winProbability:
         winProbability != null && Number.isFinite(winProbability)
           ? winProbability
+          : null,
+      poolSize:
+        input.poolSize != null &&
+        Number.isFinite(input.poolSize) &&
+        input.poolSize > 0
+          ? Math.trunc(input.poolSize)
           : null,
     };
   }
@@ -170,7 +180,11 @@ export type WheelShareEligibilityLabels = {
   vsMinimum: (score: string, minimum: string) => string;
   tpif: (score: string, sweetSpot: string) => string;
   tpifWithChance: (score: string, chance: string) => string;
-  economicVictory: (score: string, chance: string) => string;
+  economicVictory: (
+    score: string,
+    chance: string,
+    poolSize: number | null,
+  ) => string;
   vsLeaderboardRank: (rank: number, score: string, suffix: string) => string;
   vsLeaderboardScore: (score: string, suffix: string) => string;
 };
@@ -210,6 +224,7 @@ export function formatWheelShareEligibilityLine(
         eligibility.winProbability != null && eligibility.winProbability > 0
           ? formatWheelShareWinChance(eligibility.winProbability, locale)
           : (0).toLocaleString(locale, { style: "percent", maximumFractionDigits: 0 }),
+        eligibility.poolSize,
       );
     case "vs_leaderboard":
       if (eligibility.rank != null && eligibility.rank >= 1) {
