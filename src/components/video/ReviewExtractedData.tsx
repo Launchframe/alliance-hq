@@ -468,6 +468,9 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
   const [opponentServer, setOpponentServer] = useState("");
   const [opponentTag, setOpponentTag] = useState("");
   const [opponentName, setOpponentName] = useState("");
+  const [opponentLockedFromMatchup, setOpponentLockedFromMatchup] =
+    useState(false);
+  const [opponentUnlockEdit, setOpponentUnlockEdit] = useState(false);
   const [matchOursTotal, setMatchOursTotal] = useState<number | null>(null);
   const [matchTheirsTotal, setMatchTheirsTotal] = useState<number | null>(
     null,
@@ -773,6 +776,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
     useState<VsVideoContext | null>(null);
   const tEvidence = useTranslations("vsPerformance.videoEvidence");
   const tVp = useTranslations("vsPerformance");
+  const tReport = useTranslations("vsPerformance.report");
 
   function requestVsContextChange(next: VsVideoContext) {
     const evidence = vsEvidenceController.state?.evidence;
@@ -1073,6 +1077,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
           };
           expectedRowCount?: number | null;
           vsEvidence?: VsVideoEvidenceResponse | null;
+          weekOpponent?: {
+            opponentName: string | null;
+            opponentTag: string | null;
+            opponentServer: number | null;
+          } | null;
           shadowPassInFlight?: boolean;
           devShadowUx?: {
             forceInadequate?: boolean;
@@ -1277,9 +1286,36 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 : data.job?.recordedDate ? coerceVsPerformanceRecordedDate(data.job.recordedDate, storedPeriod) : defaultVsPerformanceRecordedDate(storedPeriod));
           }
           setMatchOutcome(ocrHeader.outcome);
-          setOpponentServer(ocrHeader.opponentServer);
-          setOpponentTag(ocrHeader.opponentTag);
-          setOpponentName(ocrHeader.opponentName);
+          const weekOpp = data.weekOpponent;
+          const useWeekOpp =
+            loadedIsVs &&
+            weekOpp &&
+            (weekOpp.opponentName ||
+              weekOpp.opponentTag ||
+              weekOpp.opponentServer != null);
+          if (useWeekOpp && weekOpp) {
+            setOpponentServer(
+              weekOpp.opponentServer != null
+                ? String(weekOpp.opponentServer)
+                : "",
+            );
+            setOpponentTag(weekOpp.opponentTag ?? "");
+            setOpponentName(weekOpp.opponentName ?? "");
+            setOpponentLockedFromMatchup(true);
+            setOpponentUnlockEdit(false);
+          } else {
+            setOpponentServer(ocrHeader.opponentServer);
+            setOpponentTag(ocrHeader.opponentTag);
+            setOpponentName(ocrHeader.opponentName);
+            setOpponentLockedFromMatchup(Boolean(
+              loadedIsVs &&
+                weekOpp &&
+                (weekOpp.opponentName ||
+                  weekOpp.opponentTag ||
+                  weekOpp.opponentServer != null),
+            ));
+            setOpponentUnlockEdit(false);
+          }
         }
         setDraftRestored(restored.restored);
         markAutosaveReady(draftDirtyVersionRef.current, restored.savedAt);
@@ -3889,6 +3925,34 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
             <span className="mb-1 block text-hq-fg-muted">
               {t("opponentSection")}
             </span>
+            {isVsPerformanceTarget &&
+            opponentLockedFromMatchup &&
+            !opponentUnlockEdit ? (
+              <div
+                className="mb-3 rounded-lg border border-hq-border bg-hq-surface px-3 py-2"
+                data-testid="vs-opponent-locked"
+              >
+                <p className="text-sm font-medium text-hq-fg">
+                  {tReport("opponentLocked")}
+                </p>
+                <p className="mt-1 text-xs text-hq-fg-muted">
+                  {tReport("opponentHint")}
+                </p>
+                <p className="mt-2 text-sm text-hq-fg">
+                  {[opponentTag, opponentName, opponentServer]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-medium text-hq-accent hover:underline"
+                  onClick={() => setOpponentUnlockEdit(true)}
+                  data-testid="vs-opponent-change"
+                >
+                  {tReport("opponentChange")}
+                </button>
+              </div>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="block text-sm">
                 <span className="mb-1 block text-hq-fg-muted">
@@ -3917,6 +3981,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                   type="text"
                   inputMode="numeric"
                   value={opponentServer}
+                  readOnly={
+                    isVsPerformanceTarget &&
+                    opponentLockedFromMatchup &&
+                    !opponentUnlockEdit
+                  }
                   onChange={(e) => {
                     markDraftDirty();
                     setOpponentServer(e.target.value);
@@ -3933,6 +4002,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 <input
                   type="text"
                   value={opponentTag}
+                  readOnly={
+                    isVsPerformanceTarget &&
+                    opponentLockedFromMatchup &&
+                    !opponentUnlockEdit
+                  }
                   onChange={(e) => {
                     markDraftDirty();
                     setOpponentTag(e.target.value);
@@ -3949,6 +4023,11 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
                 <input
                   type="text"
                   value={opponentName}
+                  readOnly={
+                    isVsPerformanceTarget &&
+                    opponentLockedFromMatchup &&
+                    !opponentUnlockEdit
+                  }
                   onChange={(e) => {
                     markDraftDirty();
                     setOpponentName(e.target.value);

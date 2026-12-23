@@ -11,6 +11,7 @@ import { VsMatchupResults } from "@/components/vs-performance/VsMatchupResults";
 import { VsMemberPerformance } from "@/components/vs-performance/VsMemberPerformance";
 import { VsScreenshotCapture } from "@/components/vs-performance/VsScreenshotCapture";
 import { VsSpreadsheetImportDialog } from "@/components/vs-performance/VsSpreadsheetImportDialog";
+import { VsPerformanceReport } from "@/components/vs-performance/VsPerformanceReport";
 import { WeeklyPriceIsFreightPodium } from "@/components/vs-performance/WeeklyPriceIsFreightPodium";
 import { WeeklyVsPlan } from "@/components/vs-performance/WeeklyVsPlan";
 import { useFeedback } from "@/components/feedback";
@@ -126,7 +127,12 @@ export function VsPerformanceClient({
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<"native" | "ashed">("native");
   const viewParam = searchParams.get("view");
-  const pageView = viewParam === "podium" ? "podium" : "scores";
+  const pageView =
+    viewParam === "podium"
+      ? "podium"
+      : viewParam === "report" && canViewMembers
+        ? "report"
+        : "scores";
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [captureOpen, setCaptureOpen] = useState(false);
   const [spreadsheetOpen, setSpreadsheetOpen] = useState(false);
@@ -162,7 +168,7 @@ export function VsPerformanceClient({
   });
 
   const setPageView = useCallback(
-    (next: "scores" | "podium") => {
+    (next: "scores" | "podium" | "report") => {
       if (navLocked || next === pageView) return;
       const params = new URLSearchParams(searchParams.toString());
       if (next === "scores") params.delete("view");
@@ -278,6 +284,7 @@ export function VsPerformanceClient({
       );
       const params = new URLSearchParams(searchParams.toString());
       params.set("week", next);
+      params.delete("page");
       router.push(`${pathname}?${params.toString()}`);
     },
     [navLocked, weekStart, searchParams, router, pathname],
@@ -577,6 +584,19 @@ export function VsPerformanceClient({
             >
               {t("views.podium")}
             </button>
+            {canViewMembers ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={pageView === "report"}
+              onClick={() => setPageView("report")}
+              disabled={navLocked}
+              className={tabCls(pageView === "report")}
+              data-testid="vs-view-report"
+            >
+              {t("report.view")}
+            </button>
+            ) : null}
           </div>
 
           {pageView === "podium" ? (
@@ -588,6 +608,15 @@ export function VsPerformanceClient({
             ) : (
               <p className="text-sm text-hq-fg-muted">{t("podium.noData")}</p>
             )
+          ) : pageView === "report" && canViewMembers ? (
+            <VsPerformanceReport
+              key={`${payload.contextScope}:${payload.weekStart}`}
+              payload={payload}
+              canEdit={payload.canEdit}
+              navBusy={navLocked}
+              reportDay={searchParams.get("reportDay")}
+              reportScope={searchParams.get("reportScope")}
+            />
           ) : (
             <>
               <details

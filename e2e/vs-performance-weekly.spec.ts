@@ -363,6 +363,20 @@ test.describe("VS weekly planner UI", () => {
     }
   });
 
+  test("report view opens with day picker and export actions", async ({
+    page,
+  }) => {
+    const scenario = await createNativeVsScenario(getE2eSql());
+    await page.context().addCookies(playwrightAuthCookies(scenario.officer));
+    await page.goto("/en-US/vs-performance?view=report");
+    await expect(page.getByTestId("vs-report-view")).toBeVisible();
+    await expect(page.getByTestId("vs-report-week")).toBeVisible();
+    await expect(page.getByTestId("vs-report-download-pdf")).toBeVisible();
+    await expect(page.getByTestId("vs-report-share")).toBeVisible();
+    await page.getByTestId("vs-report-week").click();
+    await expect(page.getByTestId("vs-report-week-strip")).toBeVisible();
+  });
+
   test("past week days are protected and cannot be edited", async ({
     page,
   }) => {
