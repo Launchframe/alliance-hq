@@ -256,8 +256,15 @@ test("month toolbar Event results opens configuration", async ({
   await gotoTrains(page, fixture);
   await waitForTrainsReady(page);
 
-  await page.getByRole("tab", { name: /^month$/i }).click();
-  await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+  // Month tab clicks can land before hydration and get discarded.
+  await expect(async () => {
+    if (!(await page.getByTestId("trains-month-toolbar").isVisible())) {
+      await page.getByRole("tab", { name: /^month$/i }).click();
+    }
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 20_000 });
 
   // Select a day cell (pointer down/up commits a single-day selection) so the
   // palette is enabled.

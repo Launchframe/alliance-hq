@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   resolveWheelBlockedReseedPoolType,
+  shouldShowEconomicVictorySaveDayCta,
   shouldShowWheelBlockedLeadTimeLink,
   shouldShowWheelBlockedManualPick,
   wheelBlockedReseedLabelKey,
@@ -159,5 +160,33 @@ describe("wheelBlockedVsBodyKey", () => {
         candidateKind: "vs",
       }),
     ).toBe("wheelBlocked.noVsScores");
+  });
+
+  it("uses fair-share empty copy for EV share-line blocks", () => {
+    expect(
+      wheelBlockedVsBodyKey({
+        code: "NO_WHEEL_CANDIDATES",
+        candidateKind: "vs",
+        spinBlockReason: "economic_victory_none_at_share",
+      }),
+    ).toBe("economicVictory.emptySharePool");
+  });
+});
+
+describe("shouldShowEconomicVictorySaveDayCta", () => {
+  it("is true only for the EV share-line empty block", () => {
+    expect(
+      shouldShowEconomicVictorySaveDayCta({
+        code: "NO_WHEEL_CANDIDATES",
+        candidateKind: "vs",
+        spinBlockReason: "economic_victory_none_at_share",
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowEconomicVictorySaveDayCta({
+        code: "NO_WHEEL_CANDIDATES",
+        candidateKind: "vs",
+      }),
+    ).toBe(false);
   });
 });

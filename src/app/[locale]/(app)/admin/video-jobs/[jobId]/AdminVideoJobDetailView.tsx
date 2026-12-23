@@ -5,6 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { VideoJobDiagnosticsPanel } from "@/components/admin/VideoJobDiagnosticsPanel";
+import {
+  VideoJobInspectLifecycleBar,
+  type VideoJobInspectLifecycle,
+} from "@/components/video/VideoJobInspectLifecycleBar";
 import { FormattedDateTime } from "@/components/timezone/TimezoneProvider";
 import { Link } from "@/i18n/navigation";
 import type { VideoProcessTimings } from "@/lib/analytics/video-pipeline";
@@ -38,6 +42,7 @@ type JobDetail = {
   status: string;
   fileName: string | null;
   scoreTarget: string | null;
+  recordedDate?: string | null;
   frameCount: number | null;
   errorMessage: string | null;
   createdAt: string;
@@ -149,6 +154,8 @@ type DetailResponse = {
   groupPasses?: GroupPass[];
   groupInfo?: GroupInfo | null;
   rosterTesseractEval?: unknown;
+  /** Present on the alliance tools inspect console so processors can act. */
+  lifecycle?: VideoJobInspectLifecycle;
 };
 
 type TabId = "frames" | "parse" | "timings" | "diagnostics";
@@ -778,6 +785,19 @@ export function AdminVideoJobDetailView({
           )}
         </div>
       </div>
+
+      {data.lifecycle ? (
+        <VideoJobInspectLifecycleBar
+          job={{
+            id: job.id,
+            status: job.status,
+            scoreTarget: job.scoreTarget,
+            recordedDate: job.recordedDate,
+          }}
+          lifecycle={data.lifecycle}
+          onChanged={loadDetail}
+        />
+      ) : null}
 
       <div className="grid gap-3 rounded-xl border border-hq-border bg-hq-surface p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>

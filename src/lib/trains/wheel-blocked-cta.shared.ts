@@ -85,6 +85,7 @@ export function shouldShowWheelBlockedLeadTimeLink(
     details.code === "NO_WHEEL_CANDIDATES" &&
     details.candidateKind === "vs" &&
     details.spinBlockReason !== "day_spin_exhausted" &&
+    details.spinBlockReason !== "economic_victory_none_at_share" &&
     (details.leadDays ?? 0) > 0
   );
 }
@@ -92,12 +93,16 @@ export function shouldShowWheelBlockedLeadTimeLink(
 export type WheelBlockedVsBodyKey =
   | "wheelBlocked.noVsScores"
   | "wheelBlocked.requiresVsScores"
-  | "wheelBlocked.requiresVsScoresWithLeadTime";
+  | "wheelBlocked.requiresVsScoresWithLeadTime"
+  | "economicVictory.emptySharePool";
 
 /** Body copy key for missing-VS wheel blocks (score day + optional lead time). */
 export function wheelBlockedVsBodyKey(
   details: TrainRollErrorDetails,
 ): WheelBlockedVsBodyKey {
+  if (details.spinBlockReason === "economic_victory_none_at_share") {
+    return "economicVictory.emptySharePool";
+  }
   if (details.scoreDate && (details.leadDays ?? 0) > 0) {
     return "wheelBlocked.requiresVsScoresWithLeadTime";
   }
@@ -105,4 +110,15 @@ export function wheelBlockedVsBodyKey(
     return "wheelBlocked.requiresVsScores";
   }
   return "wheelBlocked.noVsScores";
+}
+
+/** Offer repainting the day to R3 lottery when EV fair-share pool is empty. */
+export function shouldShowEconomicVictorySaveDayCta(
+  details: TrainRollErrorDetails,
+): boolean {
+  return (
+    details.code === "NO_WHEEL_CANDIDATES" &&
+    details.candidateKind === "vs" &&
+    details.spinBlockReason === "economic_victory_none_at_share"
+  );
 }

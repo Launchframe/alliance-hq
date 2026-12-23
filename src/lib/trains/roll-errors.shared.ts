@@ -20,7 +20,9 @@ export type WheelCandidateKind = "vs" | "vr" | "event" | "donation" | "thp";
 export type TrainRollSpinBlockReason =
   | "day_spin_exhausted"
   /** Spin Again with nobody left after excluding today's draft / day draws. */
-  | "spin_again_last_remaining";
+  | "spin_again_last_remaining"
+  /** Economic Victory share-line pool empty — offer save-day R3 lottery. */
+  | "economic_victory_none_at_share";
 
 export type TrainRollErrorDetails = {
   code: TrainRollErrorCode;

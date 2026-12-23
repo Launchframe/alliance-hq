@@ -17,6 +17,7 @@ import type { TrainRollErrorDetails } from "@/lib/trains/roll-errors.shared";
 import type { PoolType } from "@/lib/trains/types";
 import {
   resolveWheelBlockedReseedPoolType,
+  shouldShowEconomicVictorySaveDayCta,
   shouldShowWheelBlockedLeadTimeLink,
   shouldShowWheelBlockedManualPick,
   wheelBlockedReseedLabelKey,
@@ -58,6 +59,8 @@ type Props = {
   /** Spin a 1..N numbered fallback wheel when Top-N scores are missing. */
   onSpinNumbered?: () => void;
   onSyncRoster?: () => void;
+  /** EV fair-share empty: repaint day as R3 lottery (save day). */
+  onSwitchToSaveDay?: () => void;
 };
 
 const EVENT_BODY_KEYS: Partial<Record<TrainRollErrorDetails["code"], string>> = {
@@ -134,7 +137,10 @@ function primaryLinkCta(
     return { href: "/members", labelKey: "wheelBlocked.goToMembers" };
   }
   if (details.code === "NO_WHEEL_CANDIDATES" && details.candidateKind === "vs") {
-    if (details.spinBlockReason === "day_spin_exhausted") {
+    if (
+      details.spinBlockReason === "day_spin_exhausted" ||
+      details.spinBlockReason === "economic_victory_none_at_share"
+    ) {
       return null;
     }
     return {
@@ -208,6 +214,7 @@ export function WheelBlockedDialog({
   onRetrySpin,
   onSpinNumbered,
   onSyncRoster,
+  onSwitchToSaveDay,
 }: Props) {
   const t = useTranslations("trains");
   const tEvent = useTranslations("eventEvidence");
@@ -248,8 +255,14 @@ export function WheelBlockedDialog({
     canPickManually &&
     shouldShowWheelBlockedManualPick(details) &&
     onPickManually != null;
+  const showSaveDayCta =
+    shouldShowEconomicVictorySaveDayCta(details) &&
+    onSwitchToSaveDay != null;
   const showRetry =
-    showRetrySpinCta(details) && onRetrySpin != null && !showReseed;
+    showRetrySpinCta(details) &&
+    onRetrySpin != null &&
+    !showReseed &&
+    !showSaveDayCta;
 
   const bodyParams =
     details.code === "NO_WHEEL_CANDIDATES" && details.candidateKind === "vs"
@@ -418,6 +431,21 @@ export function WheelBlockedDialog({
             >
               {t(linkCta.labelKey)}
             </Link>
+          ) : null}
+
+          {showSaveDayCta ? (
+            <button
+              type="button"
+              disabled={dialogBusy}
+              onClick={() => {
+                onClose();
+                onSwitchToSaveDay();
+              }}
+              className="rounded-lg bg-hq-success px-4 py-2 text-sm font-medium text-white hover:bg-hq-success-hover disabled:opacity-50"
+              data-testid="trains-wheel-blocked-ev-save-day"
+            >
+              {t("economicVictory.emptySharePoolCta")}
+            </button>
           ) : null}
 
           {showReseed ? (

@@ -81,12 +81,15 @@ import {
   type TrainsHotkeyActionId,
 } from "@/lib/hotkeys/trains-hotkeys.shared";
 import { WheelBlockedDialog } from "@/components/trains/WheelBlockedDialog";
+import { EconomicVictoryMissingOpponentDialog } from "@/components/trains/EconomicVictoryMissingOpponentDialog";
 import {
   TrainEligibilityDialog,
   type PoolDetailsOption,
 } from "@/components/trains/TrainEligibilityDialog";
 import { TrainSpinSourcePanel } from "@/components/trains/TrainSpinSourcePanel";
 import { TrainMonthCalendar } from "@/components/trains/TrainMonthCalendar";
+import { MonthPaintLeaveProvider } from "@/components/trains/MonthPaintLeave";
+import { MonthPaintLeaveBridge } from "@/components/trains/MonthPaintLeaveBridge";
 import {
   formatTrainReadyMessage,
   shouldAnnounceTrainLockForDate,
@@ -386,6 +389,9 @@ export function TrainsDashboard({
   const viewedWeekStartRef = useRef(openingWeek.weekStart);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
   const scheduleViewRef = useRef(scheduleView);
+  const monthPaintLeaveRequestRef = useRef<(action: () => void) => void>(
+    (action) => action(),
+  );
   const initialMonthKey = getMonthKey(initial.today);
   const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
     monthKey: initialMonthKey,
@@ -464,6 +470,10 @@ export function TrainsDashboard({
     useState(false);
   const requestConductorSpinRef = useRef<() => void>(() => {});
   const [wheelBlockedRole, setWheelBlockedRole] = useState<
+    "conductor" | "vip"
+  >("conductor");
+  const [evMissingOpponentOpen, setEvMissingOpponentOpen] = useState(false);
+  const [evMissingOpponentRole, setEvMissingOpponentRole] = useState<
     "conductor" | "vip"
   >("conductor");
   const [shareExportBusy, setShareExportBusy] = useState(false);
@@ -884,19 +894,21 @@ export function TrainsDashboard({
   );
 
   const goToToday = useCallback(() => {
-    const today = data.today;
-    selectDate(today);
-    // An explicit ?date= wins over the stale-lock default. Keep Next's history
-    // state so this updates the URL for the next full load without remounting.
-    const params = new URLSearchParams(window.location.search);
-    params.set("date", today);
-    const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
-    window.history.replaceState(window.history.state, "", nextUrl);
-    if (scheduleView === "month") {
-      void fetchMonth(getMonthKey(today));
-      return;
-    }
-    void fetchWeek(getTrainWeekStart(today, trainWeekConfig));
+    monthPaintLeaveRequestRef.current(() => {
+      const today = data.today;
+      selectDate(today);
+      // An explicit ?date= wins over the stale-lock default. Keep Next's history
+      // state so this updates the URL for the next full load without remounting.
+      const params = new URLSearchParams(window.location.search);
+      params.set("date", today);
+      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+      window.history.replaceState(window.history.state, "", nextUrl);
+      if (scheduleView === "month") {
+        void fetchMonth(getMonthKey(today));
+        return;
+      }
+      void fetchWeek(getTrainWeekStart(today, trainWeekConfig));
+    });
   }, [data.today, fetchMonth, fetchWeek, scheduleView, selectDate, trainWeekConfig]);
 
   const isOnTodayView = useMemo(() => {
@@ -916,15 +928,17 @@ export function TrainsDashboard({
 
   const handleScheduleViewChange = useCallback(
     (view: ScheduleView) => {
-      setScheduleView(view);
-      if (view === "month") {
-        walkthroughRef.current?.emitAction({ type: "schedule-view-month" });
-        void fetchMonth(getMonthKey(selectedDateRef.current));
-        return;
-      }
-      void fetchWeek(
-        getTrainWeekStart(selectedDateRef.current, trainWeekConfig),
-      );
+      monthPaintLeaveRequestRef.current(() => {
+        setScheduleView(view);
+        if (view === "month") {
+          walkthroughRef.current?.emitAction({ type: "schedule-view-month" });
+          void fetchMonth(getMonthKey(selectedDateRef.current));
+          return;
+        }
+        void fetchWeek(
+          getTrainWeekStart(selectedDateRef.current, trainWeekConfig),
+        );
+      });
     },
     [fetchMonth, fetchWeek, trainWeekConfig],
   );
@@ -1497,6 +1511,7 @@ export function TrainsDashboard({
       acknowledgePollFallback?: boolean;
       confirmSkipLastAndReseed?: boolean;
       numberedFallback?: boolean;
+      acknowledgeMissingOpponent?: boolean;
     },
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
@@ -1506,10 +1521,27 @@ export function TrainsDashboard({
     setError(null);
     setWheelBlocked(null);
     setPollFallbackConfirm(null);
-    setRollingRole(role);
     try {
       const eventRule =
         role === "vip" ? selectedVipRule : selectedConductorRule;
+      if (
+        eventRule?.kind === "economic_victory" &&
+        !options?.acknowledgeMissingOpponent
+      ) {
+        const statusRes = await coverageFetch(
+          `/api/trains/economic-victory/match-status?date=${encodeURIComponent(selectedDate)}`,
+        );
+        const statusBody = (await statusRes.json().catch(() => null)) as {
+          opponentPresent?: boolean;
+        } | null;
+        if (statusRes.ok && statusBody?.opponentPresent !== true) {
+          setEvMissingOpponentRole(role);
+          setEvMissingOpponentOpen(true);
+          return;
+        }
+      }
+      if (rollingRole || reseedingPool || conductorLockBusy) return;
+      setRollingRole(role);
       let eventCandidates: RollCandidate[] | null = null;
       let eventFallbackCount = 0;
       const requestBody: Record<string, unknown> = {
@@ -2881,7 +2913,10 @@ export function TrainsDashboard({
               pyrrhic: t("wheel.share.pyrrhic"),
               noMatch: t("wheel.share.noMatch"),
               highFlyers: t("wheel.share.highFlyers"),
-              highFlyersEmpty: t("wheel.share.highFlyersEmpty"),
+              highFlyersEmpty:
+                evShare.report.mode === "share"
+                  ? t("wheel.share.highFlyersEmptyShare")
+                  : t("wheel.share.highFlyersEmpty"),
               leftHanging: t("wheel.share.leftHanging"),
               leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
               andMore: (count) => t("wheel.share.andMore", { count }),
@@ -3536,7 +3571,7 @@ export function TrainsDashboard({
   ]);
 
   // VS video upload only — VR prerequisites must not get this uploader.
-  // Prefer Finalize / View video job when a pending job already covers the day.
+  // Prefer Finalize / Video Queue when a pending job already covers the day.
   const inlineScoreUpload =
     selectedPendingVsVideo == null &&
     selectedDate === data.today &&
@@ -3555,6 +3590,8 @@ export function TrainsDashboard({
     ) : null;
 
   return (
+    <MonthPaintLeaveProvider>
+    <MonthPaintLeaveBridge requestRef={monthPaintLeaveRequestRef} />
     <TrainsWalkthroughProvider
       active={walkthroughOpen}
       contextRef={walkthroughRef}
@@ -3746,9 +3783,12 @@ export function TrainsDashboard({
                   value={selectedTrack}
                   data-testid="trains-track-switch"
                   className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
-                  onChange={(event) =>
-                    selectDate(selectedDate, parseTrainTrack(event.target.value))
-                  }
+                  onChange={(event) => {
+                    const nextTrack = parseTrainTrack(event.target.value);
+                    monthPaintLeaveRequestRef.current(() => {
+                      selectDate(selectedDate, nextTrack);
+                    });
+                  }}
                 >
                   <option value={1}>{t("tracks.weekRow", { n: 1 })}</option>
                   <option value={2}>{t("tracks.weekRow", { n: 2 })}</option>
@@ -5012,6 +5052,48 @@ export function TrainsDashboard({
         }
         canSyncRoster={showWheelRosterSync}
         onSyncRoster={() => void handleRosterSync()}
+        onSwitchToSaveDay={() => {
+          void paintDates([selectedDate], {
+            conductorRule: {
+              kind: "rank_pool",
+              pool: "r3",
+              draw: "wheel",
+            },
+          });
+        }}
+      />
+
+      <EconomicVictoryMissingOpponentDialog
+        open={evMissingOpponentOpen}
+        busy={rollingRole != null}
+        uploadHref={missingScoresSpinCta.href}
+        onClose={() => setEvMissingOpponentOpen(false)}
+        onContinueAnyway={() => {
+          setEvMissingOpponentOpen(false);
+          void runRollRef.current(evMissingOpponentRole, {
+            acknowledgeMissingOpponent: true,
+          });
+        }}
+        onSaveTotals={async ({ ourScore, opponentScore }) => {
+          const res = await coverageFetch(
+            "/api/trains/economic-victory/day-totals",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                trainDate: selectedDate,
+                ourScore,
+                opponentScore,
+              }),
+            },
+          );
+          if (!res.ok) return false;
+          setEvMissingOpponentOpen(false);
+          void runRollRef.current(evMissingOpponentRole, {
+            acknowledgeMissingOpponent: true,
+          });
+          return true;
+        }}
       />
 
       <TrainEligibilityDialog
@@ -5340,5 +5422,6 @@ export function TrainsDashboard({
       />
     </div>
     </TrainsWalkthroughProvider>
+    </MonthPaintLeaveProvider>
   );
 }
