@@ -278,6 +278,10 @@ test.describe("Economic Victory share-line spin", () => {
 
     await page.getByTestId("trains-wheel-blocked-ev-save-day").click();
     await expect(page.getByTestId("trains-wheel-blocked-body")).toHaveCount(0);
+    // Save-day closes the dialog before the schedule repaint finishes.
+    await expect(page.getByText("R3 lottery").first()).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByTestId("trains-guided-primary-cta")).toBeVisible({
       timeout: 20_000,
     });
