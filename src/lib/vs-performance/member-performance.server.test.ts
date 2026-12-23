@@ -12,10 +12,24 @@ vi.mock("@/lib/vs-compliance/evidence.server", async () => ({
   loadComplianceStateVersion: state.version,
 }));
 vi.mock("@/lib/vs-compliance/repository.server", () => ({ computeComplianceRows: state.compute }));
+vi.mock("@/lib/vs-performance/policy-attention.server", () => ({
+  enrichMemberRowsWithPolicyAttention: async (
+    _allianceId: string,
+    _weekStart: string,
+    rows: unknown[],
+  ) => rows,
+}));
 vi.mock("@/lib/db", async () => {
   const schema = await import("@/lib/db/schema");
   const results = [[{ memberId: "persisted-former" }]];
-  const chain = (rows: unknown[]) => Object.assign(Promise.resolve(rows), { from: () => chain(rows), where: () => chain(rows), innerJoin: () => chain(rows) });
+  const chain = (rows: unknown[]) =>
+    Object.assign(Promise.resolve(rows), {
+      from: () => chain(rows),
+      where: () => chain(rows),
+      innerJoin: () => chain(rows),
+      limit: () => chain(rows),
+      orderBy: () => chain(rows),
+    });
   return {
     schema,
     getDb: () => ({

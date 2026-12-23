@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   listActiveAllianceMembersForPool: vi.fn(),
   resolveRollDayConfig: vi.fn(),
   getConductorRecord: vi.fn(),
+  listDayConfigsForWeek: vi.fn(),
   loadTrainPaintInputs: vi.fn(),
   prepareTrainPaints: vi.fn(),
   commitTrainPaints: vi.fn(),
@@ -82,6 +83,7 @@ vi.mock("@/lib/trains/day-config-resolve.server", () => ({
 }));
 vi.mock("@/lib/trains/repository", () => ({
   getConductorRecord: mocks.getConductorRecord,
+  listDayConfigsForWeek: mocks.listDayConfigsForWeek,
 }));
 vi.mock("@/lib/vs-performance/weekly-plan.repository.server", () => ({
   loadVsWeekPlan: mocks.loadVsWeekPlan,
@@ -243,6 +245,7 @@ beforeEach(() => {
   mocks.getConductorRecord.mockImplementation(
     async (_a: string, date: string) => records.get(date) ?? null,
   );
+  mocks.listDayConfigsForWeek.mockResolvedValue([]);
   mocks.prepareTrainPaints.mockImplementation(
     async (_a: string, patches: { date: string; conductorRule?: ConductorRule | null }[]) =>
       patches.map((patch) => {
@@ -446,6 +449,55 @@ describe("previewVsWeekPlan", () => {
     );
     const change = preview.changes.find((c) => c.scoreDate === "2026-09-24");
     expect(change?.clearConductorName).toBe("Gone Member");
+  });
+
+  it("keeps the After strip on the current rule when a date is not painted", async () => {
+    const saved = defaultDays();
+    mocks.loadVsWeekPlan.mockResolvedValue(planRow(saved));
+    dayConfig.set(trainDates[0]!, R3);
+    const preview = await previewVsWeekPlan(actor, draft(saved), 2, scope());
+    const week = preview.trainWeeks.find((entry) =>
+      entry.days.some((day) => day.date === trainDates[0]),
+    );
+    const mondayTrain = week?.days.find((day) => day.date === trainDates[0]);
+    expect(mondayTrain?.before).toEqual(R3);
+    expect(mondayTrain?.after).toEqual(R3);
+  });
+
+  it("does not baseline-paint train dates owned by the following VS week", async () => {
+    mocks.loadAllianceTrainLeadTimeDays.mockResolvedValue(1);
+    mocks.lockAllianceTrainSettings.mockResolvedValue({
+      leadDays: 1,
+      seasonKey: "seas1",
+      trainWeekConfig: {},
+    });
+    mocks.loadVsWeekPlan.mockResolvedValue(null);
+    await previewVsWeekPlan(actor, draft(defaultDays()), 0, scope());
+    const paintedDates = (
+      mocks.prepareTrainPaints.mock.calls[0]?.[1] ?? []
+    ).map((patch: { date: string }) => patch.date);
+    expect(paintedDates).not.toContain("2026-09-30");
+    expect(paintedDates).not.toContain("2026-10-04");
+    expect(paintedDates).toContain("2026-09-29");
+  });
+
+  it("leaves an explicit baseline-day override unchanged", async () => {
+    mocks.loadAllianceTrainLeadTimeDays.mockResolvedValue(1);
+    mocks.lockAllianceTrainSettings.mockResolvedValue({
+      leadDays: 1,
+      seasonKey: "seas1",
+      trainWeekConfig: {},
+    });
+    dayConfig.set("2026-09-29", R3);
+    mocks.listDayConfigsForWeek.mockResolvedValue([
+      { date: "2026-09-29", isOverride: 1 },
+    ]);
+    mocks.loadVsWeekPlan.mockResolvedValue(null);
+    await previewVsWeekPlan(actor, draft(defaultDays()), 0, scope());
+    const paintedDates = (
+      mocks.prepareTrainPaints.mock.calls[0]?.[1] ?? []
+    ).map((patch: { date: string }) => patch.date);
+    expect(paintedDates).not.toContain("2026-09-29");
   });
 
   it("writes nothing during preview", async () => {

@@ -4893,6 +4893,11 @@
         "subtitle": "Classificação de VR da temporada — maiores pontuações primeiro.",
         "podiumAria": "Três maiores VR da temporada"
       },
+      "economicVictory": {
+        "title": "Pódio de Vitória Econômica",
+        "subtitle": "Mais próximos da meta: total do adversário ÷ comandantes que atingiram o mínimo.",
+        "podiumAria": "Três melhores pontuações de Vitória Econômica mais próximas da meta"
+      },
       "donations": {
         "unavailableTitle": "Pontuação de doações ainda indisponível",
         "unavailableBody": "O HQ ainda não armazena totais de doação. Use escolha manual do condutor até a pontuação de doações estar disponível."
@@ -5105,7 +5110,12 @@
       "startNewRotationAndRespin": "Iniciar nova rodada e girar de novo",
       "skipLastAndRespin": "Pular e iniciar nova rodada",
       "reseedAndRespinBusy": "Iniciando nova rodada…",
+      "spinNumberedFallback": "Girar #1–{max} em vez disso",
       "close": "Fechar"
+    },
+    "numberedSpin": {
+      "pendingBadge": "#{rank} de {total} (aguardando placares)",
+      "wheelSubtitle": "Os placares ainda não foram enviados — sorteando uma posição de #1 a #{total}"
     },
     "errorBanner": {
       "dismiss": "Dispensar"
@@ -8579,21 +8589,36 @@
       "next": "Próxima semana",
       "current": "Esta semana"
     },
+    "views": {
+      "scores": "Pontuações",
+      "podium": "Pódio"
+    },
+    "sections": {
+      "opponent": "Adversário",
+      "plan": "Plano semanal"
+    },
     "plan": {
       "title": "Plano VS semanal",
       "empty": "Nenhum plano VS foi definido para esta semana.",
       "edit": "Editar plano VS",
       "platform": "Plataforma da semana",
       "strategy": "Estratégia do dia",
-      "push": "Push",
+      "push": "Hard Push",
       "hardSave": "Economia pesada — The Price Is Freight",
       "softSave": "Economia leve — Loteria R3",
+      "economicVictory": "Vitória Econômica",
       "undecided": "Indeciso",
       "unrestricted": "Livre",
       "breakDay": "Domingo — pausa do VS",
       "strategicHint": "Misture dias de push, economia pesada e economia leve conforme a disputa evolui. Dias indecisos não alteram a escala de trens.",
       "freightHint": "Mire 7,2M de segunda a quinta. Sexta alimenta o sorteio de heavy hitter; sábado é livre.",
+      "economicVictoryHint": "Empate com o adversário mirando perto da meta compartilhada quando as pontuações entrarem. Abaixo do mínimo ou muito acima da meta são destacados.",
       "protected": "Dias de VS concluídos e trens passados ou travados permanecem inalterados."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "A pontuação está abaixo do mínimo do dia ({minimum}).",
+      "highFlyerHint": "Bem acima da meta ({target}).",
+      "noShowHint": "Ausência — pontuação 0."
     },
     "defaults": {
       "title": "Recompensas de condutor em dias de push",
@@ -8643,7 +8668,12 @@
       "noData": "Ainda não há pontuações de dias de Price Is Freight concluídos.",
       "noQualifiers": "Nenhum comandante R3 se classificou em todos os dias contados ainda.",
       "aria": "Três melhores comandantes semanais do Price Is Freight",
-      "listAria": "Posições quatro a dez do Price Is Freight semanal"
+      "listAria": "Posições quatro a dez do Price Is Freight semanal",
+      "economicVictoryTitle": "Vitória Econômica — pódio semanal",
+      "economicVictorySubtitle": "Mais próximos da meta derivada do adversário entre os comandantes que atingiram o mínimo.",
+      "hardPushTitle": "Hard Push — pódio semanal",
+      "hardPushSubtitle": "Maiores pontuações dos dias de Hard Push.",
+      "share": "Compartilhar imagem do pódio"
     },
     "sync": {
       "preview": "Revisar alterações dos trens",
@@ -8652,6 +8682,8 @@
       "trainDate": "Trem: {date}",
       "before": "Regra atual",
       "after": "Regra planejada",
+      "weekBefore": "Semana de trens antes",
+      "weekAfter": "Semana de trens depois",
       "override": "Substituição de trem",
       "overrideHint": "A regra deste trem difere do plano VS. Revise antes de aplicar o plano novamente.",
       "clearDraft": "Esta alteração removerá um condutor pendente inelegível.",
@@ -8969,6 +9001,79 @@
       "history": "Histórico da política",
       "legacyVersion": "Política anterior de mínimo semanal",
       "dailyVersion": "Política de consistência diária"
+    },
+    "report": {
+      "view": "Relatório",
+      "week": "Semana",
+      "titleDaily": "Relatório de VS de {day}",
+      "titleWeekly": "Relatório semanal de VS",
+      "noPlan": "Sem plano",
+      "noTarget": "Sem meta de pontuação",
+      "target": "Meta {score}",
+      "downloadPdf": "Baixar PDF",
+      "share": "Compartilhar imagem do relatório",
+      "shareFailed": "Não foi possível criar a imagem do relatório.",
+      "pdfFailed": "Não foi possível criar o PDF do relatório.",
+      "noScores": "Ainda não há pontuações para este dia.",
+      "waitingOpponent": "O gráfico de meta espera o total do oponente.",
+      "scaleLinear": "Linear",
+      "scaleLog": "Log",
+      "scaleAria": "Escala de pontuação",
+      "scatterTitle": "Pontuação e meta",
+      "scatterX": "Distância da meta",
+      "scatterY": "Pontuação",
+      "underTarget": "Abaixo da meta",
+      "overTarget": "Acima da meta",
+      "distributionTitle": "Distribuição de pontuações",
+      "contributionTitle": "Como o total foi construído",
+      "contributionOpponent": "Total do oponente",
+      "contributionWaiting": "O total do oponente ainda não entrou.",
+      "mixedWeek": "Esta semana mistura estratégias. Cada dia é avaliado no próprio plano.",
+      "statScored": "Pontuaram",
+      "statZeros": "{count} pontuações zero",
+      "statMissing": "Ausentes",
+      "statMedian": "Mediana",
+      "statMiddleHalf": "Metade central",
+      "statTopScore": "Maior pontuação",
+      "statTopTenth": "Participação do décimo superior",
+      "deltaUpWeek": "Alta de {percent} em relação à semana passada",
+      "deltaDownWeek": "Baixa de {percent} em relação à semana passada",
+      "deltaUpMonth": "Alta de {percent} em relação ao mês passado",
+      "deltaDownMonth": "Baixa de {percent} em relação ao mês passado",
+      "belowMinimum": "Abaixo do mínimo do dia",
+      "noShow": "Não compareceu",
+      "highFlyer": "High-flyer",
+      "onTarget": "Na meta",
+      "outsizedShare": "Participação desproporcional",
+      "inTopN": "No Top {count}",
+      "atGoal": "Em 7,2M ou acima",
+      "underMinimumCount": "{count} abaixo do mínimo",
+      "pastCliff": "Pontos além do limite do bilhete: {points}",
+      "heavyHitters": "Heavy hitters",
+      "consistentlyHigh": "Consistentemente altos",
+      "letDown": "Deixaram o time na mão",
+      "promotionSignals": "Sinais de promoção",
+      "demotionSignals": "Sinais de rebaixamento",
+      "weekEffectiveness": "Eficácia da semana {percent}",
+      "attentionTitle": "Precisa de atenção",
+      "attentionEmpty": "Nenhuma sequência para sinalizar.",
+      "belowStreak": "{name} — {count} dias seguidos abaixo do mínimo",
+      "zeroStreak": "{name} — {count} dias seguidos com pontuação zero",
+      "multiZero": "{name} — {count} pontuações zero nesta semana",
+      "subscribeTitle": "Entrega do relatório",
+      "subscribeDaily": "Relatório diário quando as pontuações do dia estiverem fechadas",
+      "subscribeWeekly": "Relatório semanal quando as pontuações da semana estiverem fechadas",
+      "subscribeHint": "Enviado por e-mail e publicado no canal de anúncios de VS.",
+      "subscribeSaved": "Entrega salva.",
+      "emailSubjectDaily": "Relatório de VS — {date}",
+      "emailSubjectWeekly": "Relatório semanal de VS — semana de {date}",
+      "emailIntro": "As pontuações das duas alianças já entraram.",
+      "emailOpen": "Abrir o relatório",
+      "discordDaily": "Relatório de VS de {date}: {outcome}. {count} membros precisam de atenção.",
+      "discordWeekly": "Relatório semanal de VS da semana de {date}.",
+      "opponentLocked": "Oponente desta semana",
+      "opponentChange": "Alterar oponente",
+      "opponentHint": "Nome, tag e servidor vêm do confronto de VS desta semana. As pontuações diárias ainda são inseridas por dia."
     }
   },
   "eventEvidence": {

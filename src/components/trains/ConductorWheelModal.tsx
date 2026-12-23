@@ -64,6 +64,8 @@ type Props = {
   rule?: ConductorRule | VipRule | null;
   /** Shown under the title when one click spins conductor, then VIP. */
   roleLabel?: string | null;
+  /** When set, shows numbered-spin fallback subtitle above the reel. */
+  numberedSpinPoolSize?: number | null;
   /** Day report exported beside an Economic Victory winner card. */
   report?: EconomicVictoryReport | null;
   speedMultiplier?: number;
@@ -129,6 +131,7 @@ export function ConductorWheelModal({
   dayLabel,
   rule = null,
   roleLabel = null,
+  numberedSpinPoolSize = null,
   report = null,
   speedMultiplier = 1,
   automated = false,
@@ -138,6 +141,7 @@ export function ConductorWheelModal({
   onOverride,
 }: Props) {
   const t = useTranslations("trains.wheel");
+  const tNumberedSpin = useTranslations("trains.numberedSpin");
   const tEvent = useTranslations("eventEvidence");
   const locale = useLocale();
   const reelRef = useRef<HTMLDivElement>(null);
@@ -523,6 +527,14 @@ export function ConductorWheelModal({
         {roleLabel ? (
           <p className="mt-1 text-center text-xs font-medium uppercase tracking-wide text-hq-fg-muted">
             {roleLabel}
+          </p>
+        ) : null}
+        {numberedSpinPoolSize != null ? (
+          <p
+            className="mt-2 text-center text-sm text-amber-900 dark:text-amber-100"
+            data-testid="trains-numbered-spin-wheel-subtitle"
+          >
+            {tNumberedSpin("wheelSubtitle", { total: numberedSpinPoolSize })}
           </p>
         ) : null}
         {dayLabel ? (

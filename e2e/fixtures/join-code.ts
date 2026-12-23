@@ -28,6 +28,7 @@ export async function redeemJoinCodeInPage(
     await expect(page).toHaveURL(options.expectUrl, {
       timeout: options.timeoutMs ?? 15_000,
     });
+    await page.waitForLoadState("domcontentloaded");
     return;
   }
 
@@ -38,5 +39,6 @@ export async function redeemJoinCodeInPage(
     await expect(page).toHaveURL(options.expectUrl, {
       timeout: options.timeoutMs ?? 15_000,
     });
+    await page.waitForLoadState("domcontentloaded");
   }
 }

@@ -16,6 +16,7 @@ import { buildVsMemberRow, parseVsMemberWeekQuery, queryVsMemberRows, summarizeV
 import type { VsMemberDay, VsMemberRow } from "./member-performance.shared";
 import type { VsMemberDetailResponse, VsMemberDetailWeek, VsMemberHistoryWeek, VsMemberRevisionsResponse } from "./member-performance-view.shared";
 import { manualScoreSnapshot } from "./member-score-edit.server";
+import { enrichMemberRowsWithPolicyAttention } from "./policy-attention.server";
 import { vsScope } from "./vs-scope.server";
 
 export async function loadVsMemberWeek(sessionId: string, allianceId: string, rawQuery: Record<string, string | undefined>) {
@@ -66,8 +67,13 @@ export async function loadVsMemberWeek(sessionId: string, allianceId: string, ra
   });
 
   const outstanding = result.rows.filter((row) => row.weekEnding !== weekEnding && (row.evaluation.recommendation.kind !== "none" || row.evaluation.correctionReview));
-  const { rows, total } = queryVsMemberRows(allRows, query);
-  const { summary, attention } = summarizeVsMemberRows(allRows);
+  const rowsWithPolicy = await enrichMemberRowsWithPolicyAttention(
+    allianceId,
+    query.weekStart,
+    allRows,
+  );
+  const { rows, total } = queryVsMemberRows(rowsWithPolicy, query);
+  const { summary, attention } = summarizeVsMemberRows(rowsWithPolicy);
   return {
     weekStart: query.weekStart,
     weekEnding,
@@ -269,13 +275,48 @@ export async function loadVsMemberDetail(sessionId: string, allianceId: string, 
       reportedTotal: resolved.evidence.source === "weekly" ? resolved.evidence.score : null,
       now: now.getTime(),
     });
+    const peerRows = result.facts.members.map((peer) => {
+      const peerComputed = result.rows.find(
+        (row) => row.memberId === peer.memberId && row.weekEnding === weekEnding,
+      );
+      if (!peerComputed) return null;
+      const peerResolved = resolveComplianceEvidence(
+        result.facts,
+        peer.memberId,
+        weekEnding,
+        external,
+        peerComputed.remoteEvidence,
+        peerComputed.remoteVerifiedAt,
+      );
+      return buildVsMemberRow({
+        memberId: peer.memberId,
+        name: peer.name,
+        member: peerComputed.memberSnapshot,
+        days: peerResolved.daily,
+        evaluation: peerComputed.evaluation,
+        policy,
+        weekClosed,
+        reportedTotal:
+          peerResolved.evidence.source === "weekly"
+            ? peerResolved.evidence.score
+            : null,
+        now: now.getTime(),
+      });
+    }).filter((row): row is VsMemberRow => row != null);
+    const enrichedPeers = await enrichMemberRowsWithPolicyAttention(
+      allianceId,
+      query.weekStart,
+      peerRows.length > 0 ? peerRows : [view],
+    );
+    const enrichedView =
+      enrichedPeers.find((row) => row.memberId === memberId) ?? view;
     const evaluation = computed.evaluation;
     week = {
       modelVersion: evaluation.modelVersion === 2 ? 2 : 1,
       status: view.status,
       excusal: view.excusal,
       signal: view.signal,
-      days: view.days,
+      days: enrichedView.days,
       dailySubtotal: view.dailySubtotal,
       knownDays: view.knownDays,
       reportedTotal: view.reportedTotal,

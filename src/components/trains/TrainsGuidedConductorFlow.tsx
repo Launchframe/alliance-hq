@@ -60,6 +60,11 @@ export type TrainsGuidedConductorFlowProps = {
   scoreStats?: TrainDayScoreStats | null;
   rosterDataStatus: TrainsRosterDataStatus | null;
   hasConductor: boolean;
+  /**
+   * Real conductor assigned. Pending numbered ranks occupy the conductor step
+   * without enabling lock.
+   */
+  readyToLock?: boolean;
   conductorName?: string | null;
   eligibilityOverridden?: boolean;
   /** A member is recorded as VIP. */
@@ -284,6 +289,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     scoreStats = null,
     rosterDataStatus,
     hasConductor,
+    readyToLock,
     conductorName,
     eligibilityOverridden = false,
     hasVip,
@@ -362,8 +368,10 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
   const prerequisiteRequired = vsRequired || eventEvidenceRequired;
   const rosterRequired = Boolean(rosterDataStatus?.required);
   const vipResolved = hasVip || vipAbsent;
+  const lockReady = readyToLock ?? hasConductor;
   const guidedInput = {
     hasConductor,
+    readyToLock: lockReady,
     hasVip: vipResolved,
     locked,
     rosterDataRequired: rosterDataStatus?.required,
@@ -459,7 +467,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : "current";
   const vipDisplayStatus: StepStatus =
     vipStatus === "completed" && !locked && hasVip && vipName ? "pending" : vipStatus;
-  const lockStatus: StepStatus = !hasConductor
+  const lockStatus: StepStatus = !lockReady
     ? "upcoming"
     : locked
       ? "completed"

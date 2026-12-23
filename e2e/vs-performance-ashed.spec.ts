@@ -4,7 +4,12 @@ import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 
 import { nanoid } from "nanoid";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 
 import {
   addCalendarDays,
@@ -778,6 +783,16 @@ function todayLocalDate(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+async function openVsOpponentCollapsible(page: Page) {
+  const opponent = page
+    .getByTestId("vs-opponent-collapsible")
+    .filter({ visible: true });
+  await expect(opponent).toHaveCount(1);
+  if (!(await opponent.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await opponent.locator("summary").click();
+  }
+}
+
 test.describe("VS Ashed sync and capture UI", () => {
   test("week entry pulls opponent info for a connected officer", async ({
     page,
@@ -792,6 +807,7 @@ test.describe("VS Ashed sync and capture UI", () => {
     await page.context().addCookies(playwrightAuthCookies(auth));
 
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const results = page.getByTestId("vs-matchup-results").locator("visible=true");
     await expect(results.getByText("Opponent").first()).toBeVisible();
     await expect(
@@ -832,6 +848,7 @@ test.describe("VS Ashed sync and capture UI", () => {
     await page.getByTestId("vs-capture-right-score").fill("0");
     await page.getByTestId("vs-capture-save").click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await openVsOpponentCollapsible(page);
     const results = page.getByTestId("vs-matchup-results").locator("visible=true");
     await expect(
       results.getByText("Won", { exact: true }),
@@ -867,6 +884,7 @@ test.describe("VS Ashed sync and capture UI", () => {
     mockState.records = [metaRecord(pastWeek, externalId)];
     await page.context().addCookies(playwrightAuthCookies(auth));
     await page.goto(`/pt-BR/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     await expect(
       page.getByTestId("vs-sync-status").first(),
     ).toContainText("Sincronizado com o Ashed.");
@@ -887,6 +905,7 @@ test.describe("VS Ashed sync and capture UI", () => {
     mockState.records = [metaRecord(pastWeek, externalId)];
     await page.context().addCookies(playwrightAuthCookies(auth));
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const results = page
       .getByTestId("vs-matchup-results")
       .locator("visible=true");
@@ -975,6 +994,7 @@ test.describe("VS Ashed sync and capture UI", () => {
     });
     await page.context().addCookies(playwrightAuthCookies(auth));
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const results = page
       .getByTestId("vs-matchup-results")
       .locator("visible=true");
@@ -1086,6 +1106,7 @@ test.describe("VS Ashed sync and capture UI", () => {
 
     await page.context().addCookies(playwrightAuthCookies(auth));
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const syncAction = page
       .getByTestId("vs-sync-action")
       .locator("visible=true");
@@ -1171,6 +1192,7 @@ test.describe("VS Ashed sync and capture UI", () => {
     });
     await page.context().addCookies(playwrightAuthCookies(auth));
     await page.goto(`/en-US/vs-performance?week=${currentWeek}`);
+    await openVsOpponentCollapsible(page);
     await expect(
       page.getByTestId("vs-matchup-results").locator("visible=true"),
     ).toBeVisible();
@@ -1187,6 +1209,7 @@ test.describe("VS Ashed sync and capture UI", () => {
       pastWeek,
     );
     await expect.poll(() => weekGets).toBe(1);
+    await openVsOpponentCollapsible(page);
     await expect(
       page
         .getByTestId("vs-matchup-results")
@@ -2905,6 +2928,7 @@ test.describe("VS native capture UI flow", () => {
 
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     await expect(page).toHaveURL(new RegExp(`week=${targetWeek}`));
+    await openVsOpponentCollapsible(page);
     const visiblePanels = page.locator(
       '[data-testid="vs-matchup-results"]:visible',
     );

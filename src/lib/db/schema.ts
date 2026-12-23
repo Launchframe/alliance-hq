@@ -664,6 +664,10 @@ export const alliances = pgTable("alliances", {
     .default(0),
   /** When 1 and a VS announcements channel is set, nightly VS preview posts to Discord. */
   vsAnnouncementsEnabled: integer("vs_announcements_enabled").notNull().default(0),
+  /** When 1, email + Discord daily VS report when that day’s scores are settled. */
+  vsReportDailyEnabled: integer("vs_report_daily_enabled").notNull().default(0),
+  /** When 1, email + Discord weekly VS report when the week’s scores are settled. */
+  vsReportWeeklyEnabled: integer("vs_report_weekly_enabled").notNull().default(0),
   /**
    * Who may run Discord `/set-train-channel`.
    * `officer` (default) = R4+ linked officers; `owner` = R5 / alliance owner only.
@@ -797,6 +801,37 @@ export const vsAnnouncementPosts = pgTable(
 );
 
 export type VsAnnouncementPost = typeof vsAnnouncementPosts.$inferSelect;
+
+/**
+ * Idempotent VS performance report deliveries (email + Discord) per alliance
+ * and settled scope (daily date or week-start).
+ */
+export const vsReportDeliveries = pgTable(
+  "vs_report_deliveries",
+  {
+    id: text("id").primaryKey(),
+    allianceId: text("alliance_id")
+      .notNull()
+      .references(() => alliances.id, { onDelete: "cascade" }),
+    /** `daily` or `weekly`. */
+    scopeKind: text("scope_kind").notNull(),
+    /** Daily: score date. Weekly: Monday week-start. */
+    scopeKey: text("scope_key").notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("vs_report_deliveries_alliance_scope_unique").on(
+      table.allianceId,
+      table.scopeKind,
+      table.scopeKey,
+    ),
+    index("vs_report_deliveries_alliance_idx").on(table.allianceId),
+  ],
+);
+
+export type VsReportDelivery = typeof vsReportDeliveries.$inferSelect;
 
 /**
  * Idempotent Discord VR daily-report claims per guild + report date.
@@ -4312,6 +4347,14 @@ export const trainConductorRecords = pgTable(
     ),
     vipMemberId: text("vip_member_id"),
     vipMemberName: text("vip_member_name"),
+    /**
+     * 1..N rank drawn via numbered-spin fallback when scores were not yet
+     * uploaded. Auto-backfilled once scores arrive if the slot is still null.
+     */
+    conductorNumberedRank: integer("conductor_numbered_rank"),
+    conductorNumberedPoolSize: integer("conductor_numbered_pool_size"),
+    vipNumberedRank: integer("vip_numbered_rank"),
+    vipNumberedPoolSize: integer("vip_numbered_pool_size"),
     /**
      * 1 when officers recorded that this train departed with no VIP.
      * Distinct from a VIP selection rule: the seat is always recorded,

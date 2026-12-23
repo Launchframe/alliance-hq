@@ -85,6 +85,7 @@ export function VsWeekBatchUpload(props: {
   const tc = useTranslations("common");
   const tReview = useTranslations("videoReview");
   const tResults = useTranslations("vsPerformance.results");
+  const tReport = useTranslations("vsPerformance.report");
   const locale = useLocale();
   const errorRef = useRef<HTMLParagraphElement | null>(null);
   const [weekStart, setWeekStart] = useState(() => listRecentVsWeekStarts()[0] ?? "");
@@ -94,9 +95,15 @@ export function VsWeekBatchUpload(props: {
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
   const [server, setServer] = useState("");
+  const [opponentLocked, setOpponentLocked] = useState(false);
+  const [opponentUnlockEdit, setOpponentUnlockEdit] = useState(false);
   const [manualDays, setManualDays] = useState<ManualDay[]>(emptyManual);
   const [opponents, setOpponents] = useState<PreviousOpponent[]>([]);
   const [known, setKnown] = useState(false);
+  const [appliedOpponent, setAppliedOpponent] = useState<{
+    tag: string;
+    opponentKey: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState(false);
@@ -153,6 +160,44 @@ export function VsWeekBatchUpload(props: {
   }, []);
 
   useEffect(() => {
+    if (!weekStart) return;
+    let cancelled = false;
+    void fetch(
+      `/api/vs-performance/week?weekStart=${encodeURIComponent(weekStart)}`,
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((week: VsWeekPayload | null) => {
+        if (cancelled) return;
+        const m = week?.matchup;
+        if (
+          !m ||
+          (m.opponentName == null &&
+            m.opponentTag == null &&
+            m.opponentServer == null)
+        ) {
+          setTag("");
+          setName("");
+          setServer("");
+          setOpponentLocked(false);
+          setOpponentUnlockEdit(false);
+          setKnown(false);
+          return;
+        }
+        setTag(m.opponentTag ?? "");
+        setName(m.opponentName ?? "");
+        setServer(m.opponentServer != null ? String(m.opponentServer) : "");
+        setOpponentLocked(true);
+        setOpponentUnlockEdit(false);
+        setManualEntry(true);
+        setKnown(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [weekStart]);
+
+  useEffect(() => {
     const ids = props.initialJobIds?.filter(Boolean) ?? [];
     if (ids.length === 0) return;
     void fetch(`/api/tools/video-upload/batch?jobIds=${encodeURIComponent(ids.join(","))}`)
@@ -174,6 +219,7 @@ export function VsWeekBatchUpload(props: {
   }, [props.initialJobIds]);
 
   function applyKnown(nextTag: string) {
+    if (opponentLocked && !opponentUnlockEdit) return;
     setTag(nextTag);
     const match = matchPreviousOpponent(nextTag, opponents);
     setKnown(match != null);
@@ -324,12 +370,9 @@ export function VsWeekBatchUpload(props: {
   const opponentKey = opponents
     .map((opponent) => `${opponent.tag}:${opponent.server ?? ""}:${opponent.name ?? ""}`)
     .join("|");
-  const [appliedOpponent, setAppliedOpponent] = useState<{
-    tag: string;
-    opponentKey: string;
-  } | null>(null);
   if (
     detectedOpponentTag &&
+    !(opponentLocked && !opponentUnlockEdit) &&
     (appliedOpponent?.tag !== detectedOpponentTag ||
       appliedOpponent.opponentKey !== opponentKey)
   ) {
@@ -667,7 +710,16 @@ export function VsWeekBatchUpload(props: {
         <span className="mb-2 block text-sm text-hq-fg-muted">{t("weekLabel")}</span>
         <AppSelect
           value={weekStart}
-          onChange={setWeekStart}
+          onChange={(next) => {
+            setWeekStart(next);
+            setTag("");
+            setName("");
+            setServer("");
+            setOpponentLocked(false);
+            setOpponentUnlockEdit(false);
+            setKnown(false);
+            setAppliedOpponent(null);
+          }}
           aria-label={t("weekLabel")}
           options={weeks.map((week) => ({ value: week, label: week }))}
         />
@@ -848,7 +900,7 @@ export function VsWeekBatchUpload(props: {
         </label>
         {manualEntry ? (
           <>
-            {opponentOptions.length > 0 ? (
+            {opponentOptions.length > 0 && !(opponentLocked && !opponentUnlockEdit) ? (
               <AppSelect
                 value=""
                 onChange={(next) => {
@@ -859,6 +911,30 @@ export function VsWeekBatchUpload(props: {
                 options={[{ value: "", label: t("knownOpponent") }, ...opponentOptions]}
               />
             ) : null}
+            {opponentLocked && !opponentUnlockEdit ? (
+              <div
+                className="rounded-lg border border-hq-border px-3 py-2"
+                data-testid="vs-batch-opponent-locked"
+              >
+                <p className="text-sm font-medium text-hq-fg">
+                  {tReport("opponentLocked")}
+                </p>
+                <p className="mt-1 text-xs text-hq-fg-muted">
+                  {tReport("opponentHint")}
+                </p>
+                <p className="mt-2 text-sm text-hq-fg">
+                  {[tag, name, server].filter(Boolean).join(" · ")}
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-medium text-hq-accent hover:underline"
+                  onClick={() => setOpponentUnlockEdit(true)}
+                  data-testid="vs-batch-opponent-change"
+                >
+                  {tReport("opponentChange")}
+                </button>
+              </div>
+            ) : (
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-sm">
                 <span className="mb-1 block text-hq-fg-muted">{tReview("opponentTagLabel")}</span>
@@ -873,6 +949,7 @@ export function VsWeekBatchUpload(props: {
                 <input value={server} onChange={(event) => setServer(event.target.value)} inputMode="numeric" className="w-full rounded-md border border-hq-border bg-hq-surface px-2 py-1 text-hq-fg" />
               </label>
             </div>
+            )}
             {known ? <p className="text-xs text-hq-fg-muted">{t("knownOpponent")}</p> : null}
             <div className="grid grid-cols-[minmax(0,1.4fr)_7.5rem_minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 text-xs text-hq-fg-muted">
               <span className="sr-only">{t("dayColumn")}</span>
