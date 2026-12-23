@@ -155,17 +155,21 @@ async function openTrains(page: Page, cookies: Awaited<
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/trains");
-  await expect(page.getByTestId("trains-guided-primary-cta")).toBeVisible({
+  await expect(visiblePrimaryCta(page)).toBeVisible({
     timeout: 20_000,
   });
   await dismissTrainsTour(page);
+}
+
+function visiblePrimaryCta(page: Page) {
+  return page.getByTestId("trains-guided-primary-cta").filter({ visible: true });
 }
 
 async function openTrainsAndSpinDay(page: Page, cookies: Awaited<
   ReturnType<typeof seedEconomicVictoryDay>
 >["cookies"]) {
   await openTrains(page, cookies);
-  await page.getByTestId("trains-guided-primary-cta").click();
+  await visiblePrimaryCta(page).click();
 }
 
 async function expectWheelHas(page: Page, name: string) {
@@ -282,10 +286,10 @@ test.describe("Economic Victory share-line spin", () => {
     await expect(
       page.getByText("R3 lottery").filter({ visible: true }).first(),
     ).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId("trains-guided-primary-cta")).toBeVisible({
+    await expect(visiblePrimaryCta(page)).toBeVisible({
       timeout: 20_000,
     });
-    await page.getByTestId("trains-guided-primary-cta").click();
+    await visiblePrimaryCta(page).click();
     await expect(page.getByTestId("trains-ev-missing-opponent")).toHaveCount(0);
     const wheel = page.getByTestId("trains-wheel-modal");
     await expect(wheel).toBeVisible({ timeout: 20_000 });
