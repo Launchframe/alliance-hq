@@ -322,6 +322,29 @@ describe("wheelShareScoreBoard", () => {
     expect(board?.rows[0]?.memberId).toBe("top");
   });
 
+  it("lists Economic Victory scores around the fair-share line", () => {
+    const board = wheelShareScoreBoard(
+      { kind: "economic_victory" },
+      [
+        { memberId: "whale", memberName: "Whale", priorDayVsScore: 85_500_000 },
+        { memberId: "near", memberName: "Near", priorDayVsScore: 28_000_000 },
+        { memberId: "line", memberName: "Line", priorDayVsScore: 27_300_000 },
+        { memberId: "under", memberName: "Under", priorDayVsScore: 26_800_000 },
+        { memberId: "zero", memberName: "Zero", priorDayVsScore: 0 },
+      ],
+      { economicShareLine: 27_300_000 },
+    );
+    expect(board?.kind).toBe("economic_draw");
+    expect(board?.shareLine).toBe(27_300_000);
+    expect(board?.rows.map((row) => row.memberId)).toEqual([
+      "whale",
+      "near",
+      "line",
+      "under",
+      "zero",
+    ]);
+  });
+
   it("drops a uniform Price Is Freight draw that has no scores attached", () => {
     const board = wheelShareScoreBoard(
       { kind: "price_is_freight", board: "weekday" },

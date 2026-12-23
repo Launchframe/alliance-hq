@@ -234,7 +234,25 @@ test.describe("Economic Victory share-line spin", () => {
     await expectWheelHas(page, "EV High");
     await expectWheelHas(page, "EV Peak");
     await expectWheelLacks(page, "EV Floor");
+    await expect(page.getByTestId("trains-wheel-share")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("Around the fair share")).toBeVisible();
+    await expect(page.getByText("Fair share · 10M")).toBeVisible();
+    await expect(page.getByText("EV Floor")).toBeVisible();
     await qaShot(page, "share-line-wheel.png");
+
+    await page.getByTestId("trains-wheel-share").click();
+    await expect(page.getByTestId("trains-wheel-share-preview")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByTestId("trains-wheel-share-download-report"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("trains-wheel-share-preview").locator("img"),
+    ).toHaveCount(2);
+    await qaShot(page, "share-export-preview.png");
   });
 
   test("empty fair-share pool offers switching the day to R3 lottery", async ({
