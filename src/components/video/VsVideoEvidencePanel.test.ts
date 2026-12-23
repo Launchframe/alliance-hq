@@ -159,4 +159,13 @@ describe("VsVideoEvidencePanel capability gating", () => {
     );
     expect(html).toContain('data-testid="vs-video-save-match"');
   });
+
+  it("warns when the screenshot day does not match the upload day", () => {
+    const state = response({ canAttach: true, canEditMatch: true });
+    state.evidence.candidate = { ...dailyCandidate, day: 1 };
+    const html = renderPanel(state, "review");
+    expect(html).toContain(
+      "This screenshot does not match the selected VS date or score type. Review the date and screenshot before saving match results.",
+    );
+  });
 });

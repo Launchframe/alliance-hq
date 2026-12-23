@@ -1,4 +1,5 @@
 import { getServerCalendarDate, getServerMinutesOfDay } from "@/lib/trains/game-time";
+import { vsPerformanceDayNumberForDate } from "@/lib/video/vs-recorded-date.shared";
 import { parseLocalizedVsTotal } from "./match-results.shared";
 import { normalizedVsCaptureTag, type VsCaptureAlliance, type VsCaptureReview } from "./vs-capture.shared";
 import { VsPerformanceError, vsDatesForWeek } from "./weekly-plan.shared";
@@ -136,6 +137,36 @@ export function vsVideoDefaultFinalDay(
   return getServerMinutesOfDay(now) >= 23 * 60 + 45;
 }
 
+export function vsVideoJobDay(response: VsVideoEvidenceResponse): number | null {
+  return response.evidence.period === "daily"
+    ? vsPerformanceDayNumberForDate(response.evidence.recordedDate)
+    : null;
+}
+
+export function withVsVideoJobDay(
+  form: VsVideoDraftForm,
+  response: VsVideoEvidenceResponse,
+): VsVideoDraftForm {
+  const day = vsVideoJobDay(response);
+  if (day == null || form.dirtyFields.includes("day") || form.day === day) {
+    return form;
+  }
+  return { ...form, day };
+}
+
+export function vsVideoScreenshotDayMismatch(
+  response: VsVideoEvidenceResponse,
+): boolean {
+  const jobDay = vsVideoJobDay(response);
+  const screenshotDay = response.evidence.candidate?.day ?? null;
+  return (
+    response.evidence.candidate?.kind === "daily_totals" &&
+    jobDay != null &&
+    screenshotDay != null &&
+    screenshotDay !== jobDay
+  );
+}
+
 export function seedVsVideoDraftForm(
   response: VsVideoEvidenceResponse,
   now = new Date(),
@@ -160,7 +191,7 @@ export function seedVsVideoDraftForm(
     basisImageVersion: response.evidence.imageVersion, editOpponent: false,
     opponent: hasVsVideoOpponent(response) ? savedOpponent(response) : ourSide ? { ...(ourSide === "left" ? right : left) } : blankAlliance(),
     opponentScore: "", ourSide, confirmSides: ourSide !== null, finalDay,
-    day: candidate?.day ?? null, left, right,
+    day: vsVideoJobDay(response) ?? candidate?.day ?? null, left, right,
     leftScore: candidate?.leftScore ?? "", rightScore: candidate?.rightScore ?? "",
     leftPoints: candidate?.leftPoints == null ? "" : String(candidate.leftPoints), rightPoints: candidate?.rightPoints == null ? "" : String(candidate.rightPoints),
     winners: Array.from({ length: 6 }, (_, index) => candidate?.dayResults.find(day => day.day === index + 1)?.winner ?? "unknown"),
@@ -242,6 +273,7 @@ export function buildVsVideoMatchSubmission(response: VsVideoEvidenceResponse, d
   let review: VsCaptureReview;
   if (form.kind === "daily_totals") {
     if (form.day === null) throw new VsPerformanceError("capture_invalid", 400);
+    if (vsVideoScreenshotDayMismatch(response)) throw new VsPerformanceError("context_mismatch", 400);
     review = { ...common, kind: "daily_totals", day: form.day, leftScore: optionalScore(form.leftScore, locale), rightScore: optionalScore(form.rightScore, locale), finalDay: form.finalDay };
   } else {
     review = { ...common, kind: "weekly_overview", leftPoints: points(form.leftPoints), rightPoints: points(form.rightPoints), dayResults: form.winners.map((winner, index) => ({ day: index + 1, winner })) };

@@ -252,6 +252,7 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await page.context().addCookies(playwrightAuthCookies(f.owner));
   await gotoReview(page, job.jobId);
   await reviewDailyDayTwo(page);
+  await expect(page.getByTestId("vs-video-day")).toHaveValue("2");
 
   const comparison = page.getByTestId("vs-video-comparison");
   await expect(comparison).toBeVisible();
@@ -259,6 +260,9 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await expect(
     comparison.getByText("Total Scores for Day 2", { exact: false }),
   ).toBeVisible();
+  await expect(
+    comparison.getByText("Screenshot total unavailable.", { exact: true }),
+  ).toHaveCount(0);
 
   const scoreInput = page.getByLabel("Score", { exact: true }).first();
   const saveButton = page.getByRole("button", {
@@ -319,6 +323,10 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await expect(
     page.getByText("Match results saved in HQ.", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByTestId("vs-video-day")).toHaveValue("2");
+  await expect(
+    comparison.getByText("Screenshot total unavailable.", { exact: true }),
+  ).toHaveCount(0);
 
   const [dayResult] = await sql`
     SELECT our_score::text, opponent_score::text, outcome, finality

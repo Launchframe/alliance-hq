@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildVsCaptureCommit,
   mergeVsCaptureResults,
+  parseVsCaptureDayNumber,
   parseVsCaptureLines,
   type VsCaptureCommit,
 } from "./vs-capture.shared";
@@ -301,6 +302,36 @@ describe("parseVsCaptureLines identity boundaries", () => {
     expect(candidate.dayResults[0]?.winner).toBe("left");
   });
 
+  it("reads Day 1 when OCR confuses the outlined digit", () => {
+    expect(parseVsCaptureDayNumber("Day 1")).toBe(1);
+    expect(parseVsCaptureDayNumber("Dayjl")).toBe(1);
+    expect(parseVsCaptureDayNumber("Dayll")).toBe(1);
+    expect(parseVsCaptureDayNumber("Day}l")).toBe(1);
+    expect(parseVsCaptureDayNumber("Day 2")).toBe(2);
+    expect(parseVsCaptureDayNumber("Dayj2")).toBe(2);
+    expect(parseVsCaptureDayNumber("LEM Y")).toBeNull();
+    const candidate = parseVsCaptureLines({
+      kind: "daily_totals",
+      imageWidth: 1000,
+      fields: {
+        day: ["Dayjl"],
+        leftTag: ["[LFgo]"],
+        rightTag: ["[EveR]"],
+        leftScore: ["1,866,233,077"],
+        rightScore: ["1,675,380,035"],
+      },
+      lines: [
+        { text: "Dayjl", bbox: { x0: 420, y0: 20, x1: 580, y1: 40 } },
+        { text: "[LFgo] Victory", bbox: { x0: 40, y0: 50, x1: 280, y1: 70 } },
+        { text: "Defeat [EveR]", bbox: { x0: 620, y0: 50, x1: 900, y1: 70 } },
+      ],
+    });
+    expect(candidate.day).toBe(1);
+    expect(candidate.leftScore).toBe("1866233077");
+    expect(candidate.rightScore).toBe("1675380035");
+    expect(candidate.dayResults[0]?.winner).toBe("left");
+  });
+
   it("keeps the longer score when OCR drops a trailing digit", () => {
     const candidate = parseVsCaptureLines({
       kind: "daily_totals",
@@ -309,5 +340,15 @@ describe("parseVsCaptureLines identity boundaries", () => {
       lines: [{ text: "Day 1", bbox: { x0: 420, y0: 20, x1: 580, y1: 40 } }],
     });
     expect(candidate.rightScore).toBe("2502695837");
+  });
+
+  it("restores a leading score digit dropped by the tight crop", () => {
+    const candidate = parseVsCaptureLines({
+      kind: "daily_totals",
+      imageWidth: 1000,
+      fields: { leftScore: ["866,233,077", "1,866,233,077"] },
+      lines: [{ text: "Day 1", bbox: { x0: 420, y0: 20, x1: 580, y1: 40 } }],
+    });
+    expect(candidate.leftScore).toBe("1866233077");
   });
 });
