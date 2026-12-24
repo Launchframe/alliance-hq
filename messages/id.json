@@ -6336,6 +6336,8 @@
     "domain": "frontline.gay",
     "nativeSignedInAs": "Signed in as {user}",
     "openMenu": "Open navigation menu",
+    "mobileNavLabel": "Quick navigation",
+    "mobileNavMore": "More",
     "profileMenu": {
       "account": "Akun",
       "adminPortal": "Portal admin",

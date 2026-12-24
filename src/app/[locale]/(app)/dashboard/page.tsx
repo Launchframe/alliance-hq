@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 
 import { AllianceDashboard } from "@/components/dashboard/AllianceDashboard";
 import { HybridAshedPageShell } from "@/components/hybrid-ashed/HybridAshedPageShell";
+import { HqPage } from "@/components/layout/HqPage";
 import { loadDashboardInitialData } from "@/lib/analytics/dashboard-summary.server";
 import { collectDatabaseErrorText } from "@/lib/db/error-message";
 import { resolveCanUseAshedEmbedsForSession } from "@/lib/dashboard/page-context.server";
@@ -32,13 +33,13 @@ export default async function DashboardPage() {
 
   return (
     <HybridAshedPageShell pageId="dashboard" canUseAshedPane={canUseAshedEmbeds}>
-      <div className="px-4 py-6 md:px-0">
+      <HqPage width="wide">
         <AllianceDashboard
           needsAlliance={needsAlliance}
           initialSummary={loaded?.summary ?? null}
           initialVr={loaded?.vr ?? null}
         />
-      </div>
+      </HqPage>
     </HybridAshedPageShell>
   );
 }

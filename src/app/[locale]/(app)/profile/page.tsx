@@ -2,6 +2,9 @@ import { getTranslations } from "next-intl/server";
 import { allianceScopedMetadata } from "@/lib/metadata/generate-page-metadata.server";
 
 import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
+import { HqCard } from "@/components/layout/HqCard";
+import { HqPage } from "@/components/layout/HqPage";
+import { HqPageHeader } from "@/components/layout/HqPageHeader";
 import { Link } from "@/i18n/navigation";
 import { getRbacContext } from "@/lib/rbac/context";
 import { requirePageSession } from "@/lib/session";
@@ -26,13 +29,10 @@ export default async function ProfilePage() {
   const isMaintainer = rbac?.isPlatformMaintainer ?? false;
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{t("title")}</h1>
-        <p className="mt-1 text-sm text-hq-fg-muted">{t("subtitle")}</p>
-      </div>
+    <HqPage width="narrow">
+      <HqPageHeader title={t("title")} description={t("subtitle")} />
 
-      <section className="rounded-xl border border-hq-border bg-hq-surface p-5">
+      <HqCard as="section">
         <div className="mb-5 flex items-center gap-4">
           <ProfileAvatar
             displayName={displayName}
@@ -86,7 +86,7 @@ export default async function ProfilePage() {
             </div>
           ) : null}
         </dl>
-      </section>
+      </HqCard>
 
       <Link
         href="/account"
@@ -94,6 +94,6 @@ export default async function ProfilePage() {
       >
         {t("accountSettingsLink")} →
       </Link>
-    </div>
+    </HqPage>
   );
 }
