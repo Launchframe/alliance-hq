@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { changeLocalVsData, isLocalVsBatch } from "@/lib/vs-scores/data-management.server";
+import { clearDonationScoresForDate } from "@/lib/donation-scores/repository.server";
 
 import { getAshedAllianceIdIfLinked } from "@/lib/alliance/ashed-write-guard";
 import { writeAuditLog } from "@/lib/bff/audit";
@@ -113,6 +114,10 @@ export async function POST(request: Request, { params }: Props) {
     scoreTarget: target.id,
     recordedDate,
   });
+
+  if (target.id === "donations") {
+    await clearDonationScoresForDate(ctx.allianceId, recordedDate);
+  }
 
   await writeAuditLog({
     sessionId: ctx.sessionId,

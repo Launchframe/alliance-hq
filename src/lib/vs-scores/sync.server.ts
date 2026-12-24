@@ -67,6 +67,7 @@ async function syncScope(scope: Scope, context: VsConnection) {
     const managed = Object.assign(Object.create(null), claimed.managedScores) as Scope["managedScores"];
     const owned = new Set(claimed.managedMemberIds);
     const eligible = heads.filter((head) => {
+      if (head.origin === "ashed") return false;
       if (head.origin === "hq") return true;
       const rows = remote.filter((row) => row.memberId === head.memberId);
       const previous = Object.hasOwn(managed, head.memberId) ? managed[head.memberId] : undefined;

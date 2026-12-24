@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 
-import { Link, useRouter } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { requestOpenAshedConnection } from "@/lib/connect/open-ashed-connection.shared";
 import {
   useAccountTimezoneLabel,
@@ -27,6 +27,13 @@ import {
   videoQueueFrameProgress,
 } from "@/lib/video/video-queue-display.shared";
 import { JobScoreTargetControl } from "@/components/video/JobScoreTargetControl";
+import { VideoJobQueueActions } from "@/components/video/VideoJobQueueActions";
+import {
+  buildVideoQueueReviewHref,
+  parseVideoQueueFocusJobId,
+} from "@/lib/trains/pending-vs-video-cta.shared";
+import { parseVideoUploadReturnToParam } from "@/lib/video/score-target-nav";
+import { useSearchParams } from "next/navigation";
 
 type Props = {
   initialJobs: AllianceQueueJob[];
@@ -54,13 +61,17 @@ export function VideoQueueClient({
 }: Props) {
   const t = useTranslations("videoQueue");
   const tStatus = useTranslations("video.status");
-  const tUpload = useTranslations("video");
   const tReview = useTranslations("videoReview");
   const tAdminJobs = useTranslations("admin.videoJobsPage");
   const formatRelative = useFormatRelativeAccountDateTime();
   const timezoneLabel = useAccountTimezoneLabel();
   const uploadedColumnLabel = t("table.time", { zone: timezoneLabel });
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inboundReturnTo = parseVideoUploadReturnToParam(
+    searchParams.get("returnTo"),
+  );
+  const focusJobId = parseVideoQueueFocusJobId(searchParams.get("job"));
   const [jobs, setJobs] = useState<AllianceQueueJob[]>(initialJobs);
   const [actingJobId, setActingJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +107,17 @@ export function VideoQueueClient({
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
 
+  useEffect(() => {
+    if (!focusJobId) return;
+    const nodes = document.querySelectorAll(
+      `[data-testid="video-queue-job-${focusJobId}"]`,
+    );
+    const visible = [...nodes].find(
+      (node) => node instanceof HTMLElement && node.offsetParent !== null,
+    );
+    visible?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [focusJobId, jobs]);
+
   const goConnect = useCallback(() => {
     if (requestOpenAshedConnection()) {
       return;
@@ -105,9 +127,17 @@ export function VideoQueueClient({
 
   const goReview = useCallback(
     (jobId: string) => {
-      router.push(`/tools/video-upload/${jobId}/review`);
+      const job = jobs.find((row) => row.id === jobId);
+      router.push(
+        buildVideoQueueReviewHref({
+          jobId,
+          scoreTarget: job?.scoreTarget,
+          recordedDate: job?.recordedDate,
+          inboundReturnTo,
+        }),
+      );
     },
-    [router],
+    [router, jobs, inboundReturnTo],
   );
 
   async function toggleHqOcrOnly(next: boolean) {
@@ -319,7 +349,12 @@ export function VideoQueueClient({
         isEmpty={jobs.length === 0}
         emptyMessage={emptyMessage}
         mobileCards={jobs.map((job) => (
-          <RecordDetailCard key={job.id}>
+          <div
+            key={job.id}
+            data-testid={`video-queue-job-${job.id}`}
+            className={job.id === focusJobId ? "scroll-mt-24" : undefined}
+          >
+          <RecordDetailCard selected={job.id === focusJobId}>
             <RecordDetailField label={uploadedColumnLabel}>
               {formatRelative(job.createdAt)}
             </RecordDetailField>
@@ -363,7 +398,7 @@ export function VideoQueueClient({
               </span>
             </RecordDetailField>
             <RecordDetailField label={t("table.actions")}>
-              <JobActions
+              <VideoJobQueueActions
                 job={job}
                 acting={actingJobId === job.id}
                 canProcess={canProcess}
@@ -374,13 +409,10 @@ export function VideoQueueClient({
                 onReprocess={() => void reprocess(job.id)}
                 onReview={() => goReview(job.id)}
                 onConnect={goConnect}
-                t={t}
-                tUpload={tUpload}
-                tReview={tReview}
-                tAdminJobs={tAdminJobs}
               />
             </RecordDetailField>
           </RecordDetailCard>
+          </div>
         ))}
         desktopTable={
           <div className="min-w-0 max-w-full overflow-x-auto rounded-xl border border-hq-border">
@@ -399,7 +431,15 @@ export function VideoQueueClient({
               </thead>
               <tbody>
                 {jobs.map((job) => (
-                  <tr key={job.id} className="border-t border-hq-border">
+                  <tr
+                    key={job.id}
+                    data-testid={`video-queue-job-${job.id}`}
+                    className={
+                      job.id === focusJobId
+                        ? "border-t border-hq-accent/50 bg-hq-selected/25"
+                        : "border-t border-hq-border"
+                    }
+                  >
                     <td className="px-4 py-2 whitespace-nowrap text-hq-fg-muted">
                       {formatRelative(job.createdAt)}
                     </td>
@@ -449,7 +489,7 @@ export function VideoQueueClient({
                       {videoQueueFileIdentity(job)}
                     </td>
                     <td className="px-4 py-2">
-                      <JobActions
+                      <VideoJobQueueActions
                         job={job}
                         acting={actingJobId === job.id}
                         canProcess={canProcess}
@@ -460,10 +500,6 @@ export function VideoQueueClient({
                         onReprocess={() => void reprocess(job.id)}
                         onReview={() => goReview(job.id)}
                         onConnect={goConnect}
-                        t={t}
-                        tUpload={tUpload}
-                        tReview={tReview}
-                        tAdminJobs={tAdminJobs}
                       />
                     </td>
                   </tr>
@@ -581,201 +617,4 @@ function StatusBadge({ status, label }: { status: string; label: string }) {
       {label}
     </span>
   );
-}
-
-const QUEUE_ACTION_LINK_CLASS =
-  "rounded-md border border-hq-border px-2.5 py-1 text-xs text-hq-fg-muted hover:border-hq-accent hover:text-hq-accent";
-
-function JobInspectLink({
-  jobId,
-  label,
-}: {
-  jobId: string;
-  label: string;
-}) {
-  return (
-    <Link
-      href={`/tools/video-jobs/${jobId}`}
-      className={QUEUE_ACTION_LINK_CLASS}
-    >
-      {label}
-    </Link>
-  );
-}
-
-function JobActions({
-  job,
-  acting,
-  canProcess,
-  canApproveDirectly,
-  onApprove,
-  onReject,
-  onDiscard,
-  onReprocess,
-  onReview,
-  onConnect,
-  t,
-  tUpload,
-  tReview,
-  tAdminJobs,
-}: {
-  job: AllianceQueueJob;
-  acting: boolean;
-  canProcess: boolean;
-  canApproveDirectly: boolean;
-  onApprove: () => void;
-  onReject: () => void;
-  onDiscard: () => void;
-  onReprocess: () => void;
-  onReview: () => void;
-  onConnect: () => void;
-  t: ReturnType<typeof useTranslations>;
-  tUpload: ReturnType<typeof useTranslations>;
-  tReview: ReturnType<typeof useTranslations>;
-  tAdminJobs: ReturnType<typeof useTranslations>;
-}) {
-  const stage = videoJobLifecycleStage(job.status);
-  const needsDay = job.scoreTarget === "vs-performance" && job.status === "pending_approval" && !job.recordedDate;
-  const chooseDay = needsDay ? (
-    <Link
-      href={`/tools/video-upload?scoreTarget=vs-performance&batchJobs=${job.id}`}
-      className={QUEUE_ACTION_LINK_CLASS}
-    >
-      {tUpload("batch.chooseDay")}
-    </Link>
-  ) : null;
-  const inspect = canProcess ? (
-    <JobInspectLink jobId={job.id} label={tAdminJobs("inspect")} />
-  ) : null;
-
-  if (stage === "needs_upload") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        <Link href="/tools/video-upload" className={QUEUE_ACTION_LINK_CLASS}>
-          {tUpload("viewAllUploads")}
-        </Link>
-        {inspect}
-      </div>
-    );
-  }
-
-  if (stage === "needs_approval" && canProcess) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        {chooseDay}
-        {needsDay ? null : canApproveDirectly ? (
-          <button
-            type="button"
-            disabled={acting}
-            onClick={onApprove}
-            className="rounded-md border border-hq-green px-2.5 py-1 text-xs font-medium text-hq-green hover:bg-[#3fb95020] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {t("approve")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onConnect}
-            className="rounded-md border border-[#d29922] px-2.5 py-1 text-xs font-medium text-[#d29922] hover:bg-[#d2992220]"
-          >
-            {t("connectCta")}
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={acting}
-          onClick={onReject}
-          className="rounded-md border border-hq-border px-2.5 py-1 text-xs text-hq-fg-muted hover:border-hq-danger hover:text-hq-danger disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {t("reject")}
-        </button>
-        {inspect}
-      </div>
-    );
-  }
-
-  if (stage === "processing" || stage === "submitting") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        <button
-          type="button"
-          onClick={onReview}
-          className={QUEUE_ACTION_LINK_CLASS}
-        >
-          {tUpload("reviewLink")}
-        </button>
-        {inspect}
-      </div>
-    );
-  }
-
-  if (stage === "ready_to_review") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        <button
-          type="button"
-          onClick={onReview}
-          className="rounded-md border border-hq-green px-2.5 py-1 text-xs font-medium text-hq-green hover:bg-[#3fb95020]"
-        >
-          {tUpload("reviewLink")}
-        </button>
-        <button
-          type="button"
-          disabled={acting}
-          onClick={onDiscard}
-          className="rounded-md border border-hq-border px-2.5 py-1 text-xs text-hq-fg-muted hover:border-hq-danger hover:text-hq-danger disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {tReview("discardResults")}
-        </button>
-        {inspect}
-      </div>
-    );
-  }
-
-  if (stage === "needs_attention") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        {canProcess ? (
-          canApproveDirectly ? (
-            <button
-              type="button"
-              disabled={acting}
-              onClick={onReprocess}
-              className="rounded-md border border-[#d29922] px-2.5 py-1 text-xs font-medium text-[#d29922] hover:bg-[#d2992220] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {tReview("reprocess")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onConnect}
-              className="rounded-md border border-[#d29922] px-2.5 py-1 text-xs font-medium text-[#d29922] hover:bg-[#d2992220]"
-            >
-              {t("connectCta")}
-            </button>
-          )
-        ) : null}
-        <button
-          type="button"
-          disabled={acting}
-          onClick={onDiscard}
-          className="rounded-md border border-hq-border px-2.5 py-1 text-xs text-hq-fg-muted hover:border-hq-danger hover:text-hq-danger disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {tReview("discardResults")}
-        </button>
-        {inspect}
-      </div>
-    );
-  }
-
-  if (chooseDay || inspect) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm font-normal">
-        {chooseDay}
-        {inspect}
-      </div>
-    );
-  }
-
-  return null;
 }

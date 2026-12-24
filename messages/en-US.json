@@ -4340,6 +4340,10 @@
       "draftCount": "{count, plural, one {# day not saved} other {# days not saved}}",
       "save": "Save",
       "discard": "Discard",
+      "unsavedTitle": "Save unsaved day rules?",
+      "unsavedBody": "Your painted day rules have not been saved. If you continue, those changes will be discarded. Do you want to save before you continue?",
+      "unsavedStay": "Stay",
+      "saveFailed": "Could not save the painted day rules.",
       "palette": "Choose rule",
       "spinSelected": "Spin selected days",
       "manualPick": "Pick conductor manually",
@@ -4424,7 +4428,11 @@
     "quickActions": "Quick actions",
     "uploadScoresBanner": {
       "body": "No scores found yet for this day's VS check.",
-      "link": "Upload scores"
+      "link": "Upload scores",
+      "bodyPendingReview": "A VS score video for this day is ready to review and finalize.",
+      "linkReview": "Finalize scores",
+      "bodyProcessing": "The VS score video for this day is still processing.",
+      "linkProcessing": "View video job"
     },
     "economyScoresOptional": {
       "body": "Scores are not uploaded, so everyone is eligible. Continue anyway?",
@@ -4599,7 +4607,11 @@
           "title": "Upload scores",
           "bodyReady": "{count} commanders have scores ready.",
           "bodyMissing": "No scores found yet for this day's VS check.",
-          "uploadLink": "Upload scores"
+          "uploadLink": "Upload scores",
+          "bodyPendingReview": "A VS score video for this day is ready to review. Spin will unlock once those scores are in.",
+          "linkReview": "Finalize scores",
+          "bodyProcessing": "The VS score video for this day is still processing.",
+          "linkProcessing": "View video job"
         },
         "template": {
           "title": "This day's rule",
@@ -4936,6 +4948,11 @@
         "subtitle": "Season VR standings — highest scores first.",
         "podiumAria": "Top three season VR scores"
       },
+      "economicVictory": {
+        "title": "Economic Victory podium",
+        "subtitle": "Closest to the target from the opponent total ÷ minimum-eligible commanders.",
+        "podiumAria": "Top three Economic Victory scores closest to target"
+      },
       "donations": {
         "unavailableTitle": "Donation scores not available yet",
         "unavailableBody": "HQ does not store donation totals yet. Use manual conductor picks until donation scoring is wired."
@@ -5095,6 +5112,24 @@
       "cancel": "Cancel",
       "back": "Back"
     },
+    "economicVictory": {
+      "missingOpponent": {
+        "title": "Opponent's scores not uploaded",
+        "body": "Fair share uses the opponent’s VS day total divided by how many of us cleared the alliance minimum. Add day totals for a fair-share draw, or continue with the median fallback.",
+        "continueAnyway": "Continue with median draw",
+        "enterTotals": "Enter day totals",
+        "uploadScreenshot": "Upload score screenshot"
+      },
+      "enterTotals": {
+        "title": "VS day totals",
+        "ourLabel": "Our alliance total",
+        "opponentLabel": "Opponent total",
+        "save": "Save and spin",
+        "cancel": "Cancel"
+      },
+      "emptySharePool": "Nobody reached their fair share of the opponent’s day total.",
+      "emptySharePoolCta": "Switch to a save day (R3 lottery)"
+    },
     "wheelBlocked": {
       "title": "Can't spin the wheel",
       "poolEmptyR3": "No members on your roster are ranked R3, so R3 lottery eligibility is empty. Assign R3 ranks on the Members page, then try again.",
@@ -5119,6 +5154,8 @@
       "goToSettings": "Go to Settings",
       "goToLeadTimeSettings": "Lead time settings",
       "uploadScoreVideo": "Upload score video",
+      "finalizeScores": "Finalize scores",
+      "viewVideoJob": "View video job",
       "syncRoster": "Sync roster from Ashed",
       "pickManually": "Pick manually",
       "retrySpin": "Try spinning again",
@@ -5128,7 +5165,12 @@
       "startNewRotationAndRespin": "Start new rotation & re-spin",
       "skipLastAndRespin": "Skip & start new rotation",
       "reseedAndRespinBusy": "Starting new rotation…",
+      "spinNumberedFallback": "Spin #1–{max} instead",
       "close": "Close"
+    },
+    "numberedSpin": {
+      "pendingBadge": "#{rank} of {total} (awaiting scores)",
+      "wheelSubtitle": "Scores aren't uploaded yet — drawing a rank from #1 to #{total}"
     },
     "errorBanner": {
       "dismiss": "Dismiss"
@@ -5205,7 +5247,7 @@
       "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
       "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
       "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
-      "economic_victory": "Equal draw among members who hit their minimums and scored above the median score. If 80 members hit their minimums, then rank 40 and better are eligible with equal odds on the draw. Higher scores do not improve the odds of simply being better than rank 50.",
+      "economic_victory": "Equal draw among your members who hit the alliance VS minimum and scored at or above their fair share of the opponent’s total score. If opponent totals are missing, you can continue with an equal draw above the median of those who cleared the minimum. Higher scores do not buy extra tickets.",
       "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
       "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
       "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
@@ -5341,6 +5383,7 @@
         "noMatch": "Opponent score isn't in yet",
         "highFlyers": "High-flyers",
         "highFlyersEmpty": "Nobody was 2 or more standard deviations above the median.",
+        "highFlyersEmptyShare": "Nobody was 2 or more standard deviations above the fair share.",
         "leftHanging": "Left us hanging",
         "leftHangingEmpty": "Everyone who scored hit the minimum.",
         "andMore": "and {count} more",
@@ -5627,6 +5670,22 @@
     "matchOutcomeLoss": "Loss",
     "createAllAsMembers": "Create all {count} as {count, plural, one {member} other {members}}",
     "addNamesForMembers": "Add names for {count} {count, plural, one {Member} other {Members}}",
+    "confirmCreateTitle": "Create member from scoreboard",
+    "confirmCreateTitleBulk": "Create {count} members from scoreboard",
+    "confirmRenameTitle": "Update member name from scoreboard",
+    "confirmRenameTitleBulk": "Update {count} member names from scoreboard",
+    "confirmNameLabel": "Member name",
+    "confirmCurrentNameLabel": "Current name",
+    "confirmNewNameLabel": "New name",
+    "confirmCreateHint": "Check the OCR name before creating. You can edit it.",
+    "confirmRenameHint": "Check the OCR name before updating the roster. You can edit it.",
+    "ashedDidYouMean": "Did you mean {name}?",
+    "ashedUseSuggested": "Use suggested name",
+    "ashedKeepTyped": "Keep this name",
+    "ashedKeepTypedHint": "Links the existing Ashed member and saves your name as current. Their Ashed name is kept as a previous name.",
+    "confirmAction": "Confirm",
+    "confirmContinue": "Continue",
+    "scoreboardMemberNameConflict": "Those rows would give the same member different names. Use one name and try again.",
     "opponentServerLabel": "Server #",
     "opponentTagLabel": "Tag",
     "opponentNameLabel": "Name",
@@ -8531,21 +8590,36 @@
       "next": "Next week",
       "current": "This week"
     },
+    "views": {
+      "scores": "Scores",
+      "podium": "Podium"
+    },
+    "sections": {
+      "opponent": "Opponent",
+      "plan": "Weekly plan"
+    },
     "plan": {
       "title": "Weekly VS plan",
       "empty": "No VS plan has been set for this week.",
       "edit": "Edit VS plan",
       "platform": "Weekly platform",
       "strategy": "Day strategy",
-      "push": "Push",
+      "push": "Hard Push",
       "hardSave": "Hard save — The Price Is Freight",
       "softSave": "Soft save — R3 lottery",
+      "economicVictory": "Economic Victory",
       "undecided": "Undecided",
       "unrestricted": "Unrestricted",
       "breakDay": "Sunday — VS break",
       "strategicHint": "Mix push, hard-save, and soft-save days as the matchup develops. Undecided days leave the train schedule unchanged.",
       "freightHint": "Aim for 7.2M Monday through Thursday. Friday feeds the heavy-hitter draw; Saturday is unrestricted.",
+      "economicVictoryHint": "Match the opponent by aiming near the shared target once scores are in. Below the floor or far above the target are flagged.",
       "protected": "Completed VS days and past or locked trains stay unchanged."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "Score is under the day minimum ({minimum}).",
+      "highFlyerHint": "Well above the target ({target}).",
+      "noShowHint": "No-show — score is 0."
     },
     "defaults": {
       "title": "Push-day conductor rewards",
@@ -8595,7 +8669,12 @@
       "noData": "No completed Price Is Freight days have scores yet.",
       "noQualifiers": "No R3 commanders qualify across all counted days yet.",
       "aria": "Top three weekly Price Is Freight commanders",
-      "listAria": "Weekly Price Is Freight places four through ten"
+      "listAria": "Weekly Price Is Freight places four through ten",
+      "economicVictoryTitle": "Economic Victory — weekly podium",
+      "economicVictorySubtitle": "Closest to the opponent-derived target among commanders who cleared the minimum.",
+      "hardPushTitle": "Hard Push — weekly podium",
+      "hardPushSubtitle": "Top scores for Hard Push days.",
+      "share": "Share podium image"
     },
     "sync": {
       "preview": "Review train changes",
@@ -8604,6 +8683,8 @@
       "trainDate": "Train: {date}",
       "before": "Current rule",
       "after": "Planned rule",
+      "weekBefore": "Train week before",
+      "weekAfter": "Train week after",
       "override": "Train override",
       "overrideHint": "This train’s rule differs from the VS plan. Review before applying the plan again.",
       "clearDraft": "This change will clear an ineligible pending conductor.",
@@ -8632,6 +8713,7 @@
       "loading": "Loading…",
       "retry": "Retry"
     },
+    "moreActions": "More",
     "errors": {
       "load": "Could not load this week’s VS plan and standings.",
       "save": "Could not save your changes. Your edits have been kept.",
@@ -8731,6 +8813,12 @@
       "editIdentity": "Edit opponent information",
       "officerOnly": "An alliance officer must review and save match results.",
       "includeResults": "Save reviewed match results with these scores.",
+      "partialDay": "These scores are partial (day is not yet over)",
+      "advanced": "Advanced Options",
+      "tagPlaceholder": "Tag",
+      "namePlaceholder": "Name",
+      "serverPlaceholder": "Server",
+      "noOpponentMatches": "No matching opponents.",
       "contextMismatch": "This screenshot does not match the selected VS date or score type. Review the date and screenshot before saving match results.",
       "identityMismatch": "The screenshot’s alliance tags do not match the saved matchup. Confirm the sides and correct the tags before saving.",
       "weeklyOnly": "This screenshot shows daily results and weekly victory points, not daily score totals.",
@@ -8914,6 +9002,79 @@
       "history": "Policy history",
       "legacyVersion": "Earlier weekly-minimum policy",
       "dailyVersion": "Daily-consistency policy"
+    },
+    "report": {
+      "view": "Report",
+      "week": "Week",
+      "titleDaily": "{day} VS report",
+      "titleWeekly": "Weekly VS report",
+      "noPlan": "No plan",
+      "noTarget": "No target score",
+      "target": "Target {score}",
+      "downloadPdf": "Download PDF",
+      "share": "Share report image",
+      "shareFailed": "Could not create the report image.",
+      "pdfFailed": "Could not create the report PDF.",
+      "noScores": "No scores for this day yet.",
+      "waitingOpponent": "The target chart waits until the opponent total is in.",
+      "scaleLinear": "Linear",
+      "scaleLog": "Log",
+      "scaleAria": "Score scale",
+      "scatterTitle": "Score and target",
+      "scatterX": "Distance from target",
+      "scatterY": "Score",
+      "underTarget": "Under target",
+      "overTarget": "Over target",
+      "distributionTitle": "Score distribution",
+      "contributionTitle": "How the total was built",
+      "contributionOpponent": "Opponent total",
+      "contributionWaiting": "The opponent total isn’t in yet.",
+      "mixedWeek": "This week mixes strategies. Each day is graded on its own plan.",
+      "statScored": "Scored",
+      "statZeros": "{count} zero scores",
+      "statMissing": "Missing",
+      "statMedian": "Median",
+      "statMiddleHalf": "Middle half",
+      "statTopScore": "Top score",
+      "statTopTenth": "Top tenth share",
+      "deltaUpWeek": "Up {percent} from last week",
+      "deltaDownWeek": "Down {percent} from last week",
+      "deltaUpMonth": "Up {percent} from last month",
+      "deltaDownMonth": "Down {percent} from last month",
+      "belowMinimum": "Below the day minimum",
+      "noShow": "No-show",
+      "highFlyer": "High-flyer",
+      "onTarget": "On target",
+      "outsizedShare": "Outsized share",
+      "inTopN": "In the Top {count}",
+      "atGoal": "At or above 7.2M",
+      "underMinimumCount": "{count} under the minimum",
+      "pastCliff": "Points past the ticket cliff: {points}",
+      "heavyHitters": "Heavy hitters",
+      "consistentlyHigh": "Consistently high",
+      "letDown": "Let the team down",
+      "promotionSignals": "Promotion signals",
+      "demotionSignals": "Demotion signals",
+      "weekEffectiveness": "Week effectiveness {percent}",
+      "attentionTitle": "Needs attention",
+      "attentionEmpty": "No streaks to flag.",
+      "belowStreak": "{name} — {count} days under the minimum in a row",
+      "zeroStreak": "{name} — {count} zero-score days in a row",
+      "multiZero": "{name} — {count} zero scores this week",
+      "subscribeTitle": "Report delivery",
+      "subscribeDaily": "Daily report when the day’s scores are settled",
+      "subscribeWeekly": "Weekly report when the week’s scores are settled",
+      "subscribeHint": "Sent by email and posted in the VS announcements channel.",
+      "subscribeSaved": "Delivery saved.",
+      "emailSubjectDaily": "VS report — {date}",
+      "emailSubjectWeekly": "Weekly VS report — week of {date}",
+      "emailIntro": "Scores are in for both alliances.",
+      "emailOpen": "Open the report",
+      "discordDaily": "VS report for {date}: {outcome}. {count} members need attention.",
+      "discordWeekly": "Weekly VS report for the week of {date}.",
+      "opponentLocked": "Opponent for this week",
+      "opponentChange": "Change opponent",
+      "opponentHint": "Name, tag, and server come from this week’s VS matchup. Daily scores are still entered per day."
     }
   },
   "eventEvidence": {
@@ -9300,5 +9461,14 @@
     "announcementCopy": "Copy announcement",
     "loadFailed": "Could not load your VS calculator.",
     "saveFailed": "Could not save your bag counts."
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: missing VS scores or donations",
+    "intro": "These alliances are missing score uploads in Alliance HQ after the latest Ashed sync. Officers were not emailed.",
+    "missingVsDaily": "Missing daily VS scores for {dates}.",
+    "missingVsWeekly": "Missing weekly VS totals for {dates}.",
+    "missingDonations": "Missing donation scores for {dates}.",
+    "syncBlocked": "Ashed sync could not run, so HQ may be behind Ashed.",
+    "footer": "This digest goes to platform maintainers only."
   }
 }

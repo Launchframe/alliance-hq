@@ -17,6 +17,7 @@ import type { TrainsRosterDataStatus } from "@/lib/trains/roster-data-status.sha
 import type { TrainDayScoreStats } from "@/lib/trains/day-score-stats.shared";
 import type { TrainsVsDataStatus } from "@/lib/trains/vs-data-status.shared";
 import type { ConductorMinimumsDataStatus } from "@/lib/trains/train-conductor-minimums.shared";
+import type { PendingVsVideoCta } from "@/lib/trains/pending-vs-video-cta.shared";
 import {
   conductorRuleLabelKey,
   eventUnboundLabelKey,
@@ -59,6 +60,11 @@ export type TrainsGuidedConductorFlowProps = {
   scoreStats?: TrainDayScoreStats | null;
   rosterDataStatus: TrainsRosterDataStatus | null;
   hasConductor: boolean;
+  /**
+   * Real conductor assigned. Pending numbered ranks occupy the conductor step
+   * without enabling lock.
+   */
+  readyToLock?: boolean;
   conductorName?: string | null;
   eligibilityOverridden?: boolean;
   /** A member is recorded as VIP. */
@@ -104,6 +110,11 @@ export type TrainsGuidedConductorFlowProps = {
   /** Rendered inside the "Show advanced actions" disclosure (swap / reseed / unlock, etc). */
   advancedActions?: ReactNode;
   videoUploadHref?: string;
+  /**
+   * When a VS video for the score day is already pending/ready, prefer
+   * Finalize / Video Queue over Upload (entry-aware returnTo baked in).
+   */
+  pendingVsVideoCta?: PendingVsVideoCta | null;
   /** Inline VS score upload. Replaces the prerequisites link when today's scores are missing. */
   scoreUpload?: ReactNode;
   rosterSyncBusy?: boolean;
@@ -278,6 +289,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     scoreStats = null,
     rosterDataStatus,
     hasConductor,
+    readyToLock,
     conductorName,
     eligibilityOverridden = false,
     hasVip,
@@ -309,6 +321,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
     poolPanel,
     advancedActions,
     videoUploadHref,
+    pendingVsVideoCta = null,
     scoreUpload,
     rosterSyncBusy = false,
     rosterSyncNotice = null,
@@ -355,8 +368,10 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
   const prerequisiteRequired = vsRequired || eventEvidenceRequired;
   const rosterRequired = Boolean(rosterDataStatus?.required);
   const vipResolved = hasVip || vipAbsent;
+  const lockReady = readyToLock ?? hasConductor;
   const guidedInput = {
     hasConductor,
+    readyToLock: lockReady,
     hasVip: vipResolved,
     locked,
     rosterDataRequired: rosterDataStatus?.required,
@@ -406,7 +421,9 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : null;
 
   const showSecondaryPickConductor =
-    canManualPick && conductorAction?.onClick !== onPickConductorManual;
+    canManualPick &&
+    conductorAction != null &&
+    conductorAction.onClick !== onPickConductorManual;
 
   const vipAction: PrimaryAction = canSpinVipWheel
     ? { label: t("steps.vip.spin"), onClick: onRollVip }
@@ -415,7 +432,9 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : null;
 
   const showSecondaryPickVip =
-    canManualPickVip && vipAction?.onClick !== onPickVipManual;
+    canManualPickVip &&
+    vipAction != null &&
+    vipAction.onClick !== onPickVipManual;
 
   const prerequisitesStatus = stepStatus(
     "prerequisites",
@@ -448,7 +467,7 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
       : "current";
   const vipDisplayStatus: StepStatus =
     vipStatus === "completed" && !locked && hasVip && vipName ? "pending" : vipStatus;
-  const lockStatus: StepStatus = !hasConductor
+  const lockStatus: StepStatus = !lockReady
     ? "upcoming"
     : locked
       ? "completed"
@@ -793,6 +812,45 @@ export function TrainsGuidedConductorFlow(props: TrainsGuidedConductorFlowProps)
                     })}
                   </p>
                 )
+              ) : null}
+              {vsDataStatus?.required &&
+              !vsDataStatus.ready &&
+              vsDataStatus.kind === "prior_day_vs" ? (
+                <div
+                  className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2"
+                  data-testid="trains-guided-missing-scores"
+                >
+                  <p className="text-sm text-hq-fg">
+                    {pendingVsVideoCta?.kind === "finalize"
+                      ? t("steps.prerequisites.bodyPendingReview")
+                      : pendingVsVideoCta?.kind === "processing"
+                        ? t("steps.prerequisites.bodyProcessing")
+                        : t("steps.prerequisites.bodyMissing")}
+                  </p>
+                  {scoreUpload ?? (
+                    <Link
+                      href={
+                        pendingVsVideoCta?.href ??
+                        videoUploadHref ??
+                        DEFAULT_VIDEO_UPLOAD_HREF
+                      }
+                      data-testid={
+                        pendingVsVideoCta?.kind === "finalize"
+                          ? "trains-guided-missing-scores-review"
+                          : pendingVsVideoCta?.kind === "processing"
+                            ? "trains-guided-missing-scores-processing"
+                            : "trains-guided-missing-scores-upload"
+                      }
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-400 sm:w-auto"
+                    >
+                      {pendingVsVideoCta?.kind === "finalize"
+                        ? t("steps.prerequisites.linkReview")
+                        : pendingVsVideoCta?.kind === "processing"
+                          ? t("steps.prerequisites.linkProcessing")
+                          : t("steps.prerequisites.uploadLink")}
+                    </Link>
+                  )}
+                </div>
               ) : null}
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 {conductorAction ? (

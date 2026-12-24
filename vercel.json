@@ -93,8 +93,20 @@
       "schedule": "50 1 * * *"
     },
     {
+      "path": "/api/internal/vs/report-delivery",
+      "schedule": "20 5 * * *"
+    },
+    {
       "path": "/api/internal/vs-compliance/weekly",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/internal/scores/inbound-sync",
+      "schedule": "10 2 * * *"
+    },
+    {
+      "path": "/api/internal/ops/missing-score-digest",
+      "schedule": "20 2 * * *"
     }
   ]
 }

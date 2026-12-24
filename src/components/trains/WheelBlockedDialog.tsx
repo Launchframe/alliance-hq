@@ -5,11 +5,19 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { Dialog } from "@/components/ui/dialog";
 import { Link } from "@/i18n/navigation";
-import type { ConductorRule } from "@/lib/trains/rules/catalog.shared";
+import type {
+  ConductorRule,
+  VipRule,
+} from "@/lib/trains/rules/catalog.shared";
+import {
+  isNumberedSpinFallbackEligible,
+  resolveNumberedSpinPoolSize,
+} from "@/lib/trains/numbered-spin.shared";
 import type { TrainRollErrorDetails } from "@/lib/trains/roll-errors.shared";
 import type { PoolType } from "@/lib/trains/types";
 import {
   resolveWheelBlockedReseedPoolType,
+  shouldShowEconomicVictorySaveDayCta,
   shouldShowWheelBlockedLeadTimeLink,
   shouldShowWheelBlockedManualPick,
   wheelBlockedReseedLabelKey,
@@ -22,9 +30,14 @@ type Props = {
   /** Used when the error payload omitted poolType (legacy / POOL_UNAVAILABLE). */
   fallbackPoolType?: PoolType | null;
   /** Day paint — suppresses reseed for Price Is Freight with-replacement. */
-  rule?: ConductorRule | null;
-  /** Deep-link for VS score upload (vs-performance + recorded date). */
+  rule?: ConductorRule | VipRule | null;
+  /** Deep-link for VS score upload / pending job (vs-performance + recorded date). */
   uploadHref?: string;
+  /**
+   * i18n key under `trains` for the primary upload/review link.
+   * Defaults to `wheelBlocked.uploadScoreVideo`.
+   */
+  uploadLabelKey?: string;
   busy?: boolean;
   rosterSyncBusy?: boolean;
   rosterSyncNotice?: string | null;
@@ -43,7 +56,11 @@ type Props = {
   onPickManually?: () => void;
   /** Retry the spin that failed (when reseed isn't the fix). */
   onRetrySpin?: () => void;
+  /** Spin a 1..N numbered fallback wheel when Top-N scores are missing. */
+  onSpinNumbered?: () => void;
   onSyncRoster?: () => void;
+  /** EV fair-share empty: repaint day as R3 lottery (save day). */
+  onSwitchToSaveDay?: () => void;
 };
 
 const EVENT_BODY_KEYS: Partial<Record<TrainRollErrorDetails["code"], string>> = {
@@ -104,6 +121,7 @@ function primaryLinkCta(
     canSyncRoster?: boolean;
     rosterSyncSucceeded?: boolean;
     uploadHref?: string;
+    uploadLabelKey?: string;
   },
 ): { href: string; labelKey: string } | null {
   if (details.code === "POOL_EMPTY") {
@@ -119,14 +137,17 @@ function primaryLinkCta(
     return { href: "/members", labelKey: "wheelBlocked.goToMembers" };
   }
   if (details.code === "NO_WHEEL_CANDIDATES" && details.candidateKind === "vs") {
-    if (details.spinBlockReason === "day_spin_exhausted") {
+    if (
+      details.spinBlockReason === "day_spin_exhausted" ||
+      details.spinBlockReason === "economic_victory_none_at_share"
+    ) {
       return null;
     }
     return {
       href:
         options?.uploadHref ??
         "/tools/video-upload?scoreTarget=vs-performance",
-      labelKey: "wheelBlocked.uploadScoreVideo",
+      labelKey: options?.uploadLabelKey ?? "wheelBlocked.uploadScoreVideo",
     };
   }
   if (details.code === "NO_WHEEL_CANDIDATES" && details.candidateKind === "vr") {
@@ -180,6 +201,7 @@ export function WheelBlockedDialog({
   fallbackPoolType = null,
   rule = null,
   uploadHref,
+  uploadLabelKey,
   busy = false,
   rosterSyncBusy = false,
   rosterSyncNotice = null,
@@ -190,7 +212,9 @@ export function WheelBlockedDialog({
   onReseedAndRespin,
   onPickManually,
   onRetrySpin,
+  onSpinNumbered,
   onSyncRoster,
+  onSwitchToSaveDay,
 }: Props) {
   const t = useTranslations("trains");
   const tEvent = useTranslations("eventEvidence");
@@ -217,6 +241,7 @@ export function WheelBlockedDialog({
     canSyncRoster,
     rosterSyncSucceeded,
     uploadHref,
+    uploadLabelKey,
   });
   const showLeadTimeLink = shouldShowWheelBlockedLeadTimeLink(details);
   const showSyncRoster =
@@ -230,8 +255,14 @@ export function WheelBlockedDialog({
     canPickManually &&
     shouldShowWheelBlockedManualPick(details) &&
     onPickManually != null;
+  const showSaveDayCta =
+    shouldShowEconomicVictorySaveDayCta(details) &&
+    onSwitchToSaveDay != null;
   const showRetry =
-    showRetrySpinCta(details) && onRetrySpin != null && !showReseed;
+    showRetrySpinCta(details) &&
+    onRetrySpin != null &&
+    !showReseed &&
+    !showSaveDayCta;
 
   const bodyParams =
     details.code === "NO_WHEEL_CANDIDATES" && details.candidateKind === "vs"
@@ -322,6 +353,25 @@ export function WheelBlockedDialog({
             </button>
           ) : null}
 
+          {onSpinNumbered &&
+          isNumberedSpinFallbackEligible(details, rule) &&
+          resolveNumberedSpinPoolSize(rule) !== null ? (
+            <button
+              type="button"
+              disabled={dialogBusy}
+              onClick={() => {
+                onClose();
+                onSpinNumbered();
+              }}
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-100 disabled:opacity-50"
+              data-testid="trains-wheel-blocked-numbered-spin"
+            >
+              {t("wheelBlocked.spinNumberedFallback", {
+                max: resolveNumberedSpinPoolSize(rule)!,
+              })}
+            </button>
+          ) : null}
+
           {showLeadTimeLink ? (
             <Link
               href="/settings/trains#lead-time"
@@ -381,6 +431,21 @@ export function WheelBlockedDialog({
             >
               {t(linkCta.labelKey)}
             </Link>
+          ) : null}
+
+          {showSaveDayCta ? (
+            <button
+              type="button"
+              disabled={dialogBusy}
+              onClick={() => {
+                onClose();
+                onSwitchToSaveDay();
+              }}
+              className="rounded-lg bg-hq-success px-4 py-2 text-sm font-medium text-white hover:bg-hq-success-hover disabled:opacity-50"
+              data-testid="trains-wheel-blocked-ev-save-day"
+            >
+              {t("economicVictory.emptySharePoolCta")}
+            </button>
           ) : null}
 
           {showReseed ? (

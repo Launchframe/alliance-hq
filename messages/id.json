@@ -7134,7 +7134,11 @@
           "bodyMissing": "No scores found yet for this day's VS check.",
           "bodyReady": "{count} commanders have scores ready.",
           "title": "Upload scores",
-          "uploadLink": "Upload scores"
+          "uploadLink": "Upload scores",
+          "bodyPendingReview": "A VS score video for this day is ready to review. Spin will unlock once those scores are in.",
+          "linkReview": "Finalize scores",
+          "bodyProcessing": "The VS score video for this day is still processing.",
+          "linkProcessing": "View video job"
         },
         "roster": {
           "bodyConductorMinimums": "Members are on the roster, but none who match today's {rankLabel} eligibility also meet conductor minimums yet.",
@@ -7320,6 +7324,10 @@
       "draftCount": "{count, plural, one {# hari belum disimpan} other {# hari belum disimpan}}",
       "hint": "Pilih aturan, lalu ketuk atau seret hari. Tidak ada yang disimpan sampai Anda menekan Simpan.",
       "save": "Simpan",
+      "unsavedTitle": "Simpan aturan hari yang belum disimpan?",
+      "unsavedBody": "Aturan hari yang dicat belum disimpan. Jika dilanjutkan, perubahan itu akan dibuang. Simpan sebelum melanjutkan?",
+      "unsavedStay": "Tetap di sini",
+      "saveFailed": "Aturan hari yang dicat gagal disimpan.",
       "lock": "Lock conductor",
       "manualPick": "Pick conductor manually",
       "manualPickVip": "Pick VIP / Guardian manually",
@@ -7587,7 +7595,7 @@
       "thpWeekGain": "Member whose hero power rose the most last week, using the weekly LastRank sync.",
       "thp_week_pct_gain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
       "thpWeekPctGain": "Raffle among members whose hero power rose the most as a percentage last week. Scope 1 assigns the top gainer automatically.",
-      "economic_victory": "Undian setara di antara anggota yang mencapai minimum dan mencetak skor di atas median. Jika 80 anggota mencapai minimum, peringkat 40 dan yang lebih baik ikut undian dengan peluang yang sama. Skor yang lebih tinggi tidak menambah peluang hanya karena lebih baik dari peringkat 50.",
+      "economic_victory": "Equal draw among your members who hit the alliance VS minimum and scored at or above their fair share of the opponent’s total score. If opponent totals are missing, you can continue with an equal draw above the median of those who cleared the minimum. Higher scores do not buy extra tickets.",
       "recognition": "Players who are active and consistently help the alliance. Leadership tracks names, and DM suggestions are welcome. That includes kill counts, clearing ashes, and helping with monster rallies.",
       "alliance_star_mvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
       "allianceStarMvp": "Award the R3 Alliance Star. If the top 3 are all R4 or R5, award Recognition instead.",
@@ -7661,6 +7669,11 @@
         "podiumAria": "Top three prior-day VS scores",
         "subtitle": "Prior-day VS from {day} — highest scores first.",
         "title": "Top VS scores"
+      },
+      "economicVictory": {
+        "title": "Economic Victory podium",
+        "subtitle": "Closest to the target from the opponent total ÷ minimum-eligible commanders.",
+        "podiumAria": "Top three Economic Victory scores closest to target"
       }
     },
     "scoresReady": {
@@ -7880,7 +7893,11 @@
     "unlocking": "Unlocking…",
     "uploadScoresBanner": {
       "body": "No scores found yet for this day's VS check.",
-      "link": "Upload scores"
+      "link": "Upload scores",
+      "bodyPendingReview": "A VS score video for this day is ready to review and finalize.",
+      "linkReview": "Finalize scores",
+      "bodyProcessing": "The VS score video for this day is still processing.",
+      "linkProcessing": "View video job"
     },
     "userSettings": {
       "advancedSettings": "Advanced Settings",
@@ -7974,6 +7991,7 @@
         "noMatch": "Skor lawan belum masuk",
         "highFlyers": "Penampil unggulan",
         "highFlyersEmpty": "Tidak ada yang 2 simpangan baku atau lebih di atas median.",
+        "highFlyersEmptyShare": "Nobody was 2 or more standard deviations above the fair share.",
         "leftHanging": "Meninggalkan kami",
         "leftHangingEmpty": "Semua yang mencetak skor mencapai minimum.",
         "andMore": "dan {count} lainnya",
@@ -7994,6 +8012,24 @@
         "top1Title": "Top VS Score",
         "topNVrTitle": "Top {count} VR Scores",
         "topNVsTitle": "Top {count} VS Scores"
+      }
+    },
+    "economicVictory": {
+      "emptySharePool": "Nobody reached their fair share of the opponent’s day total.",
+      "emptySharePoolCta": "Switch to a save day (R3 lottery)",
+      "enterTotals": {
+        "cancel": "Cancel",
+        "opponentLabel": "Opponent total",
+        "ourLabel": "Our alliance total",
+        "save": "Save and spin",
+        "title": "VS day totals"
+      },
+      "missingOpponent": {
+        "body": "Fair share uses the opponent’s VS day total divided by how many of us cleared the alliance minimum. Add day totals for a fair-share draw, or continue with the median fallback.",
+        "continueAnyway": "Continue with median draw",
+        "enterTotals": "Enter day totals",
+        "title": "Opponent's scores not uploaded",
+        "uploadScreenshot": "Upload score screenshot"
       }
     },
     "wheelBlocked": {
@@ -8024,12 +8060,19 @@
       "reseedAndRespinBusy": "Starting new rotation…",
       "reseedPool": "Start new rotation",
       "retrySpin": "Try spinning again",
+      "spinNumberedFallback": "Putar #1–{max} sebagai gantinya",
       "startNewRotationAndRespin": "Start new rotation & re-spin",
       "syncRoster": "Sync roster from Ashed",
       "title": "Can't spin the wheel",
       "uploadScoreVideo": "Upload score video",
+      "finalizeScores": "Finalize scores",
+      "viewVideoJob": "View video job",
       "spinAgainLastRemaining": "This person is the last one left in the current rotation. Skip them and start a new rotation for a fully random draw?",
       "skipLastAndRespin": "Skip & start new rotation"
+    },
+    "numberedSpin": {
+      "pendingBadge": "#{rank} dari {total} (menunggu skor)",
+      "wheelSubtitle": "Skor belum diunggah — mengundi peringkat dari #1 hingga #{total}"
     },
     "recognition": {
       "noteLabel": "Commendation note",
@@ -8683,7 +8726,23 @@
     "vsSundayInvalid": "VS has no Sunday match day. Pick Monday–Saturday.",
     "vsSyncPending": "Scores saved in HQ. Ashed synchronization is pending.",
     "vsWeeklyDateInvalid": "Weekly VS totals use Sunday. Pick a Sunday date.",
-    "vsWeeklyDateOption": "Week ending Sunday · {date}"
+    "vsWeeklyDateOption": "Week ending Sunday · {date}",
+    "confirmCreateTitle": "Create member from scoreboard",
+    "confirmCreateTitleBulk": "Create {count} members from scoreboard",
+    "confirmRenameTitle": "Update member name from scoreboard",
+    "confirmRenameTitleBulk": "Update {count} member names from scoreboard",
+    "confirmNameLabel": "Member name",
+    "confirmCurrentNameLabel": "Current name",
+    "confirmNewNameLabel": "New name",
+    "confirmCreateHint": "Check the OCR name before creating. You can edit it.",
+    "confirmRenameHint": "Check the OCR name before updating the roster. You can edit it.",
+    "ashedDidYouMean": "Did you mean {name}?",
+    "ashedUseSuggested": "Use suggested name",
+    "ashedKeepTyped": "Keep this name",
+    "ashedKeepTypedHint": "Links the existing Ashed member and saves your name as current. Their Ashed name is kept as a previous name.",
+    "confirmAction": "Confirm",
+    "confirmContinue": "Continue",
+    "scoreboardMemberNameConflict": "Baris ini akan memberi nama yang berbeda untuk anggota yang sama. Gunakan satu nama lalu coba lagi."
   },
   "videoSurvey": {
     "back": "Kembali",
@@ -8918,6 +8977,7 @@
       "saved": "Disimpan",
       "saving": "Menyimpan…"
     },
+    "moreActions": "Lainnya",
     "ashedSync": {
       "action": "Sync with Ashed",
       "conflict": "Opponent information changed in Ashed. Review it before syncing your HQ changes.",
@@ -9149,7 +9209,14 @@
       "strategy": "Day strategy",
       "title": "Weekly VS plan",
       "undecided": "Undecided",
-      "unrestricted": "Unrestricted"
+      "unrestricted": "Unrestricted",
+      "economicVictory": "Economic Victory",
+      "economicVictoryHint": "Match the opponent by aiming near the shared target once scores are in. Below the floor or far above the target are flagged."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "Score is under the day minimum ({minimum}).",
+      "highFlyerHint": "Well above the target ({target}).",
+      "noShowHint": "No-show — score is 0."
     },
     "podium": {
       "aria": "Top three weekly Price Is Freight commanders",
@@ -9163,7 +9230,12 @@
       "provisional": "Provisional — some Price Is Freight days are unfinished or missing scores.",
       "qualification": "Reach at least 7.2M on every counted day to qualify.",
       "subtitle": "R3 commanders ranked by average distance above 7.2M on qualifying Price Is Freight days.",
-      "title": "The Price Is Freight — weekly podium"
+      "title": "The Price Is Freight — weekly podium",
+      "economicVictoryTitle": "Economic Victory — weekly podium",
+      "economicVictorySubtitle": "Closest to the opponent-derived target among commanders who cleared the minimum.",
+      "hardPushTitle": "Hard Push — weekly podium",
+      "hardPushSubtitle": "Top scores for Hard Push days.",
+      "share": "Share podium image"
     },
     "points": {
       "alliance": "Our alliance: {count}",
@@ -9246,7 +9318,9 @@
       "override": "Train override",
       "overrideHint": "This train’s rule differs from the VS plan. Review before applying the plan again.",
       "preview": "Review train changes",
-      "trainDate": "Train: {date}"
+      "trainDate": "Train: {date}",
+      "weekBefore": "Train week before",
+      "weekAfter": "Train week after"
     },
     "videoEvidence": {
       "addScreenshot": "Add screenshot",
@@ -9269,6 +9343,12 @@
       "identityMismatch": "The screenshot’s alliance tags do not match the saved matchup. Confirm the sides and correct the tags before saving.",
       "identitySaved": "Opponent information is already saved for this week.",
       "includeResults": "Save reviewed match results with these scores.",
+      "partialDay": "Skor ini masih sebagian (hari belum selesai)",
+      "advanced": "Opsi lanjutan",
+      "tagPlaceholder": "Tag",
+      "namePlaceholder": "Nama",
+      "serverPlaceholder": "Server",
+      "noOpponentMatches": "Tidak ada lawan yang cocok.",
       "matchSaved": "Match results saved in HQ.",
       "matchSyncLabel": "Opponent-info sync",
       "meanError": "Mean error",
@@ -9299,6 +9379,96 @@
       "next": "Next week",
       "previous": "Previous week",
       "title": "Week of {date}"
+    },
+    "views": {
+      "scores": "Scores",
+      "podium": "Podium"
+    },
+    "sections": {
+      "opponent": "Opponent",
+      "plan": "Weekly plan"
+    },
+    "report": {
+      "view": "Report",
+      "week": "Week",
+      "titleDaily": "{day} VS report",
+      "titleWeekly": "Weekly VS report",
+      "noPlan": "No plan",
+      "noTarget": "No target score",
+      "target": "Target {score}",
+      "downloadPdf": "Download PDF",
+      "share": "Share report image",
+      "shareFailed": "Could not create the report image.",
+      "pdfFailed": "Could not create the report PDF.",
+      "noScores": "No scores for this day yet.",
+      "waitingOpponent": "The target chart waits until the opponent total is in.",
+      "scaleLinear": "Linear",
+      "scaleLog": "Log",
+      "scaleAria": "Score scale",
+      "scatterTitle": "Score and target",
+      "scatterX": "Distance from target",
+      "scatterY": "Score",
+      "underTarget": "Under target",
+      "overTarget": "Over target",
+      "distributionTitle": "Score distribution",
+      "contributionTitle": "How the total was built",
+      "contributionOpponent": "Opponent total",
+      "contributionWaiting": "The opponent total isn’t in yet.",
+      "mixedWeek": "This week mixes strategies. Each day is graded on its own plan.",
+      "statScored": "Scored",
+      "statZeros": "{count} zero scores",
+      "statMissing": "Missing",
+      "statMedian": "Median",
+      "statMiddleHalf": "Middle half",
+      "statTopScore": "Top score",
+      "statTopTenth": "Top tenth share",
+      "deltaUpWeek": "Up {percent} from last week",
+      "deltaDownWeek": "Down {percent} from last week",
+      "deltaUpMonth": "Up {percent} from last month",
+      "deltaDownMonth": "Down {percent} from last month",
+      "belowMinimum": "Below the day minimum",
+      "noShow": "No-show",
+      "highFlyer": "High-flyer",
+      "onTarget": "On target",
+      "outsizedShare": "Outsized share",
+      "inTopN": "In the Top {count}",
+      "atGoal": "At or above 7.2M",
+      "underMinimumCount": "{count} under the minimum",
+      "pastCliff": "Points past the ticket cliff: {points}",
+      "heavyHitters": "Heavy hitters",
+      "consistentlyHigh": "Consistently high",
+      "letDown": "Let the team down",
+      "promotionSignals": "Promotion signals",
+      "demotionSignals": "Demotion signals",
+      "weekEffectiveness": "Week effectiveness {percent}",
+      "attentionTitle": "Needs attention",
+      "attentionEmpty": "No streaks to flag.",
+      "belowStreak": "{name} — {count} days under the minimum in a row",
+      "zeroStreak": "{name} — {count} zero-score days in a row",
+      "multiZero": "{name} — {count} zero scores this week",
+      "subscribeTitle": "Report delivery",
+      "subscribeDaily": "Daily report when the day’s scores are settled",
+      "subscribeWeekly": "Weekly report when the week’s scores are settled",
+      "subscribeHint": "Sent by email and posted in the VS announcements channel.",
+      "subscribeSaved": "Delivery saved.",
+      "emailSubjectDaily": "VS report — {date}",
+      "emailSubjectWeekly": "Weekly VS report — week of {date}",
+      "emailIntro": "Scores are in for both alliances.",
+      "emailOpen": "Open the report",
+      "discordDaily": "VS report for {date}: {outcome}. {count} members need attention.",
+      "discordWeekly": "Weekly VS report for the week of {date}.",
+      "opponentLocked": "Opponent for this week",
+      "opponentChange": "Change opponent",
+      "opponentHint": "Name, tag, and server come from this week’s VS matchup. Daily scores are still entered per day."
     }
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: skor VS atau donasi yang hilang",
+    "intro": "Aliansi ini belum mengunggah skor di Alliance HQ setelah sinkronisasi Ashed terbaru. Petugas aliansi tidak dikirimi email.",
+    "missingVsDaily": "Skor VS harian hilang untuk {dates}.",
+    "missingVsWeekly": "Total VS mingguan hilang untuk {dates}.",
+    "missingDonations": "Skor donasi hilang untuk {dates}.",
+    "syncBlocked": "Sinkronisasi Ashed tidak dapat berjalan, jadi HQ mungkin tertinggal dari Ashed.",
+    "footer": "Ringkasan ini hanya dikirim ke pemelihara platform."
   }
 }

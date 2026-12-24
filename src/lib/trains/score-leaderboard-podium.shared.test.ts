@@ -25,6 +25,23 @@ describe("resolveScoreLeaderboardKind", () => {
     ).toBe("vs_push");
   });
 
+  it("returns economic_victory for Economic Victory boards", () => {
+    expect(
+      resolveScoreLeaderboardKind({ rule: { kind: "economic_victory" } }),
+    ).toBe("economic_victory");
+  });
+
+  it("inherits economic_victory from the score reference day under lead time", () => {
+    expect(
+      resolveScoreLeaderboardKind({
+        rule: null,
+        trainDate: "2026-08-30",
+        leadDays: 1,
+        scoreDayRule: { kind: "economic_victory" },
+      }),
+    ).toBe("economic_victory");
+  });
+
   it("returns vr_push for a Top VR board", () => {
     expect(
       resolveScoreLeaderboardKind({ rule: { kind: "vr_top_n", topN: 5 } }),

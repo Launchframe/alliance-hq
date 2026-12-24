@@ -18,6 +18,10 @@ describe("canonical daily read evidence", () => {
     expect(result.daily.map((day) => day.date)).toEqual(["2026-09-07", "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-12"]);
     expect(result.daily.every((day) => day.score === null && day.state === "missing")).toBe(true);
   });
+  it("counts a stored Ashed replica when live Ashed rows are missing", () => {
+    const result = resolveComplianceEvidence(facts({ heads: [head("2026-09-07", 9, "ashed")] }), "member", ending, missingAshed);
+    expect(result.daily[0]).toMatchObject({ score: 9, state: "ready", source: "ashed", sourceReady: true });
+  });
   it("preserves explicit zero and HQ authority without leaking source ids", () => {
     const external = { ...native, weeks: new Map([[ending, new Map([["member", [{ id: "ashed:private", recordedDate: "2026-09-07", period: "daily" as const, score: 99 }]]])]]) };
     const result = resolveComplianceEvidence(facts({ heads: [head("2026-09-07", 0)] }), "member", ending, external);

@@ -14,6 +14,10 @@ export type VsMemberDay = {
   score: string | null;
   state: "open" | "in_progress" | "met" | "missed" | "excused" | "pending_excusal" | "missing" | "conflict" | "unverified" | "recorded";
   source: "hq" | "ashed" | "derived" | null;
+  /** Cell shading attention from the day's VS plan policy (not compliance). */
+  policyAttention?: "below_minimum" | "high_flyer" | "no_show" | null;
+  policyTarget?: number | null;
+  policyFloor?: number | null;
 };
 export type VsMemberStatus = (typeof VS_MEMBER_STATUSES)[number];
 export type VsMemberExcusal = (typeof VS_MEMBER_EXCUSALS)[number];

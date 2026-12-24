@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  VS_TRAIN_BASELINE_R4_RULE,
   buildVsPlatformDraft,
   conductorRuleForVsPlanDay,
   vsPlanDraftSchema,
   vsPlannedPushPoints,
+  vsTrainApplyDates,
   vsTrainDate,
   vsWeekStartSchema,
 } from "./weekly-plan.shared";
@@ -85,6 +87,12 @@ describe("conductorRuleForVsPlanDay", () => {
     });
   });
 
+  it("maps economic_victory to the Economic Victory rule", () => {
+    expect(conductorRuleForVsPlanDay(day("economic_victory"))).toEqual({
+      kind: "economic_victory",
+    });
+  });
+
   it("maps hard save to weekday Price Is Freight", () => {
     expect(conductorRuleForVsPlanDay(day("hard_save"))).toEqual({
       kind: "price_is_freight",
@@ -92,10 +100,17 @@ describe("conductorRuleForVsPlanDay", () => {
     });
   });
 
-  it("maps push to top-N with the day reward", () => {
+  it("maps push (Hard Push) to top-N with the day reward", () => {
     expect(
       conductorRuleForVsPlanDay(day("push", { pushTopN: 5 })),
     ).toEqual({ kind: "vs_top_n", topN: 5 });
+  });
+
+  it("save_week platform presets Economic Victory days", () => {
+    const draft = buildVsPlatformDraft(WEEK, "save_week");
+    expect(draft.days.every((d) => d.strategy === "economic_victory")).toBe(
+      true,
+    );
   });
 
   it("undecided and plain unrestricted produce no rule", () => {
@@ -139,6 +154,41 @@ describe("vsPlannedPushPoints", () => {
         WEEK,
       ),
     ).toThrow("invalid");
+  });
+});
+
+describe("vsTrainApplyDates", () => {
+  it("lead 1 maps Mon–Sat VS to Wed–Mon and baselines Mon–Tue R4 slots", () => {
+    const draft = buildVsPlatformDraft(WEEK, "save_week");
+    const { planned, baselineDates } = vsTrainApplyDates(draft.days, 1);
+    expect([...planned.keys()].sort()).toEqual([
+      "2026-09-23", // Wed ← Mon
+      "2026-09-24",
+      "2026-09-25",
+      "2026-09-26",
+      "2026-09-27",
+      "2026-09-28", // Mon next ← Sat
+    ]);
+    expect(planned.get("2026-09-23")).toEqual({ kind: "economic_victory" });
+    // Lead-1 break slots: Tue 2026-09-22 (before this week's first train) and
+    // Tue 2026-09-29 (after Saturday's Monday train). Monday 2026-09-21 belongs
+    // to the previous week's Saturday train; Wed 2026-09-30 onward belong to
+    // the following week's plan.
+    expect(baselineDates).toEqual(["2026-09-22", "2026-09-29"]);
+    expect(baselineDates).not.toContain("2026-09-21");
+    expect(baselineDates).not.toContain("2026-09-30");
+    expect(baselineDates).not.toContain("2026-10-04");
+    expect(VS_TRAIN_BASELINE_R4_RULE).toEqual({
+      kind: "rank_pool",
+      pool: "r4_plus",
+      draw: "wheel",
+    });
+  });
+
+  it("lead 0 baselines only the Monday break slot of the VS week", () => {
+    const draft = buildVsPlatformDraft(WEEK, "save_week");
+    const { baselineDates } = vsTrainApplyDates(draft.days, 0);
+    expect(baselineDates).toEqual(["2026-09-21"]);
   });
 });
 

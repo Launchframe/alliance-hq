@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useShellNavigation } from "@/components/ashed-shell/useShellNavigation";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -519,6 +519,24 @@ function VideoUploadFormFields({
     const qs = params.toString();
     router.replace(qs ? `/tools/video-upload?${qs}` : "/tools/video-upload");
   }
+
+  const persistBatchJobsQuery = useCallback((jobIds: string[]) => {
+    if (embedded) return;
+    const next = jobIds.join(",");
+    const params = new URLSearchParams(searchParamsString);
+    const current = params.get("batchJobs") ?? "";
+    if (jobIds.length === 0) {
+      if (!params.has("batchJobs")) return;
+      params.delete("batchJobs");
+    } else if (current === next) {
+      return;
+    } else {
+      params.set("batchJobs", next);
+      if (!params.get("scoreTarget")) params.set("scoreTarget", "vs-performance");
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/tools/video-upload?${qs}` : "/tools/video-upload");
+  }, [embedded, router, searchParamsString]);
 
   function persistAwaitingJobQuery(jobId: string) {
     if (embedded) return;
@@ -1205,6 +1223,7 @@ function VideoUploadFormFields({
             canProcess={canProcess}
             allianceTag={allianceTag}
             initialJobIds={batchJobIds}
+            onPersistedJobIds={persistBatchJobsQuery}
             disabled={uploading}
             onEnqueued={() => setLastUsedScoreTarget("vs-performance")}
           />

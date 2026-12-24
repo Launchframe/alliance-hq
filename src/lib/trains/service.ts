@@ -1655,6 +1655,24 @@ async function rollEconomicVictoryConductor(input: {
       { scoreDate, leadDays: input.leadDays },
     );
   }
+  if (draw.status === "opponent_invalid") {
+    throwNoWheelCandidates(
+      "vs",
+      "Opponent day total is missing or invalid for Economic Victory.",
+      { scoreDate, leadDays: input.leadDays },
+    );
+  }
+  if (draw.status === "none_at_share_line") {
+    throwNoWheelCandidates(
+      "vs",
+      "Nobody reached their fair share of the opponent's day total.",
+      {
+        scoreDate,
+        leadDays: input.leadDays,
+        spinBlockReason: "economic_victory_none_at_share",
+      },
+    );
+  }
   if (draw.status !== "ok") {
     throwNoWheelCandidates(
       "vs",
@@ -1672,11 +1690,14 @@ async function rollEconomicVictoryConductor(input: {
   if (available.length === 0) throwPoolUnavailable();
   const eligible = filterDaySpinCandidates(available, input.dayExcluded);
   if (eligible.length === 0) {
-    throwNoWheelCandidates(
-      "vs",
-      "Everyone above the median was already drawn or is away. Pick manually.",
-      { scoreDate, leadDays: input.leadDays },
-    );
+    const exhaustedMessage =
+      draw.report.mode === "share"
+        ? "Everyone at or above their fair share was already drawn or is away. Pick manually."
+        : "Everyone above the median was already drawn or is away. Pick manually.";
+    throwNoWheelCandidates("vs", exhaustedMessage, {
+      scoreDate,
+      leadDays: input.leadDays,
+    });
   }
   const raffle = eligible.map((candidate) => ({ ...candidate, ticketCount: 1 }));
   const winner =
@@ -1888,6 +1909,7 @@ export async function rollForConductor(input: {
         throwNoWheelCandidates(
           "vs",
           "Everyone in today's Top VS board was already drawn. Try again tomorrow or pick manually.",
+          { spinBlockReason: "day_spin_exhausted" },
         );
       }
       const winner = eligible[Math.floor(Math.random() * eligible.length)]!;
@@ -1926,6 +1948,7 @@ export async function rollForConductor(input: {
       throwNoWheelCandidates(
         "vr",
         "Everyone in today's Top VR board was already drawn. Try again tomorrow or pick manually.",
+        { spinBlockReason: "day_spin_exhausted" },
       );
     }
     const winner = eligible[Math.floor(Math.random() * eligible.length)]!;

@@ -21,6 +21,7 @@ import {
   listRecentVsWeekStarts,
   recordedDateForWeekDay,
   sortRowsByDayNumber,
+  previewDialogKeyAction,
   validateUniqueDayNumbers,
   vsWeekdayLongName,
   VS_WEEK_BATCH_MAX_FILES,
@@ -78,11 +79,13 @@ export function VsWeekBatchUpload(props: {
   allianceTag: string | null;
   initialJobIds?: string[];
   disabled?: boolean;
+  onPersistedJobIds?: (jobIds: string[]) => void;
 }) {
   const t = useTranslations("video.batch");
   const tc = useTranslations("common");
   const tReview = useTranslations("videoReview");
   const tResults = useTranslations("vsPerformance.results");
+  const tReport = useTranslations("vsPerformance.report");
   const locale = useLocale();
   const errorRef = useRef<HTMLParagraphElement | null>(null);
   const [weekStart, setWeekStart] = useState(() => listRecentVsWeekStarts()[0] ?? "");
@@ -92,9 +95,15 @@ export function VsWeekBatchUpload(props: {
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
   const [server, setServer] = useState("");
+  const [opponentLocked, setOpponentLocked] = useState(false);
+  const [opponentUnlockEdit, setOpponentUnlockEdit] = useState(false);
   const [manualDays, setManualDays] = useState<ManualDay[]>(emptyManual);
   const [opponents, setOpponents] = useState<PreviousOpponent[]>([]);
   const [known, setKnown] = useState(false);
+  const [appliedOpponent, setAppliedOpponent] = useState<{
+    tag: string;
+    opponentKey: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState(false);
@@ -105,6 +114,9 @@ export function VsWeekBatchUpload(props: {
   const [shotDragOver, setShotDragOver] = useState(false);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const videoPreviewUrlRef = useRef<string | null>(null);
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewOpenerRef = useRef<HTMLElement | null>(null);
+  const announcedJobIds = useRef(false);
   const offersScreenshotDrag = useSyncExternalStore(
     () => () => {},
     () => screenshotDropOffersDrag({
@@ -148,29 +160,66 @@ export function VsWeekBatchUpload(props: {
   }, []);
 
   useEffect(() => {
+    if (!weekStart) return;
+    let cancelled = false;
+    void fetch(
+      `/api/vs-performance/week?weekStart=${encodeURIComponent(weekStart)}`,
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((week: VsWeekPayload | null) => {
+        if (cancelled) return;
+        const m = week?.matchup;
+        if (
+          !m ||
+          (m.opponentName == null &&
+            m.opponentTag == null &&
+            m.opponentServer == null)
+        ) {
+          setTag("");
+          setName("");
+          setServer("");
+          setOpponentLocked(false);
+          setOpponentUnlockEdit(false);
+          setKnown(false);
+          return;
+        }
+        setTag(m.opponentTag ?? "");
+        setName(m.opponentName ?? "");
+        setServer(m.opponentServer != null ? String(m.opponentServer) : "");
+        setOpponentLocked(true);
+        setOpponentUnlockEdit(false);
+        setManualEntry(true);
+        setKnown(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [weekStart]);
+
+  useEffect(() => {
     const ids = props.initialJobIds?.filter(Boolean) ?? [];
     if (ids.length === 0) return;
     void fetch(`/api/tools/video-upload/batch?jobIds=${encodeURIComponent(ids.join(","))}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { jobs?: Array<{ jobId: string; fileName: string | null; probe: VsDayProbe | null; recordedDate: string | null }> } | null) => {
+      .then((data: { jobs?: Array<{ jobId: string; fileName: string | null; probe: VsDayProbe | null; preview?: string | null; recordedDate: string | null }> } | null) => {
         if (!data?.jobs) return;
-        setVideos(
-          data.jobs.map((job) => ({
+        setVideos((current) => current.length > 0 ? current : data.jobs!.map((job) => ({
             key: job.jobId,
             file: null,
             fileName: job.fileName ?? job.jobId,
             jobId: job.jobId,
             dayNumber: dayNumberFromRecordedDate(job.recordedDate) ?? (job.probe?.status === "detected" ? job.probe.dayNumber : null),
             probe: job.probe,
-            preview: null,
+            preview: job.preview ? `data:image/jpeg;base64,${job.preview}` : null,
             detecting: false,
-          })),
-        );
+          })));
       })
       .catch(() => undefined);
   }, [props.initialJobIds]);
 
   function applyKnown(nextTag: string) {
+    if (opponentLocked && !opponentUnlockEdit) return;
     setTag(nextTag);
     const match = matchPreviousOpponent(nextTag, opponents);
     setKnown(match != null);
@@ -190,7 +239,17 @@ export function VsWeekBatchUpload(props: {
     };
   }
 
+  const onPersistedJobIds = props.onPersistedJobIds;
+  const persistedJobKey = videos.flatMap((video) => (video.jobId ? [video.jobId] : [])).join(",");
+
+  useEffect(() => {
+    if (!persistedJobKey && !announcedJobIds.current) return;
+    announcedJobIds.current = persistedJobKey.length > 0;
+    onPersistedJobIds?.(persistedJobKey ? persistedJobKey.split(",") : []);
+  }, [onPersistedJobIds, persistedJobKey]);
+
   function openVideoPreview(file: File) {
+    previewOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setVideoPreviewUrl((current) => {
       if (current) URL.revokeObjectURL(current);
       const url = URL.createObjectURL(file);
@@ -205,6 +264,8 @@ export function VsWeekBatchUpload(props: {
       videoPreviewUrlRef.current = null;
       return null;
     });
+    previewOpenerRef.current?.focus();
+    previewOpenerRef.current = null;
   }
 
   useEffect(() => () => {
@@ -213,6 +274,33 @@ export function VsWeekBatchUpload(props: {
       videoPreviewUrlRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!videoPreviewUrl) return;
+    const dialog = previewDialogRef.current;
+    if (!dialog) return;
+    const focusable = () => [...dialog.querySelectorAll<HTMLElement>("button, video, a[href], [tabindex]:not([tabindex='-1'])")]
+      .filter((element) => !element.hasAttribute("disabled"));
+    const initial = focusable();
+    (initial[0] ?? dialog).focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      const items = focusable();
+      const active = document.activeElement;
+      const action = previewDialogKeyAction({
+        key: event.key,
+        shiftKey: event.shiftKey,
+        activeInside: active instanceof Node && dialog.contains(active),
+        activeIsFirst: items.length === 0 || active === items[0],
+        activeIsLast: items.length === 0 || active === items[items.length - 1],
+      });
+      if (action !== "close") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeVideoPreview();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [videoPreviewUrl]);
 
   async function onVideos(list: File[]) {
     const next = list.slice(0, VS_WEEK_BATCH_MAX_FILES).map((file) => ({
@@ -282,12 +370,9 @@ export function VsWeekBatchUpload(props: {
   const opponentKey = opponents
     .map((opponent) => `${opponent.tag}:${opponent.server ?? ""}:${opponent.name ?? ""}`)
     .join("|");
-  const [appliedOpponent, setAppliedOpponent] = useState<{
-    tag: string;
-    opponentKey: string;
-  } | null>(null);
   if (
     detectedOpponentTag &&
+    !(opponentLocked && !opponentUnlockEdit) &&
     (appliedOpponent?.tag !== detectedOpponentTag ||
       appliedOpponent.opponentKey !== opponentKey)
   ) {
@@ -625,7 +710,16 @@ export function VsWeekBatchUpload(props: {
         <span className="mb-2 block text-sm text-hq-fg-muted">{t("weekLabel")}</span>
         <AppSelect
           value={weekStart}
-          onChange={setWeekStart}
+          onChange={(next) => {
+            setWeekStart(next);
+            setTag("");
+            setName("");
+            setServer("");
+            setOpponentLocked(false);
+            setOpponentUnlockEdit(false);
+            setKnown(false);
+            setAppliedOpponent(null);
+          }}
           aria-label={t("weekLabel")}
           options={weeks.map((week) => ({ value: week, label: week }))}
         />
@@ -806,7 +900,7 @@ export function VsWeekBatchUpload(props: {
         </label>
         {manualEntry ? (
           <>
-            {opponentOptions.length > 0 ? (
+            {opponentOptions.length > 0 && !(opponentLocked && !opponentUnlockEdit) ? (
               <AppSelect
                 value=""
                 onChange={(next) => {
@@ -817,6 +911,30 @@ export function VsWeekBatchUpload(props: {
                 options={[{ value: "", label: t("knownOpponent") }, ...opponentOptions]}
               />
             ) : null}
+            {opponentLocked && !opponentUnlockEdit ? (
+              <div
+                className="rounded-lg border border-hq-border px-3 py-2"
+                data-testid="vs-batch-opponent-locked"
+              >
+                <p className="text-sm font-medium text-hq-fg">
+                  {tReport("opponentLocked")}
+                </p>
+                <p className="mt-1 text-xs text-hq-fg-muted">
+                  {tReport("opponentHint")}
+                </p>
+                <p className="mt-2 text-sm text-hq-fg">
+                  {[tag, name, server].filter(Boolean).join(" · ")}
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-medium text-hq-accent hover:underline"
+                  onClick={() => setOpponentUnlockEdit(true)}
+                  data-testid="vs-batch-opponent-change"
+                >
+                  {tReport("opponentChange")}
+                </button>
+              </div>
+            ) : (
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-sm">
                 <span className="mb-1 block text-hq-fg-muted">{tReview("opponentTagLabel")}</span>
@@ -831,6 +949,7 @@ export function VsWeekBatchUpload(props: {
                 <input value={server} onChange={(event) => setServer(event.target.value)} inputMode="numeric" className="w-full rounded-md border border-hq-border bg-hq-surface px-2 py-1 text-hq-fg" />
               </label>
             </div>
+            )}
             {known ? <p className="text-xs text-hq-fg-muted">{t("knownOpponent")}</p> : null}
             <div className="grid grid-cols-[minmax(0,1.4fr)_7.5rem_minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 text-xs text-hq-fg-muted">
               <span className="sr-only">{t("dayColumn")}</span>
@@ -894,9 +1013,12 @@ export function VsWeekBatchUpload(props: {
           onClick={closeVideoPreview}
         >
           <div
+            ref={previewDialogRef}
             role="dialog"
+            aria-modal="true"
             aria-label={tc("preview")}
-            className="w-full max-w-sm space-y-3"
+            tabIndex={-1}
+            className="w-full max-w-sm space-y-3 outline-none"
             onClick={(event) => event.stopPropagation()}
           >
             <video src={videoPreviewUrl} controls autoPlay className="w-full rounded-lg bg-black" />

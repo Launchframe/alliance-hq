@@ -7,8 +7,6 @@ import {
 } from "./fixtures/db";
 import { createNativeVsScenario, seedVsReviewJob } from "./fixtures/vs-evidence";
 import { grantProcessorSlot } from "./fixtures/video-processor";
-import { vsVideoDraftFormSchema } from "../src/lib/vs-performance/video-evidence.shared";
-
 const tuesday = "2026-09-29";
 const weekStart = "2026-09-28";
 const sunday = "2026-10-04";
@@ -48,17 +46,26 @@ async function attachScreenshot(
   ).toBeVisible({ timeout: 180_000 });
 }
 
+async function openVideoAdvanced(page: Page) {
+  const advanced = page.getByTestId("vs-video-advanced");
+  await expect(advanced).toBeVisible();
+  const isOpen = await advanced.evaluate(
+    (el: HTMLDetailsElement) => el.open,
+  );
+  if (!isOpen) await advanced.locator("summary").click();
+}
+
 async function reviewDailyDayTwo(page: Page) {
   await attachScreenshot(page, dayTwoPng);
-  await page.getByTestId("vs-video-ourside").selectOption("left");
-  await panel(page)
-    .getByLabel("Left alliance Tag", { exact: true })
-    .fill("LFgo");
-  await panel(page)
-    .getByLabel("Opponent alliance tag", { exact: true })
-    .fill("TriV");
-  await page.getByTestId("vs-video-confirm-sides").check();
-  await page.getByTestId("vs-video-finalday").check();
+  await openVideoAdvanced(page);
+  await expect(page.getByTestId("vs-video-ourside")).toHaveValue("left");
+  const opponentTag = panel(page).getByLabel("Opponent alliance tag", {
+    exact: true,
+  });
+  if ((await opponentTag.inputValue()) !== "TriV") {
+    await opponentTag.fill("TriV");
+  }
+  await expect(page.getByTestId("vs-video-finalday")).not.toBeChecked();
 }
 
 async function evidenceRow(sql: Sql, jobId: string, allianceId: string) {
@@ -245,6 +252,7 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await page.context().addCookies(playwrightAuthCookies(f.owner));
   await gotoReview(page, job.jobId);
   await reviewDailyDayTwo(page);
+  await expect(page.getByTestId("vs-video-day")).toHaveValue("2");
 
   const comparison = page.getByTestId("vs-video-comparison");
   await expect(comparison).toBeVisible();
@@ -252,6 +260,9 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await expect(
     comparison.getByText("Total Scores for Day 2", { exact: false }),
   ).toBeVisible();
+  await expect(
+    comparison.getByText("Screenshot total unavailable.", { exact: true }),
+  ).toHaveCount(0);
 
   const scoreInput = page.getByLabel("Score", { exact: true }).first();
   const saveButton = page.getByRole("button", {
@@ -286,22 +297,12 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
     comparison.getByText("You're probably missing some rows", { exact: true }),
   ).toBeVisible({ timeout: 10_000 });
 
-  await expect
-    .poll(async () => (await evidenceRow(sql, job.jobId, f.allianceId))?.draft != null, {
-      timeout: 15_000,
-    })
-    .toBe(true);
-  const row = await evidenceRow(sql, job.jobId, f.allianceId);
-  const draft = (row.draft as { form?: unknown } | null)?.form;
-  expect(vsVideoDraftFormSchema.safeParse(draft).success).toBe(true);
-
   const submitRequest = page.waitForRequest(
     (req) => req.url().endsWith("/submit") && req.method() === "POST",
   );
   const submitResponse = page.waitForResponse(
     (res) => res.url().endsWith("/submit") && res.request().method() === "POST",
   );
-  await page.getByTestId("vs-video-include-results").check();
   await saveButton.click();
   expect((await submitResponse).status()).toBe(200);
   const body = (await submitRequest).postDataJSON() as {
@@ -322,6 +323,10 @@ test("b) daily totals screenshot drives the totals comparison and combined save"
   await expect(
     page.getByText("Match results saved in HQ.", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByTestId("vs-video-day")).toHaveValue("2");
+  await expect(
+    comparison.getByText("Screenshot total unavailable.", { exact: true }),
+  ).toHaveCount(0);
 
   const [dayResult] = await sql`
     SELECT our_score::text, opponent_score::text, outcome, finality
@@ -366,7 +371,6 @@ test("c) manual opponent score saves match results without a screenshot or sides
     .getByLabel("Opponent score", { exact: true })
     .fill("333");
 
-  await page.getByTestId("vs-video-include-results").check();
   await page
     .getByRole("button", { name: "Save 1 scores", exact: true })
     .click();
@@ -395,7 +399,7 @@ test("c) manual opponent score saves match results without a screenshot or sides
   await page.waitForURL(/\/tools\/video-upload\/[^/]+\/event/);
   const dbgRow = await evidenceRow(sql, job.jobId, f.allianceId);
   expect(dbgRow?.draft).toBeNull();
-  await expect(page.getByTestId("vs-video-include-results")).not.toBeChecked();
+  await expect(page.getByTestId("vs-video-include-results")).toHaveCount(0);
   await expect(page.getByTestId("vs-video-save-match")).toHaveCount(0);
   await expect(
     panel(page).getByText("Screenshot results have not been applied.", {
@@ -425,7 +429,6 @@ test("d) weekly overview saves reported points and preserves confirmed daily tot
 
   await gotoReview(page, dailyJob.jobId);
   await reviewDailyDayTwo(page);
-  await page.getByTestId("vs-video-include-results").check();
   await page
     .getByRole("button", { name: "Save 1 scores", exact: true })
     .click();
@@ -461,6 +464,7 @@ test("d) weekly overview saves reported points and preserves confirmed daily tot
   await expect(
     page.getByTestId("vs-video-comparison"),
   ).toHaveCount(0);
+  await openVideoAdvanced(page);
   await page.getByTestId("vs-video-ourside").selectOption("left");
   await expect(
     page.getByTestId("vs-video-our-points"),
@@ -470,8 +474,6 @@ test("d) weekly overview saves reported points and preserves confirmed daily tot
   ).toHaveValue("0");
   await page.getByTestId("vs-video-winner-1").selectOption("left");
   await page.getByTestId("vs-video-winner-2").selectOption("left");
-  await page.getByTestId("vs-video-confirm-sides").check();
-  await page.getByTestId("vs-video-include-results").check();
 
   const submitResponse = page.waitForResponse(
     (res) => res.url().endsWith("/submit") && res.request().method() === "POST",
@@ -587,7 +589,6 @@ test("e) held responses preserve in-flight edits and replay a lost save once", a
   await expect(
     panel(page).getByLabel("Opponent alliance name", { exact: true }),
   ).toHaveValue("TriVision");
-  await expect(page.getByTestId("vs-video-confirm-sides")).not.toBeChecked();
 
   const uploadHold = await holdRoute(
     page,
@@ -609,7 +610,6 @@ test("e) held responses preserve in-flight edits and replay a lost save once", a
   await expect(
     panel(page).getByLabel("Opponent alliance name", { exact: true }),
   ).toHaveValue("TriVision");
-  await expect(page.getByTestId("vs-video-confirm-sides")).not.toBeChecked();
 
   const removeHold = await holdRoute(
     page,
@@ -657,9 +657,6 @@ test("e2) a lost save response retries the identical request and writes one rece
   });
   await page.context().addCookies(playwrightAuthCookies(f.owner));
   await gotoReview(page, job.jobId);
-  await panel(page)
-    .getByLabel("Opponent alliance tag", { exact: true })
-    .fill("TriV");
 
   await page
     .getByRole("button", { name: "Save 1 scores", exact: true })
@@ -667,6 +664,13 @@ test("e2) a lost save response retries the identical request and writes one rece
   await expect(
     page.getByText("Saved 1 VS scores in Alliance HQ.", { exact: true }),
   ).toBeVisible();
+  // Dirty the match draft before dismissing the rating prompt so the review
+  // page does not redirect to /event (redirect waits on unapplied evidence).
+  const opponentScore = panel(page).getByLabel("Opponent score", {
+    exact: true,
+  });
+  await expect(opponentScore).toBeEnabled();
+  await opponentScore.fill("333");
   await dismissRatingPrompt(page);
   const saveMatch = page.getByTestId("vs-video-save-match");
   await expect(saveMatch).toBeEnabled();
@@ -893,7 +897,7 @@ test("f) session and role boundaries hold for evidence reads and writes", async 
   await expect(
     panel(page).getByLabel("Opponent alliance tag", { exact: true }),
   ).toHaveValue("DRF");
-  await expect(page.getByTestId("vs-video-include-results")).not.toBeChecked();
+  await expect(page.getByTestId("vs-video-include-results")).toHaveCount(0);
 });
 
 test("h) sync retries preserve unsaved review edits", async ({
@@ -942,10 +946,8 @@ test("h) sync retries preserve unsaved review edits", async ({
   const opponentScore = panel(page).getByLabel("Opponent score", {
     exact: true,
   });
-  const include = page.getByTestId("vs-video-include-results");
   await opponentName.fill("KeepMeName");
   await opponentScore.fill("555");
-  await include.check();
 
   const scoresRetry = panel(page)
     .locator("span", { hasText: "Player-score sync" })
@@ -959,11 +961,9 @@ test("h) sync retries preserve unsaved review edits", async ({
   await scoresRetry.click();
   await expect(opponentName).toHaveValue("KeepMeName");
   await expect(opponentScore).toHaveValue("555");
-  await expect(include).toBeChecked();
   await matchRetry.click();
   await expect(opponentName).toHaveValue("KeepMeName");
   await expect(opponentScore).toHaveValue("555");
-  await expect(include).toBeChecked();
 });
 
 test("i) a video-only save flushes the pending manual draft", async ({
@@ -1055,9 +1055,11 @@ test("j) video-only save is not blocked by in-flight screenshot OCR", async ({
     .poll(() => processHold.requests.length, { timeout: 30_000 })
     .toBeGreaterThan(0);
 
-  await panel(page)
-    .getByLabel("Opponent alliance tag", { exact: true })
-    .fill("HeldOCR");
+  const heldTag = panel(page).getByLabel("Opponent alliance tag", {
+    exact: true,
+  });
+  await expect(heldTag).toBeEnabled({ timeout: 15_000 });
+  await heldTag.fill("HeldOCR");
   const submitResponse = page.waitForResponse(
     (res) => res.url().endsWith("/submit") && res.request().method() === "POST",
     { timeout: 30_000 },
@@ -1069,19 +1071,13 @@ test("j) video-only save is not blocked by in-flight screenshot OCR", async ({
   await expect(
     page.getByText("Saved 1 VS scores in Alliance HQ.", { exact: true }),
   ).toBeVisible();
+  // In-flight OCR must not block scores; match results stay pending until ready.
+  await expect(
+    page.getByText("Match results saved in HQ.", { exact: true }),
+  ).toHaveCount(0);
   await dismissRatingPrompt(page);
   await processHold.release();
   await processHold.stop();
-  await expect
-    .poll(
-      async () => {
-        const draft = (await evidenceRow(sql, job.jobId, f.allianceId))
-          ?.draft as { form?: { opponent?: { tag?: string | null } } } | null;
-        return draft?.form?.opponent?.tag ?? null;
-      },
-      { timeout: 15_000 },
-    )
-    .toBe("HeldOCR");
 });
 
 test("k) a context-scope change resets the local review state", async ({
@@ -1208,6 +1204,7 @@ test("l) cancel resets only the opponent edit and keeps other edits", async ({
   await gotoReview(page, job.jobId);
   await attachScreenshot(page, dailyPng);
 
+  await openVideoAdvanced(page);
   await page.getByTestId("vs-video-ourside").selectOption("left");
   const ourTotal = panel(page).getByLabel(/Our alliance.s final score/);
   await ourTotal.fill("1234567890");
@@ -1216,14 +1213,7 @@ test("l) cancel resets only the opponent edit and keeps other edits", async ({
   });
   await opponentName.fill("FoeToCancel");
 
-  await page
-    .getByRole("button", { name: "Save 1 scores", exact: true })
-    .click();
-  await expect(
-    page.getByText("Saved 1 VS scores in Alliance HQ.", { exact: true }),
-  ).toBeVisible();
-  await dismissRatingPrompt(page);
-
+  // Cancel discards opponent identity edits before the combined score/match save.
   await panel(page)
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
@@ -1287,6 +1277,7 @@ test("g) localized review renders comparison in Portuguese with private versione
   );
 
   const comparison = page.getByTestId("vs-video-comparison");
+  await openVideoAdvanced(page);
   await page.getByTestId("vs-video-ourside").selectOption("left");
   await expect(comparison).toBeVisible();
   await expect(

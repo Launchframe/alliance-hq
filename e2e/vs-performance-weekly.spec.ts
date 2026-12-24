@@ -253,6 +253,35 @@ function todayLocalDate(): string {
   return getServerCalendarDate();
 }
 
+async function openVsPlanCollapsible(page: Page) {
+  const plan = page
+    .getByTestId("vs-plan-collapsible")
+    .filter({ visible: true });
+  await expect(plan).toHaveCount(1);
+  if (!(await plan.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await plan.locator("summary").click();
+  }
+  await expect(page.getByTestId("weekly-vs-plan").locator("visible=true")).toBeVisible();
+}
+
+async function openVsOpponentCollapsible(page: Page) {
+  const opponent = page
+    .getByTestId("vs-opponent-collapsible")
+    .filter({ visible: true });
+  await expect(opponent).toHaveCount(1);
+  if (!(await opponent.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await opponent.locator("summary").click();
+  }
+}
+
+async function openVsPodiumView(page: Page) {
+  await page.getByTestId("vs-view-podium").click();
+  await expect(page.getByTestId("vs-view-podium")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+}
+
 test.describe("VS weekly planner UI", () => {
   test("officer plans a future week through the preview dialog and rules reach the train schedule", async ({
     page,
@@ -263,6 +292,7 @@ test.describe("VS weekly planner UI", () => {
     const futureWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), 7));
 
     await page.goto(`/en-US/vs-performance?week=${futureWeek}`);
+    await openVsPlanCollapsible(page);
     await expect(
       page.getByRole("heading", { name: "Weekly VS plan" }).first(),
     ).toBeVisible();
@@ -276,6 +306,9 @@ test.describe("VS weekly planner UI", () => {
     await expect(page.getByTestId("vs-plan-preview-dialog").locator("visible=true")).toBeVisible();
     await expect(
       page.getByTestId("vs-plan-preview-dialog").locator("visible=true").getByText("Planned rule").first(),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("vs-train-week-preview").locator("visible=true"),
     ).toBeVisible();
     await page.getByTestId("vs-plan-apply").locator("visible=true").click();
     await expect(page.getByTestId("vs-plan-edit").locator("visible=true")).toBeVisible();
@@ -315,6 +348,7 @@ test.describe("VS weekly planner UI", () => {
     const scenario = await createNativeVsScenario(getE2eSql());
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     await expect(page.getByTestId("vs-plan-edit").locator("visible=true")).toBeVisible();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await page.locator("body").press("e");
@@ -329,6 +363,20 @@ test.describe("VS weekly planner UI", () => {
     }
   });
 
+  test("report view opens with day picker and export actions", async ({
+    page,
+  }) => {
+    const scenario = await createNativeVsScenario(getE2eSql());
+    await page.context().addCookies(playwrightAuthCookies(scenario.officer));
+    await page.goto("/en-US/vs-performance?view=report");
+    await expect(page.getByTestId("vs-report-view")).toBeVisible();
+    await expect(page.getByTestId("vs-report-week")).toBeVisible();
+    await expect(page.getByTestId("vs-report-download-pdf")).toBeVisible();
+    await expect(page.getByTestId("vs-report-share")).toBeVisible();
+    await page.getByTestId("vs-report-week").click();
+    await expect(page.getByTestId("vs-report-week-strip")).toBeVisible();
+  });
+
   test("past week days are protected and cannot be edited", async ({
     page,
   }) => {
@@ -336,6 +384,7 @@ test.describe("VS weekly planner UI", () => {
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     const pastWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), -7));
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     await expect(
       page
@@ -358,6 +407,7 @@ test.describe("VS weekly planner UI", () => {
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     const futureWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), 7));
     await page.goto(`/en-US/vs-performance?week=${futureWeek}`);
+    await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     await page
       .getByTestId("vs-plan-day-0").locator("visible=true")
@@ -374,6 +424,7 @@ test.describe("VS weekly planner UI", () => {
     const scenario = await createNativeVsScenario(getE2eSql());
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     const defaults = page.locator("div", {
       hasText: "Push-day conductor rewards",
@@ -418,6 +469,7 @@ test.describe("VS weekly planner UI", () => {
 
     const scoreDate = week.days[0]!.scoreDate;
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const row = page.getByTestId(`vs-result-${scoreDate}`);
     await row.getByRole("button", { name: "Result", exact: true }).click();
     await row.getByLabel("Our alliance’s final score").fill("10000000");
@@ -521,6 +573,8 @@ test.describe("VS weekly planner UI", () => {
     expect(finalPoints.opponentPoints).toBe(2);
 
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
+    await openVsPlanCollapsible(page);
     const results = page.getByTestId("vs-matchup-results").locator("visible=true");
     await expect(results).toBeVisible();
     await expect(
@@ -564,6 +618,7 @@ test.describe("VS weekly planner UI", () => {
 
     const scoreDate = week.days[0]!.scoreDate;
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const row = page.getByTestId(`vs-result-${scoreDate}`);
     await row.getByRole("button", { name: "Result", exact: true }).click();
     await row.getByLabel("Our alliance’s final score").fill("9000000");
@@ -641,6 +696,7 @@ test.describe("VS weekly planner UI", () => {
     }
 
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsPodiumView(page);
     const board = page.getByTestId("weekly-pif-podium").first();
     await expect(board).toBeVisible();
     await expect(
@@ -684,6 +740,7 @@ test.describe("VS weekly planner UI", () => {
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     const weekStart = getWeekStartMonday(todayLocalDate());
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     const firstDay = page.getByTestId("vs-plan-day-0").locator("visible=true");
     await expect(firstDay.getByText("Radar Training")).toBeVisible();
     await expect(firstDay.getByText("1 point")).toBeVisible();
@@ -697,6 +754,41 @@ test.describe("VS weekly planner UI", () => {
       plan.getByText("No VS plan has been set for this week.", { exact: true }),
     ).toBeVisible();
     expect(weekStart).toBeTruthy();
+  });
+
+  test("Scores|Podium switcher and Hard Push / Economic Victory plan options", async ({
+    page,
+  }) => {
+    const scenario = await createNativeVsScenario(getE2eSql());
+    await page.context().addCookies(playwrightAuthCookies(scenario.officer));
+    const futureWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), 7));
+    await page.goto(`/en-US/vs-performance?week=${futureWeek}`);
+    await expect(page.getByTestId("vs-page-view-tabs")).toBeVisible();
+    await expect(page.getByTestId("vs-view-scores")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    // View tabs lock while the plan editor is open, so switch views first.
+    await openVsPodiumView(page);
+    await expect(page).toHaveURL(/view=podium/);
+    await page.getByTestId("vs-view-scores").click();
+    await expect(page.getByTestId("vs-view-scores")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await openVsPlanCollapsible(page);
+    await page.getByTestId("vs-plan-edit").locator("visible=true").click();
+    const strategy = page
+      .getByTestId("vs-plan-day-0")
+      .locator("visible=true")
+      .getByRole("combobox")
+      .first();
+    await expect(strategy.locator("option", { hasText: "Hard Push" })).toHaveCount(
+      1,
+    );
+    await expect(
+      strategy.locator("option", { hasText: "Economic Victory" }),
+    ).toHaveCount(1);
   });
 
   test("pt-BR totals entry derives and saves a result", async ({
@@ -729,6 +821,7 @@ test.describe("VS weekly planner UI", () => {
 
     const scoreDate = week.days[0]!.scoreDate;
     await page.goto(`/pt-BR/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const row = page.getByTestId(`vs-result-${scoreDate}`);
     await row.getByRole("button", { name: "Resultado", exact: true }).click();
     await row
@@ -750,7 +843,10 @@ test.describe("VS weekly planner UI", () => {
     await expect(
       page.getByText("Weekly VS plan", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("tablist")).toHaveCount(0);
+    await expect(page.getByTestId("vs-page-view-tabs")).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: "Ashed", exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Refresh matchup from Ashed" }),
     ).toHaveCount(0);
@@ -785,6 +881,7 @@ test.describe("VS weekly planner UI", () => {
       )[0]?.conductor_rule ?? null;
 
     await page.goto(`/en-US/vs-performance?week=${futureWeek}`);
+    await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     await page
       .getByTestId("vs-plan-day-3").locator("visible=true")
@@ -802,6 +899,7 @@ test.describe("VS weekly planner UI", () => {
       WHERE alliance_id = ${scenario.allianceId} AND date = ${thursdayTrainDate}
     `;
     await page.reload();
+    await openVsPlanCollapsible(page);
 
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     await page
@@ -1024,6 +1122,7 @@ test.describe("VS weekly planner UI", () => {
       () => new Promise(() => {}),
     );
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     await expect(page.getByTestId("weekly-vs-plan").locator("visible=true")).toBeVisible();
     await waitForVsWeekClientFetch(page, pastWeek, () => calls);
     await expect(
@@ -1078,6 +1177,7 @@ test.describe("VS weekly planner UI", () => {
       return route.continue();
     });
     await page.goto(`/en-US/vs-performance?week=${pastWeek}`);
+    await openVsOpponentCollapsible(page);
     const row = page.getByTestId(`vs-result-${scoreDate}`);
     await row.getByRole("button", { name: "Result", exact: true }).click();
     await row.getByLabel("Our alliance’s final score").fill("9000000");
@@ -1096,6 +1196,7 @@ test.describe("VS weekly planner UI", () => {
     const scenario = await createNativeVsScenario(getE2eSql());
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     const monSelect = page.locator("#vs-default-mon");
     await expect(monSelect).toHaveValue("1");
@@ -1111,6 +1212,7 @@ test.describe("VS weekly planner UI", () => {
     const scenario = await createNativeVsScenario(getE2eSql());
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     await expect(page.getByTestId("vs-plan-edit").locator("visible=true")).toBeVisible();
     const nextWeekButton = page.getByLabel("Next week").locator("visible=true");
     await expect(nextWeekButton).toBeEnabled();
@@ -1133,6 +1235,7 @@ test.describe("VS weekly planner UI", () => {
     await page.context().addCookies(playwrightAuthCookies(scenario.officer));
     const futureWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), 7));
     await page.goto(`/en-US/vs-performance?week=${futureWeek}`);
+    await openVsPlanCollapsible(page);
     await page.getByLabel("Next week").locator("visible=true").click();
     await page.waitForURL((url) => !url.search.includes(`week=${futureWeek}`));
     await page.goBack();
@@ -1233,6 +1336,7 @@ test.describe("VS weekly planner UI", () => {
     const futureWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), 7));
     const refreshWeek = getWeekStartMonday(addCalendarDays(todayLocalDate(), 14));
     await page.goto(`/en-US/vs-performance?week=${futureWeek}`);
+    await openVsPlanCollapsible(page);
     await page.getByTestId("vs-plan-edit").locator("visible=true").click();
     const select = page
       .getByTestId("vs-plan-day-0").locator("visible=true")
@@ -1270,6 +1374,7 @@ test.describe("VS weekly planner UI", () => {
     const nextWeek = getWeekStartMonday(addCalendarDays(currentWeek, 7));
     await seedOpponent(request, cookieHeader, currentWeek, "Foe Alliance");
     await page.goto("/en-US/vs-performance");
+    await openVsOpponentCollapsible(page);
     await expect(page.getByText("Foe Alliance").first()).toBeVisible();
     await attachSecondAlliance(
       scenario.officer.sessionId,
@@ -1286,6 +1391,7 @@ test.describe("VS weekly planner UI", () => {
       }),
     ).toBeVisible();
     await expect(page.locator('text="Foe Alliance":visible')).toHaveCount(0);
+    await openVsPlanCollapsible(page);
     await expect(page.getByTestId("vs-plan-edit").locator("visible=true")).toBeVisible();
     await expect(
       page.getByTestId("vs-plan-day-0").locator("visible=true").first().getByRole("combobox"),
@@ -1333,6 +1439,7 @@ test.describe("VS weekly planner UI", () => {
       });
     });
     await page.goto("/en-US/vs-performance");
+    await openVsOpponentCollapsible(page);
     await expect(page.getByText("Foe Alliance").first()).toBeVisible();
     await page.route(
       (url) => url.search.includes("_rsc="),
@@ -1363,6 +1470,7 @@ test.describe("VS weekly planner UI", () => {
     const nextWeek = getWeekStartMonday(addCalendarDays(currentWeek, 7));
     await page.route("**/api/vs-performance/week**", () => new Promise(() => {}));
     await page.goto("/en-US/vs-performance");
+    await openVsPlanCollapsible(page);
     await expect(
       page.locator('[data-testid="weekly-vs-plan"]:visible'),
     ).toHaveCount(1);

@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
-import { VsDayBadge } from "./VsDayBadge";
+import { policyCellShadeClass, VsDayBadge } from "./VsDayBadge";
 import {
   formatVsScore,
   VS_MEMBER_EXCUSAL_KEYS,
@@ -310,7 +310,10 @@ export function MyVsPerformanceClient({ initial }: { initial: MyVsPerformanceRes
 
           <div className="flex items-start gap-3" data-testid="my-vs-days">
             {week.days.map((day, index) => (
-              <div key={day.date} className="flex flex-col items-center gap-0.5">
+              <div
+                key={day.date}
+                className={`flex flex-col items-center gap-0.5 rounded-md px-1.5 py-1 ${policyCellShadeClass(day.policyAttention)}`}
+              >
                 <span className="text-xs text-hq-fg-muted">{tWeekdays(DAY_KEYS[index])}</span>
                 <VsDayBadge day={day} dayName={tWeekdays(DAY_KEYS[index])} />
               </div>

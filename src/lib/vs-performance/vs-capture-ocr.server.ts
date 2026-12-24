@@ -6,7 +6,7 @@ import { runTesseract } from "@/lib/members/roster-ocr/tesseract";
 import { MAX_SCREENSHOT_UPLOAD_BYTES } from "@/lib/ocr/screenshot-upload.shared";
 import { VsPerformanceError } from "./weekly-plan.shared";
 import { dailyDuelLabelsFromLines, type DailySideLabel } from "./vs-batch-duel.shared";
-import { parseVsCaptureLines, type VsCaptureCandidate, type VsCaptureFieldText, type VsCaptureKind, type VsCaptureOcrLine } from "./vs-capture.shared";
+import { parseVsCaptureDayNumber, parseVsCaptureLines, type VsCaptureCandidate, type VsCaptureFieldText, type VsCaptureKind, type VsCaptureOcrLine } from "./vs-capture.shared";
 import type { VsVideoRequestedKind } from "./video-evidence.shared";
 
 export const VS_CAPTURE_OCR_LAYOUT = {
@@ -91,6 +91,10 @@ async function readVsCaptureImage(
     if (!title) {
       lines = await runTesseract(await main.clone().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 });
       title = findVsCaptureTitle(kind, lines, config.processedWidth);
+    } else if (kind === "daily_totals" && !lines.some(line => parseVsCaptureDayNumber(line.text) != null)) {
+      // Grayscale often reads the outlined "Day 1" label as letters; keep the
+      // title pass and add a color pass so the day token can still be recovered.
+      lines = [...lines, ...await runTesseract(await main.clone().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 })];
     }
     return { lines, title, baseTop: extractTop };
   }
@@ -145,14 +149,17 @@ async function readVsCaptureImage(
     fields.leftPoints = await readField(config.weekLeftX, top, config.weekScoreWidth, config.weekScoreHeight, "dark", true, true, 8);
     fields.rightPoints = await readField(config.weekRightX, top, config.weekScoreWidth, config.weekScoreHeight, "dark", true, true, 8);
   } else {
-    const day = lines.find(line => line.bbox && /\b(?:Day|Dia)[^\d\r\n]{0,3}[1-6]\b/i.test(line.text) && line.bbox.x0 <= config.processedWidth * .65 && line.bbox.x1 >= config.processedWidth * .35);
+    const day = lines.find(line => line.bbox && parseVsCaptureDayNumber(line.text) != null && line.bbox.x0 <= config.processedWidth * .65 && line.bbox.x1 >= config.processedWidth * .35);
     const dayBottom = day?.bbox ? toOriginalY(day.bbox.y1) : toOriginalY(title.bbox.y1) + width * .112;
+    fields.day = await readField(.30, toOriginalY(title.bbox.y1), .40, .12, "dark", false, true);
     fields.leftTag = await readField(config.dayLeftTagX, dayBottom + width * config.dayTagYFromDay, config.dayLeftTagWidth, config.dayTagHeight, "light", false, false);
     fields.rightTag = await readField(config.dayRightTagX, dayBottom + width * config.dayTagYFromDay, config.dayRightTagWidth, config.dayTagHeight, "light", false, false);
     fields.leftScore = await readField(config.dayLeftScoreX, dayBottom + width * config.dayScoreYFromDay, config.dayScoreWidth, config.dayScoreHeight, "light", true, false);
     fields.rightScore = await readField(config.dayRightScoreX, dayBottom + width * config.dayScoreYFromDay, config.dayRightScoreWidth, config.dayRightScoreHeight, "light", true, true);
     const leftScoreClipped = (fields.leftScore ?? []).some((value) => /^[^0-9]/.test(value.trim()));
-    if (leftScoreClipped || (fields.leftScore ?? []).length === 0) {
+    const leftScoreDigits = (fields.leftScore ?? []).map((value) => value.replace(/\D/g, "")).filter(Boolean);
+    const leftScoreMaybeMissingLead = leftScoreDigits.some((digits) => digits.length > 0 && digits.length < 10);
+    if (leftScoreClipped || leftScoreMaybeMissingLead || (fields.leftScore ?? []).length === 0) {
       const wider = await readField(Math.max(0, config.dayLeftScoreX - 0.1), dayBottom + width * config.dayScoreYFromDay, config.dayScoreWidth + 0.1, config.dayScoreHeight, "light", true, false);
       fields.leftScore = [...(fields.leftScore ?? []), ...wider];
     }
@@ -162,6 +169,7 @@ async function readVsCaptureImage(
       const left = mid < config.processedWidth * 0.5;
       if (/\[[^\]\r\n]{2,}\]/.test(line.text)) {
         const key = left ? "leftTag" : "rightTag";
+        if ((fields[key] ?? []).some((value) => /\[[^\]\r\n]{2,}\]/.test(value))) continue;
         fields[key] = [...(fields[key] ?? []), line.text];
       }
       if (/\d{1,3}(?:[,.\u00a0\u202f]\d{3}){2,}/.test(line.text)) {

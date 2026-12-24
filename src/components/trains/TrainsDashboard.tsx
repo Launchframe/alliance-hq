@@ -81,12 +81,15 @@ import {
   type TrainsHotkeyActionId,
 } from "@/lib/hotkeys/trains-hotkeys.shared";
 import { WheelBlockedDialog } from "@/components/trains/WheelBlockedDialog";
+import { EconomicVictoryMissingOpponentDialog } from "@/components/trains/EconomicVictoryMissingOpponentDialog";
 import {
   TrainEligibilityDialog,
   type PoolDetailsOption,
 } from "@/components/trains/TrainEligibilityDialog";
 import { TrainSpinSourcePanel } from "@/components/trains/TrainSpinSourcePanel";
 import { TrainMonthCalendar } from "@/components/trains/TrainMonthCalendar";
+import { MonthPaintLeaveProvider } from "@/components/trains/MonthPaintLeave";
+import { MonthPaintLeaveBridge } from "@/components/trains/MonthPaintLeaveBridge";
 import {
   formatTrainReadyMessage,
   shouldAnnounceTrainLockForDate,
@@ -168,6 +171,7 @@ import { recordTrainsRosterSyncTransaction } from "@/lib/connect/ashed-network-l
 import { rosterSyncCapabilityAllowsInPageSync } from "@/lib/trains/roster-data-status.shared";
 
 import { buildTrainsGuidedVideoUploadHref } from "@/lib/trains/guided-video-upload.shared";
+import { buildPendingVsVideoCta } from "@/lib/trains/pending-vs-video-cta.shared";
 import { shouldConfirmEconomyWeekWithoutScores } from "@/lib/trains/vs-data-status.shared";
 import {
   WEEK_TEMPLATES,
@@ -186,6 +190,7 @@ import {
   applyOptimisticClearPendingConductor,
   applyOptimisticConductorPick,
   applyOptimisticConductorRoll,
+  applyOptimisticNumberedSpinRoll,
   applyOptimisticNoVip,
   applyOptimisticConductorSwap,
   applyOptimisticLock,
@@ -215,6 +220,11 @@ import {
   canSpinConductorForRule,
   hasValidConductorPickForDay,
 } from "@/lib/trains/conductor-mechanism.shared";
+import {
+  hasPendingNumberedConductorPick,
+  hasPendingNumberedVipPick,
+  isNumberedSpinSyntheticMemberId,
+} from "@/lib/trains/numbered-spin.shared";
 import {
   allianceTrainWeekFromRow,
   getTrainWeekStart,
@@ -354,6 +364,9 @@ export function TrainsDashboard({
     null,
   );
   const [wheelRoleLabel, setWheelRoleLabel] = useState<string | null>(null);
+  const [wheelNumberedPoolSize, setWheelNumberedPoolSize] = useState<
+    number | null
+  >(null);
   const [wheelReport, setWheelReport] = useState<EconomicVictoryReport | null>(
     null,
   );
@@ -376,6 +389,9 @@ export function TrainsDashboard({
   const viewedWeekStartRef = useRef(openingWeek.weekStart);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("week");
   const scheduleViewRef = useRef(scheduleView);
+  const monthPaintLeaveRequestRef = useRef<(action: () => void) => void>(
+    (action) => action(),
+  );
   const initialMonthKey = getMonthKey(initial.today);
   const [viewedMonth, setViewedMonth] = useState<MonthSchedulePagePayload>({
     monthKey: initialMonthKey,
@@ -454,6 +470,10 @@ export function TrainsDashboard({
     useState(false);
   const requestConductorSpinRef = useRef<() => void>(() => {});
   const [wheelBlockedRole, setWheelBlockedRole] = useState<
+    "conductor" | "vip"
+  >("conductor");
+  const [evMissingOpponentOpen, setEvMissingOpponentOpen] = useState(false);
+  const [evMissingOpponentRole, setEvMissingOpponentRole] = useState<
     "conductor" | "vip"
   >("conductor");
   const [shareExportBusy, setShareExportBusy] = useState(false);
@@ -726,18 +746,36 @@ export function TrainsDashboard({
       setWheelOpen(false);
       setWheelDayLabel(null);
       setWheelRoleLabel(null);
+      setWheelNumberedPoolSize(null);
     }
     if (!pending) return;
     if (pending.result.draftPersisted === false) return;
 
-    applySnapshot(
-      applyOptimisticConductorRoll(
-        snapshotRef.current,
-        pending.date,
-        pending.role,
-        pending.result,
-      ),
-    );
+    if (
+      pending.result.numberedRank != null &&
+      pending.result.numberedPoolSize != null
+    ) {
+      applySnapshot(
+        applyOptimisticNumberedSpinRoll(
+          snapshotRef.current,
+          pending.date,
+          pending.role,
+          {
+            rank: pending.result.numberedRank,
+            poolSize: pending.result.numberedPoolSize,
+          },
+        ),
+      );
+    } else if (!isNumberedSpinSyntheticMemberId(pending.result.memberId)) {
+      applySnapshot(
+        applyOptimisticConductorRoll(
+          snapshotRef.current,
+          pending.date,
+          pending.role,
+          pending.result,
+        ),
+      );
+    }
     if (pending.result.poolRefreshed) {
       presentPoolRefreshedHints([pending.result.poolRefreshed]);
     }
@@ -856,19 +894,21 @@ export function TrainsDashboard({
   );
 
   const goToToday = useCallback(() => {
-    const today = data.today;
-    selectDate(today);
-    // An explicit ?date= wins over the stale-lock default. Keep Next's history
-    // state so this updates the URL for the next full load without remounting.
-    const params = new URLSearchParams(window.location.search);
-    params.set("date", today);
-    const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
-    window.history.replaceState(window.history.state, "", nextUrl);
-    if (scheduleView === "month") {
-      void fetchMonth(getMonthKey(today));
-      return;
-    }
-    void fetchWeek(getTrainWeekStart(today, trainWeekConfig));
+    monthPaintLeaveRequestRef.current(() => {
+      const today = data.today;
+      selectDate(today);
+      // An explicit ?date= wins over the stale-lock default. Keep Next's history
+      // state so this updates the URL for the next full load without remounting.
+      const params = new URLSearchParams(window.location.search);
+      params.set("date", today);
+      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+      window.history.replaceState(window.history.state, "", nextUrl);
+      if (scheduleView === "month") {
+        void fetchMonth(getMonthKey(today));
+        return;
+      }
+      void fetchWeek(getTrainWeekStart(today, trainWeekConfig));
+    });
   }, [data.today, fetchMonth, fetchWeek, scheduleView, selectDate, trainWeekConfig]);
 
   const isOnTodayView = useMemo(() => {
@@ -888,15 +928,17 @@ export function TrainsDashboard({
 
   const handleScheduleViewChange = useCallback(
     (view: ScheduleView) => {
-      setScheduleView(view);
-      if (view === "month") {
-        walkthroughRef.current?.emitAction({ type: "schedule-view-month" });
-        void fetchMonth(getMonthKey(selectedDateRef.current));
-        return;
-      }
-      void fetchWeek(
-        getTrainWeekStart(selectedDateRef.current, trainWeekConfig),
-      );
+      monthPaintLeaveRequestRef.current(() => {
+        setScheduleView(view);
+        if (view === "month") {
+          walkthroughRef.current?.emitAction({ type: "schedule-view-month" });
+          void fetchMonth(getMonthKey(selectedDateRef.current));
+          return;
+        }
+        void fetchWeek(
+          getTrainWeekStart(selectedDateRef.current, trainWeekConfig),
+        );
+      });
     },
     [fetchMonth, fetchWeek, trainWeekConfig],
   );
@@ -1468,6 +1510,8 @@ export function TrainsDashboard({
     options?: {
       acknowledgePollFallback?: boolean;
       confirmSkipLastAndReseed?: boolean;
+      numberedFallback?: boolean;
+      acknowledgeMissingOpponent?: boolean;
     },
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
@@ -1477,21 +1521,39 @@ export function TrainsDashboard({
     setError(null);
     setWheelBlocked(null);
     setPollFallbackConfirm(null);
-    setRollingRole(role);
     try {
       const eventRule =
         role === "vip" ? selectedVipRule : selectedConductorRule;
+      if (
+        eventRule?.kind === "economic_victory" &&
+        !options?.acknowledgeMissingOpponent
+      ) {
+        const statusRes = await coverageFetch(
+          `/api/trains/economic-victory/match-status?date=${encodeURIComponent(selectedDate)}`,
+        );
+        const statusBody = (await statusRes.json().catch(() => null)) as {
+          opponentPresent?: boolean;
+        } | null;
+        if (statusRes.ok && statusBody?.opponentPresent !== true) {
+          setEvMissingOpponentRole(role);
+          setEvMissingOpponentOpen(true);
+          return;
+        }
+      }
+      if (rollingRole || reseedingPool || conductorLockBusy) return;
+      setRollingRole(role);
       let eventCandidates: RollCandidate[] | null = null;
       let eventFallbackCount = 0;
       const requestBody: Record<string, unknown> = {
         role,
         date: selectedDate,
         track: selectedTrackRef.current,
+        ...(options?.numberedFallback ? { numberedFallback: true } : {}),
       };
       if (options?.confirmSkipLastAndReseed) {
         requestBody.confirmSkipLastAndReseed = true;
       }
-      if (eventRule?.kind === "event_scores") {
+      if (!options?.numberedFallback && eventRule?.kind === "event_scores") {
         // Fenced draw: preview first for the fingerprint + wheel candidates,
         // then roll with a fresh request id.
         const previewRes = await coverageFetch(
@@ -1648,6 +1710,7 @@ export function TrainsDashboard({
       setWheelQualification(body.result.qualification ?? null);
       setWheelReport(body.result.economicVictoryReport ?? null);
       setWheelDayLabel(spinWeekDayLabel(selectedDate));
+      setWheelNumberedPoolSize(body.result.numberedPoolSize ?? null);
       setWheelOpen(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("rollFailed"));
@@ -2850,7 +2913,10 @@ export function TrainsDashboard({
               pyrrhic: t("wheel.share.pyrrhic"),
               noMatch: t("wheel.share.noMatch"),
               highFlyers: t("wheel.share.highFlyers"),
-              highFlyersEmpty: t("wheel.share.highFlyersEmpty"),
+              highFlyersEmpty:
+                evShare.report.mode === "share"
+                  ? t("wheel.share.highFlyersEmptyShare")
+                  : t("wheel.share.highFlyersEmpty"),
               leftHanging: t("wheel.share.leftHanging"),
               leftHangingEmpty: t("wheel.share.leftHangingEmpty"),
               andMore: (count) => t("wheel.share.andMore", { count }),
@@ -3077,6 +3143,10 @@ export function TrainsDashboard({
     dayRule: selectedConductorRule,
     recordHasRule: selectedRecord?.conductorRule != null,
   });
+  const hasConductorForGuided = Boolean(
+    hasValidConductor ||
+      (selectedRecord && hasPendingNumberedConductorPick(selectedRecord)),
+  );
   const canClearPending = canClearPendingConductor(selectedRecord);
   const announceOnLock =
     data.trainDiscordConfigured &&
@@ -3276,20 +3346,20 @@ export function TrainsDashboard({
     canSpinConductorForRule(selectedConductorRule, locked);
   const canSpinVipWheel =
     canRoll && canSpinVip(selectedVipRule, hasValidConductor);
-  const guidedHasVip = Boolean(selectedRecord?.vipMemberId);
+  const guidedHasVip =
+    Boolean(selectedRecord?.vipMemberId) ||
+    Boolean(selectedRecord && hasPendingNumberedVipPick(selectedRecord));
   const guidedVipAbsent = Boolean(selectedRecord?.noVip);
   const guidedStep = currentGuidedStep({
-    hasConductor: hasValidConductor,
+    hasConductor: hasConductorForGuided,
     hasVip: guidedHasVip || guidedVipAbsent,
     locked,
     rosterDataRequired:
       selectedDate === data.today ? data.rosterDataStatus?.required : false,
     rosterDataReady:
       selectedDate === data.today ? data.rosterDataStatus?.ready : true,
-    vsDataRequired:
-      selectedDate === data.today ? data.vsDataStatus?.required : false,
-    vsDataReady:
-      selectedDate === data.today ? data.vsDataStatus?.ready : true,
+    vsDataRequired: Boolean(vsDataStatusForSelectedDay?.required),
+    vsDataReady: vsDataStatusForSelectedDay?.ready ?? true,
     conductorManualPickAvailable: canPickConductor,
   });
   const showConductorCard =
@@ -3430,19 +3500,57 @@ export function TrainsDashboard({
       buildTrainsGuidedVideoUploadHref({
         trainDate: selectedDate,
         scoreDate: selectedDayScoreStats?.scoreDate,
-        vsDataStatus:
-          selectedDate === data.today ? data.vsDataStatus : null,
+        vsDataStatus: vsDataStatusForSelectedDay,
         leadDays: data.trainConductorLeadTimeDays,
         returnTo: true,
       }),
     [
       selectedDate,
       selectedDayScoreStats?.scoreDate,
-      data.today,
-      data.vsDataStatus,
+      vsDataStatusForSelectedDay,
       data.trainConductorLeadTimeDays,
     ],
   );
+  const selectedPendingVsVideo = useMemo(() => {
+    const scoreDate =
+      selectedDayScoreStats?.scoreDate ??
+      vsDataStatusForSelectedDay?.scoreDate ??
+      null;
+    if (!scoreDate) return null;
+    return data.pendingVsVideoByScoreDate?.[scoreDate] ?? null;
+  }, [
+    selectedDayScoreStats?.scoreDate,
+    vsDataStatusForSelectedDay?.scoreDate,
+    data.pendingVsVideoByScoreDate,
+  ]);
+  /** Banner / guided prerequisites — confirm dialog on return. */
+  const missingScoresBannerCta = useMemo(
+    () =>
+      buildPendingVsVideoCta({
+        pending: selectedPendingVsVideo,
+        trainDate: selectedDate,
+        returnMode: "scoresReady",
+        uploadHref: guidedVideoUploadHref,
+      }),
+    [selectedPendingVsVideo, selectedDate, guidedVideoUploadHref],
+  );
+  /** Spin / wheel-blocked — auto-start the wheel on return. */
+  const missingScoresSpinCta = useMemo(
+    () =>
+      buildPendingVsVideoCta({
+        pending: selectedPendingVsVideo,
+        trainDate: selectedDate,
+        returnMode: "autoSpin",
+        uploadHref: guidedVideoUploadHref,
+      }),
+    [selectedPendingVsVideo, selectedDate, guidedVideoUploadHref],
+  );
+  const wheelBlockedUploadLabelKey =
+    missingScoresSpinCta.kind === "finalize"
+      ? "wheelBlocked.finalizeScores"
+      : missingScoresSpinCta.kind === "processing"
+        ? "wheelBlocked.viewVideoJob"
+        : "wheelBlocked.uploadScoreVideo";
   const conductorMinimumsDataStatus =
     data.weekConductorMinimumsDataStatus?.[selectedDate] ?? null;
   const conductorMinimumsUploadHref = useMemo(() => {
@@ -3463,7 +3571,9 @@ export function TrainsDashboard({
   ]);
 
   // VS video upload only — VR prerequisites must not get this uploader.
+  // Prefer Finalize / Video Queue when a pending job already covers the day.
   const inlineScoreUpload =
+    selectedPendingVsVideo == null &&
     selectedDate === data.today &&
     data.vsDataStatus?.required &&
     data.vsDataStatus.kind === "prior_day_vs" &&
@@ -3480,6 +3590,8 @@ export function TrainsDashboard({
     ) : null;
 
   return (
+    <MonthPaintLeaveProvider>
+    <MonthPaintLeaveBridge requestRef={monthPaintLeaveRequestRef} />
     <TrainsWalkthroughProvider
       active={walkthroughOpen}
       contextRef={walkthroughRef}
@@ -3671,9 +3783,12 @@ export function TrainsDashboard({
                   value={selectedTrack}
                   data-testid="trains-track-switch"
                   className="rounded-lg border border-hq-border bg-hq-canvas px-2 py-1"
-                  onChange={(event) =>
-                    selectDate(selectedDate, parseTrainTrack(event.target.value))
-                  }
+                  onChange={(event) => {
+                    const nextTrack = parseTrainTrack(event.target.value);
+                    monthPaintLeaveRequestRef.current(() => {
+                      selectDate(selectedDate, nextTrack);
+                    });
+                  }}
                 >
                   <option value={1}>{t("tracks.weekRow", { n: 1 })}</option>
                   <option value={2}>{t("tracks.weekRow", { n: 2 })}</option>
@@ -3938,6 +4053,40 @@ export function TrainsDashboard({
             </p>
           ) : null}
 
+          {/* Pending numbered-spin rank (awaiting scores for auto-backfill) */}
+          {(selectedRecord?.conductorNumberedRank != null &&
+            selectedRecord?.conductorNumberedPoolSize != null &&
+            !selectedRecord?.conductorMemberId) ||
+          (selectedRecord?.vipNumberedRank != null &&
+            selectedRecord?.vipNumberedPoolSize != null &&
+            !selectedRecord?.vipMemberId) ? (
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100"
+              data-testid="trains-numbered-spin-pending"
+            >
+              {selectedRecord?.conductorNumberedRank != null &&
+              selectedRecord?.conductorNumberedPoolSize != null &&
+              !selectedRecord?.conductorMemberId ? (
+                <span>
+                  {t("numberedSpin.pendingBadge", {
+                    rank: selectedRecord.conductorNumberedRank,
+                    total: selectedRecord.conductorNumberedPoolSize,
+                  })}
+                </span>
+              ) : null}
+              {selectedRecord?.vipNumberedRank != null &&
+              selectedRecord?.vipNumberedPoolSize != null &&
+              !selectedRecord?.vipMemberId ? (
+                <span>
+                  {t("numberedSpin.pendingBadge", {
+                    rank: selectedRecord.vipNumberedRank,
+                    total: selectedRecord.vipNumberedPoolSize,
+                  })}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
           {/* Quick actions */}
           {showQuickActions ? (
             data.simpleModeEnabled ? (
@@ -3963,23 +4112,40 @@ export function TrainsDashboard({
                         : { ready: null, eventId: null })
                     : null
                 }
-                vsDataStatus={
-                  selectedDate === data.today ? data.vsDataStatus : null
-                }
+                vsDataStatus={vsDataStatusForSelectedDay}
                 conductorMinimumsDataStatus={conductorMinimumsDataStatus}
                 conductorMinimumsUploadHref={conductorMinimumsUploadHref}
                 scoreStats={selectedDayScoreStats}
                 rosterDataStatus={
                   selectedDate === data.today ? data.rosterDataStatus : null
                 }
-                hasConductor={hasValidConductor}
-                conductorName={selectedRecord?.conductorMemberName}
+                hasConductor={hasConductorForGuided}
+                readyToLock={hasValidConductor}
+                conductorName={
+                  selectedRecord?.conductorMemberName ??
+                  (selectedRecord?.conductorNumberedRank != null &&
+                  selectedRecord?.conductorNumberedPoolSize != null
+                    ? t("numberedSpin.pendingBadge", {
+                        rank: selectedRecord.conductorNumberedRank,
+                        total: selectedRecord.conductorNumberedPoolSize,
+                      })
+                    : null)
+                }
                 eligibilityOverridden={Boolean(
                   selectedRecord?.eligibilityOverridden,
                 )}
                 hasVip={guidedHasVip}
                 vipAbsent={guidedVipAbsent}
-                vipName={selectedRecord?.vipMemberName}
+                vipName={
+                  selectedRecord?.vipMemberName ??
+                  (selectedRecord?.vipNumberedRank != null &&
+                  selectedRecord?.vipNumberedPoolSize != null
+                    ? t("numberedSpin.pendingBadge", {
+                        rank: selectedRecord.vipNumberedRank,
+                        total: selectedRecord.vipNumberedPoolSize,
+                      })
+                    : null)
+                }
                 conductorInvite={showConductorCard ? null : conductorInvite}
                 locked={locked}
                 canRoll={canRoll}
@@ -4091,6 +4257,7 @@ export function TrainsDashboard({
                   </>
                 }
                 videoUploadHref={guidedVideoUploadHref}
+                pendingVsVideoCta={missingScoresBannerCta}
                 scoreUpload={inlineScoreUpload}
               />
               </>
@@ -4137,29 +4304,42 @@ export function TrainsDashboard({
                   )}
                 </div>
               ) : null}
-              {selectedDate === data.today &&
-              canSpinConductorWheel &&
-              !canPickConductor &&
-              data.vsDataStatus?.required &&
-              data.vsDataStatus.kind === "prior_day_vs" &&
-              !data.vsDataStatus.ready &&
+              {canSpinConductorWheel &&
+              vsDataStatusForSelectedDay?.required &&
+              vsDataStatusForSelectedDay.kind === "prior_day_vs" &&
+              !vsDataStatusForSelectedDay.ready &&
               !locked ? (
                 <div
                   className="flex flex-col gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/5 px-3 py-2.5"
                   data-testid="trains-upload-scores-banner"
                 >
                   <p className="text-sm text-hq-fg">
-                    {t("uploadScoresBanner.body")}
+                    {missingScoresBannerCta.kind === "finalize"
+                      ? t("uploadScoresBanner.bodyPendingReview")
+                      : missingScoresBannerCta.kind === "processing"
+                        ? t("uploadScoresBanner.bodyProcessing")
+                        : t("uploadScoresBanner.body")}
                   </p>
                   {selectedDayScoreStats ? (
                     <TrainDayScoreStatsSummary stats={selectedDayScoreStats} />
                   ) : null}
                   {inlineScoreUpload ?? (
                     <Link
-                      href={guidedVideoUploadHref}
+                      href={missingScoresBannerCta.href}
+                      data-testid={
+                        missingScoresBannerCta.kind === "finalize"
+                          ? "trains-upload-scores-banner-review"
+                          : missingScoresBannerCta.kind === "processing"
+                            ? "trains-upload-scores-banner-processing"
+                            : "trains-upload-scores-banner-upload"
+                      }
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-400 sm:w-auto"
                     >
-                      {t("uploadScoresBanner.link")}
+                      {missingScoresBannerCta.kind === "finalize"
+                        ? t("uploadScoresBanner.linkReview")
+                        : missingScoresBannerCta.kind === "processing"
+                          ? t("uploadScoresBanner.linkProcessing")
+                          : t("uploadScoresBanner.link")}
                     </Link>
                   )}
                 </div>
@@ -4536,6 +4716,7 @@ export function TrainsDashboard({
         dayLabel={wheelDayLabel}
         rule={wheelRule}
         roleLabel={wheelRoleLabel}
+        numberedSpinPoolSize={wheelNumberedPoolSize}
         report={wheelReport}
         speedMultiplier={wheelAnimMultiplier}
         onClose={handleWheelClose}
@@ -4817,8 +4998,11 @@ export function TrainsDashboard({
       <WheelBlockedDialog
         open={wheelBlocked != null}
         details={wheelBlocked}
-        uploadHref={guidedVideoUploadHref}
-        rule={selectedConductorRule}
+        uploadHref={missingScoresSpinCta.href}
+        uploadLabelKey={wheelBlockedUploadLabelKey}
+        rule={
+          wheelBlockedRole === "vip" ? selectedVipRule : selectedConductorRule
+        }
         eventHref={eventRuleOccurrenceHref}
         onConfigureEvent={() =>
           openEventRuleConfig(
@@ -4863,8 +5047,53 @@ export function TrainsDashboard({
           setPickOpen(true);
         }}
         onRetrySpin={() => void runRollRef.current(wheelBlockedRole)}
+        onSpinNumbered={() =>
+          void runRollRef.current(wheelBlockedRole, { numberedFallback: true })
+        }
         canSyncRoster={showWheelRosterSync}
         onSyncRoster={() => void handleRosterSync()}
+        onSwitchToSaveDay={() => {
+          void paintDates([selectedDate], {
+            conductorRule: {
+              kind: "rank_pool",
+              pool: "r3",
+              draw: "wheel",
+            },
+          });
+        }}
+      />
+
+      <EconomicVictoryMissingOpponentDialog
+        open={evMissingOpponentOpen}
+        busy={rollingRole != null}
+        uploadHref={missingScoresSpinCta.href}
+        onClose={() => setEvMissingOpponentOpen(false)}
+        onContinueAnyway={() => {
+          setEvMissingOpponentOpen(false);
+          void runRollRef.current(evMissingOpponentRole, {
+            acknowledgeMissingOpponent: true,
+          });
+        }}
+        onSaveTotals={async ({ ourScore, opponentScore }) => {
+          const res = await coverageFetch(
+            "/api/trains/economic-victory/day-totals",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                trainDate: selectedDate,
+                ourScore,
+                opponentScore,
+              }),
+            },
+          );
+          if (!res.ok) return false;
+          setEvMissingOpponentOpen(false);
+          void runRollRef.current(evMissingOpponentRole, {
+            acknowledgeMissingOpponent: true,
+          });
+          return true;
+        }}
       />
 
       <TrainEligibilityDialog
@@ -5193,5 +5422,6 @@ export function TrainsDashboard({
       />
     </div>
     </TrainsWalkthroughProvider>
+    </MonthPaintLeaveProvider>
   );
 }

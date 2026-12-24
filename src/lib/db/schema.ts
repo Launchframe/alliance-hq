@@ -664,6 +664,10 @@ export const alliances = pgTable("alliances", {
     .default(0),
   /** When 1 and a VS announcements channel is set, nightly VS preview posts to Discord. */
   vsAnnouncementsEnabled: integer("vs_announcements_enabled").notNull().default(0),
+  /** When 1, email + Discord daily VS report when that day’s scores are settled. */
+  vsReportDailyEnabled: integer("vs_report_daily_enabled").notNull().default(0),
+  /** When 1, email + Discord weekly VS report when the week’s scores are settled. */
+  vsReportWeeklyEnabled: integer("vs_report_weekly_enabled").notNull().default(0),
   /**
    * Who may run Discord `/set-train-channel`.
    * `officer` (default) = R4+ linked officers; `owner` = R5 / alliance owner only.
@@ -799,6 +803,37 @@ export const vsAnnouncementPosts = pgTable(
 export type VsAnnouncementPost = typeof vsAnnouncementPosts.$inferSelect;
 
 /**
+ * Idempotent VS performance report deliveries (email + Discord) per alliance
+ * and settled scope (daily date or week-start).
+ */
+export const vsReportDeliveries = pgTable(
+  "vs_report_deliveries",
+  {
+    id: text("id").primaryKey(),
+    allianceId: text("alliance_id")
+      .notNull()
+      .references(() => alliances.id, { onDelete: "cascade" }),
+    /** `daily` or `weekly`. */
+    scopeKind: text("scope_kind").notNull(),
+    /** Daily: score date. Weekly: Monday week-start. */
+    scopeKey: text("scope_key").notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("vs_report_deliveries_alliance_scope_unique").on(
+      table.allianceId,
+      table.scopeKind,
+      table.scopeKey,
+    ),
+    index("vs_report_deliveries_alliance_idx").on(table.allianceId),
+  ],
+);
+
+export type VsReportDelivery = typeof vsReportDeliveries.$inferSelect;
+
+/**
  * Idempotent Discord VR daily-report claims per guild + report date.
  * `guild_id` is an opaque Discord snowflake (no FK) so the legacy
  * env-only guild path can claim without a `discord_guild_alliances` row.
@@ -928,11 +963,11 @@ export const hqUsers = pgTable("hq_users", {
   /** Offer to dual-write unmatched scoreboard OCR names as new roster members */
   offerScoreboardNewMembers: boolean("offer_scoreboard_new_members")
     .notNull()
-    .default(false),
+    .default(true),
   /** Offer to dual-write OCR names onto manually matched roster members */
   offerScoreboardMemberNames: boolean("offer_scoreboard_member_names")
     .notNull()
-    .default(false),
+    .default(true),
   /** Per-user customized hotkey bindings (JSON payload with overrides). */
   hotkeyBindings: jsonb("hotkey_bindings"),
   isPlatformMaintainer: integer("is_platform_maintainer").notNull().default(0),
@@ -1254,7 +1289,7 @@ export const videoJobs = pgTable("video_jobs", {
   recordedDate: text("recorded_date"),
   /** Median-frame Daily Rank day probe for a week batch upload. */
   vsDayProbe: jsonb("vs_day_probe").$type<
-    import("@/lib/video/vs-week-batch.shared").VsDayProbe | null
+    import("@/lib/video/vs-week-batch.shared").StoredVsDayProbe | null
   >(),
   /** Alliance Star commendation (when enabled) */
   commendationId: text("commendation_id"),
@@ -4319,6 +4354,14 @@ export const trainConductorRecords = pgTable(
     vipMemberId: text("vip_member_id"),
     vipMemberName: text("vip_member_name"),
     /**
+     * 1..N rank drawn via numbered-spin fallback when scores were not yet
+     * uploaded. Auto-backfilled once scores arrive if the slot is still null.
+     */
+    conductorNumberedRank: integer("conductor_numbered_rank"),
+    conductorNumberedPoolSize: integer("conductor_numbered_pool_size"),
+    vipNumberedRank: integer("vip_numbered_rank"),
+    vipNumberedPoolSize: integer("vip_numbered_pool_size"),
+    /**
      * 1 when officers recorded that this train departed with no VIP.
      * Distinct from a VIP selection rule: the seat is always recorded,
      * either as a member or as this explicit absence.
@@ -5681,7 +5724,7 @@ export const vsScoreHeads = pgTable("vs_score_heads", {
   recordedDate: text("recorded_date").notNull(),
   period: text("period").$type<"daily" | "weekly">().notNull(),
   score: bigint("score", { mode: "number" }),
-  origin: text("origin").$type<"hq" | "derived">().notNull(),
+  origin: text("origin").$type<"hq" | "derived" | "ashed">().notNull(),
   version: integer("version").notNull().default(0),
   batchId: text("batch_id"),
   sourceJobId: text("source_job_id"),
@@ -5699,7 +5742,7 @@ export const vsScoreRevisions = pgTable("vs_score_revisions", {
   allianceId: text("alliance_id").notNull().references(() => alliances.id, { onDelete: "cascade" }),
   version: integer("version").notNull(),
   score: bigint("score", { mode: "number" }),
-  origin: text("origin").$type<"hq" | "derived">().notNull(),
+  origin: text("origin").$type<"hq" | "derived" | "ashed">().notNull(),
   batchId: text("batch_id"),
   sourceJobId: text("source_job_id"),
   basis: jsonb("basis").$type<Array<{ id: string; version: number }>>().notNull().default([]),
@@ -5757,6 +5800,34 @@ export const vsScoreSyncScopes = pgTable("vs_score_sync_scopes", {
   managedMemberIds: jsonb("managed_member_ids").$type<string[]>().notNull().default([]),
   managedScores: jsonb("managed_scores").$type<Record<string, { previous: number | null; desired: number | null }>>().notNull().default({}),
 }, (table) => [unique("vs_score_sync_scopes_key_unique").on(table.allianceId, table.period, table.recordedDate)]);
+
+export const inboundScoreSyncState = pgTable("inbound_score_sync_state", {
+  allianceId: text("alliance_id").primaryKey().references(() => alliances.id, { onDelete: "cascade" }),
+  status: text("status").$type<"synced" | "skipped" | "credentials_required" | "failed">().notNull(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check(
+    "inbound_score_sync_state_status_check",
+    sql`${table.status} in ('synced', 'skipped', 'credentials_required', 'failed')`,
+  ),
+]);
+
+export const donationScoreHeads = pgTable("donation_score_heads", {
+  id: text("id").primaryKey(),
+  allianceId: text("alliance_id").notNull().references(() => alliances.id, { onDelete: "cascade" }),
+  memberId: text("member_id").notNull(),
+  memberName: text("member_name").notNull(),
+  recordedDate: text("recorded_date").notNull(),
+  amount: bigint("amount", { mode: "number" }),
+  origin: text("origin").$type<"hq" | "ashed">().notNull(),
+  version: integer("version").notNull().default(0),
+  batchId: text("batch_id"),
+  sourceJobId: text("source_job_id"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("donation_score_heads_key_unique").on(table.allianceId, table.memberId, table.recordedDate),
+  index("donation_score_heads_scope_idx").on(table.allianceId, table.recordedDate),
+]);
 
 export const vsCompliancePolicies = pgTable("vs_compliance_policies", {
   id: text("id").primaryKey(),

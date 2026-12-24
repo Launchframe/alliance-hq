@@ -140,6 +140,21 @@ function weekDayLocator(page: Page, date: string): Locator {
     .first();
 }
 
+/** Month tab clicks can land before hydration and get discarded. */
+async function openMonthSchedule(page: Page) {
+  await expect(page.getByTestId("trains-schedule-section")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(async () => {
+    if (!(await page.getByTestId("trains-month-toolbar").isVisible())) {
+      await page.getByRole("tab", { name: /^month$/i }).click();
+    }
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 20_000 });
+}
+
 /** Prefer tomorrow when it stays in the visible train week; else use today. */
 function pickPaintDateInWeek(fixture: TrainsScheduleFixture): string {
   const tomorrow = addCalendarDays(fixture.today, 1);
@@ -763,8 +778,7 @@ test.describe("Week strip day template menu", () => {
     await page.context().addCookies(fixture.cookies);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/trains");
-    await page.getByRole("tab", { name: /^month$/i }).click();
-    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+    await openMonthSchedule(page);
 
     await page.getByTestId("trains-month-toolbar-palette").click();
     await page.getByTestId("trains-month-paint-r3_lottery").click();
@@ -784,6 +798,108 @@ test.describe("Week strip day template menu", () => {
     ).toBe(before);
 
     await page.getByTestId("trains-month-toolbar-save").click();
+    await expect
+      .poll(async () =>
+        readDayRule(request, fixture.cookieHeader, fixture.weekStart, paintDate),
+      )
+      .toBe("rank_pool:r3:wheel");
+  });
+
+  test("month view shows save and discard fabs on a phone viewport", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await setupPersistedTrainsWeek(request);
+    const paintDate = pickPaintDateInWeek(fixture);
+    const before = await readDayRule(
+      request,
+      fixture.cookieHeader,
+      fixture.weekStart,
+      paintDate,
+    );
+
+    await page.context().addCookies(fixture.cookies);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/trains");
+    await openMonthSchedule(page);
+
+    await page.getByTestId("trains-month-toolbar-palette").click();
+    await page.getByTestId("trains-month-paint-r3_lottery").click();
+    await page
+      .locator(`#hq-app-shell button[data-paint-date="${paintDate}"]`)
+      .first()
+      .click();
+
+    await expect(page.getByTestId("trains-month-paint-fabs")).toBeVisible();
+    await expect(page.getByTestId("trains-month-paint-save-fab")).toBeVisible();
+    await expect(page.getByTestId("trains-month-toolbar-save")).toBeHidden();
+    expect(
+      await readDayRule(
+        request,
+        fixture.cookieHeader,
+        fixture.weekStart,
+        paintDate,
+      ),
+    ).toBe(before);
+
+    await page.getByTestId("trains-month-paint-save-fab").click();
+    await expect
+      .poll(async () =>
+        readDayRule(request, fixture.cookieHeader, fixture.weekStart, paintDate),
+      )
+      .toBe("rank_pool:r3:wheel");
+    await expect(page.getByTestId("trains-month-paint-fabs")).toHaveCount(0);
+  });
+
+  test("switching to week view with unsaved month paints asks to save or discard", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await setupPersistedTrainsWeek(request);
+    const paintDate = pickPaintDateInWeek(fixture);
+    const before = await readDayRule(
+      request,
+      fixture.cookieHeader,
+      fixture.weekStart,
+      paintDate,
+    );
+
+    await page.context().addCookies(fixture.cookies);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/trains");
+    await openMonthSchedule(page);
+
+    await page.getByTestId("trains-month-toolbar-palette").click();
+    await page.getByTestId("trains-month-paint-r3_lottery").click();
+    await page
+      .locator(`#hq-app-shell button[data-paint-date="${paintDate}"]`)
+      .first()
+      .click();
+    await expect(page.getByTestId("trains-month-toolbar-save")).toBeVisible();
+
+    await page.getByRole("tab", { name: /^week$/i }).click();
+    await expect(page.getByTestId("dirty-navigation-dialog")).toBeVisible();
+    await page.getByTestId("dirty-navigation-stay").click();
+    await expect(page.getByTestId("dirty-navigation-dialog")).not.toBeVisible();
+    await expect(page.getByTestId("trains-month-toolbar")).toBeVisible();
+    expect(
+      await readDayRule(
+        request,
+        fixture.cookieHeader,
+        fixture.weekStart,
+        paintDate,
+      ),
+    ).toBe(before);
+
+    await page.getByRole("tab", { name: /^week$/i }).click();
+    await expect(page.getByTestId("dirty-navigation-dialog")).toBeVisible();
+    await page.getByTestId("dirty-navigation-save").click();
+    await expect(page.getByTestId("dirty-navigation-dialog")).not.toBeVisible();
+    await expect(page.getByRole("tab", { name: /^week$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(weekDayLocator(page, paintDate)).toBeVisible();
     await expect
       .poll(async () =>
         readDayRule(request, fixture.cookieHeader, fixture.weekStart, paintDate),

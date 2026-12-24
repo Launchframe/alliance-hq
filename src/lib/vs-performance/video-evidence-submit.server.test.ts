@@ -360,6 +360,19 @@ describe("applyVsVideoMatchSubmissionTx — screenshot source", () => {
     ).rejects.toMatchObject({ code: "invalid" });
   });
 
+  it("rejects a daily review when the screenshot day does not match the upload day", async () => {
+    mocks.evidenceRows[0].candidate = { kind: "daily_totals", day: 1 };
+    await expect(
+      applyVsVideoMatchSubmissionTx(
+        tx(),
+        access,
+        context,
+        screenshotInput(),
+        "req-screenshot-day",
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
   it("requires a ready sealed image and matching generation and kind", async () => {
     mocks.evidenceRows[0].status = "queued";
     await expect(

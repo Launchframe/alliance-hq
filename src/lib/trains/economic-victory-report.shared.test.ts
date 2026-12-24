@@ -37,6 +37,7 @@ describe("buildEconomicVictoryReport", () => {
   it("lists high-flyers at least two standard deviations above the median and everyone under the floor", () => {
     const report = buildEconomicVictoryReport({
       scoreDate: "2026-06-08",
+      mode: "median",
       floor: 15,
       median: 20,
       members: [
@@ -51,9 +52,30 @@ describe("buildEconomicVictoryReport", () => {
     expect(report.leftHanging.map((member) => member.memberId)).toEqual(["low"]);
   });
 
+  it("lists high-flyers relative to the fair-share line in share mode", () => {
+    const report = buildEconomicVictoryReport({
+      scoreDate: "2026-06-08",
+      mode: "share",
+      floor: 15,
+      median: null,
+      shareLine: "20",
+      members: [
+        { memberId: "low", memberName: "Low", score: 10 },
+        { memberId: "pack-a", memberName: "A", score: 18 },
+        { memberId: "pack-b", memberName: "B", score: 20 },
+        { memberId: "pack-c", memberName: "C", score: 22 },
+        { memberId: "whale", memberName: "Whale", score: 80 },
+      ],
+    });
+    expect(report.mode).toBe("share");
+    expect(report.shareLine).toBe("20");
+    expect(report.highFlyers.map((member) => member.memberId)).toEqual(["whale"]);
+  });
+
   it("does not invent high-flyers when every qualified score is the same", () => {
     const report = buildEconomicVictoryReport({
       scoreDate: "2026-06-08",
+      mode: "median",
       floor: 15,
       median: 20,
       members: [

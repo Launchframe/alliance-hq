@@ -65,6 +65,9 @@ import {
   loadVsVideoEvidence,
   vsVideoScopeKey,
 } from "@/lib/vs-performance/video-evidence.server";
+import { loadVsMatchup } from "@/lib/vs-performance/match-results.repository.server";
+import { getWeekStartMonday } from "@/lib/trains/game-time";
+import { isVsCalendarDate } from "@/lib/vs-performance/weekly-plan.shared";
 
 type Props = {
   params: Promise<{ jobId: string }>;
@@ -326,6 +329,33 @@ export async function GET(_request: Request, { params }: Props) {
       scoreTargetId === "vs-performance" && allianceIdForJob
         ? await loadVsJobContext(allianceIdForJob, jobId)
         : null;
+
+    let weekOpponent: {
+      opponentName: string | null;
+      opponentTag: string | null;
+      opponentServer: number | null;
+    } | null = null;
+    if (
+      scoreTargetId === "vs-performance" &&
+      allianceIdForJob &&
+      typeof job.recordedDate === "string" &&
+      isVsCalendarDate(job.recordedDate)
+    ) {
+      const weekStart = getWeekStartMonday(job.recordedDate);
+      const matchup = await loadVsMatchup(allianceIdForJob, weekStart);
+      if (
+        matchup &&
+        (matchup.opponentName != null ||
+          matchup.opponentTag != null ||
+          matchup.opponentServer != null)
+      ) {
+        weekOpponent = {
+          opponentName: matchup.opponentName,
+          opponentTag: matchup.opponentTag,
+          opponentServer: matchup.opponentServer,
+        };
+      }
+    }
     const isSpreadsheetIngest = job.ingestMethod === "spreadsheet";
     const spreadsheetPeriod =
       isSpreadsheetIngest &&
@@ -460,6 +490,7 @@ export async function GET(_request: Request, { params }: Props) {
       surveyRowCountEstimate,
       shadowPassInFlight,
       vsEvidence,
+      weekOpponent,
       devShadowUx:
         scoreTargetId === "vs-performance"
           ? {

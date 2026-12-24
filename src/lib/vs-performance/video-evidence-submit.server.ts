@@ -209,6 +209,13 @@ export async function applyVsVideoMatchSubmissionTx(
     if (evidence.imageVersion !== input.data.imageVersion) throw stale();
     if (evidence.candidate.kind !== review.kind) throw invalid();
     if (!vsVideoScreenshotContextMatches(context, review)) throw invalid();
+    if (
+      review.kind === "daily_totals" &&
+      evidence.candidate.day != null &&
+      evidence.candidate.day !== review.day
+    ) {
+      throw invalid();
+    }
     const foe = review.ourSide === "left" ? review.right : review.left;
     if (!input.editOpponent && matchup) {
       const nameMismatch =

@@ -4286,6 +4286,10 @@
       "draftCount": "{count, plural, one {# dia não salvo} other {# dias não salvos}}",
       "save": "Salvar",
       "discard": "Descartar",
+      "unsavedTitle": "Salvar as regras de dia não salvas?",
+      "unsavedBody": "As regras de dia pintadas ainda não foram salvas. Se continuar, essas alterações serão descartadas. Deseja salvar antes de continuar?",
+      "unsavedStay": "Ficar",
+      "saveFailed": "Não foi possível salvar as regras de dia pintadas.",
       "palette": "Escolher regra",
       "spinSelected": "Girar dias selecionados",
       "manualPick": "Escolher condutor manualmente",
@@ -4370,7 +4374,11 @@
     "quickActions": "Ações rápidas",
     "uploadScoresBanner": {
       "body": "Nenhuma pontuação encontrada ainda para a verificação VS deste dia.",
-      "link": "Enviar pontuações"
+      "link": "Enviar pontuações",
+      "bodyPendingReview": "Um vídeo de pontuação VS deste dia está pronto para revisar e finalizar.",
+      "linkReview": "Finalizar pontuações",
+      "bodyProcessing": "O vídeo de pontuação VS deste dia ainda está em processamento.",
+      "linkProcessing": "Ver job do vídeo"
     },
     "economyScoresOptional": {
       "body": "As pontuações não foram enviadas, então todos são elegíveis. Continuar mesmo assim?",
@@ -4545,7 +4553,11 @@
           "title": "Enviar pontuações",
           "bodyReady": "{count} comandantes têm pontuações prontas.",
           "bodyMissing": "Nenhuma pontuação encontrada ainda para a verificação VS deste dia.",
-          "uploadLink": "Enviar pontuações"
+          "uploadLink": "Enviar pontuações",
+          "bodyPendingReview": "Um vídeo de pontuação VS deste dia está pronto para revisar. O Spin será liberado quando essas pontuações entrarem.",
+          "linkReview": "Finalizar pontuações",
+          "bodyProcessing": "O vídeo de pontuação VS deste dia ainda está em processamento.",
+          "linkProcessing": "Ver job do vídeo"
         },
         "template": {
           "title": "Regra do dia",
@@ -4882,6 +4894,11 @@
         "subtitle": "Classificação de VR da temporada — maiores pontuações primeiro.",
         "podiumAria": "Três maiores VR da temporada"
       },
+      "economicVictory": {
+        "title": "Pódio de Vitória Econômica",
+        "subtitle": "Mais próximos da meta: total do adversário ÷ comandantes que atingiram o mínimo.",
+        "podiumAria": "Três melhores pontuações de Vitória Econômica mais próximas da meta"
+      },
       "donations": {
         "unavailableTitle": "Pontuação de doações ainda indisponível",
         "unavailableBody": "O HQ ainda não armazena totais de doação. Use escolha manual do condutor até a pontuação de doações estar disponível."
@@ -5041,6 +5058,24 @@
       "cancel": "Cancelar",
       "back": "Voltar"
     },
+    "economicVictory": {
+      "missingOpponent": {
+        "title": "Pontuações do oponente não enviadas",
+        "body": "A parte justa usa o total de VS do dia do oponente dividido por quantos de nós atingimos o mínimo da aliança. Adicione os totais do dia para um sorteio por parte justa, ou continue com a mediana.",
+        "continueAnyway": "Continuar com sorteio pela mediana",
+        "enterTotals": "Informar totais do dia",
+        "uploadScreenshot": "Enviar captura do placar"
+      },
+      "enterTotals": {
+        "title": "Totais de VS do dia",
+        "ourLabel": "Total da nossa aliança",
+        "opponentLabel": "Total do oponente",
+        "save": "Salvar e girar",
+        "cancel": "Cancelar"
+      },
+      "emptySharePool": "Ninguém atingiu a sua parte justa do total do oponente no dia.",
+      "emptySharePoolCta": "Mudar para um dia de economia (loteria R3)"
+    },
     "wheelBlocked": {
       "title": "Não dá para girar a roleta",
       "poolEmptyR3": "Nenhum membro da sua lista está com rank R3, então a elegibilidade da loteria R3 está vazia. Defina ranks R3 na página Membros e tente de novo.",
@@ -5065,6 +5100,8 @@
       "goToSettings": "Ir para Configurações",
       "goToLeadTimeSettings": "Configurações de tempo de antecipação",
       "uploadScoreVideo": "Enviar vídeo de placar",
+      "finalizeScores": "Finalizar pontuações",
+      "viewVideoJob": "Ver job do vídeo",
       "syncRoster": "Sincronizar roster pelo Ashed",
       "pickManually": "Escolher manualmente",
       "retrySpin": "Tentar girar de novo",
@@ -5074,7 +5111,12 @@
       "startNewRotationAndRespin": "Iniciar nova rodada e girar de novo",
       "skipLastAndRespin": "Pular e iniciar nova rodada",
       "reseedAndRespinBusy": "Iniciando nova rodada…",
+      "spinNumberedFallback": "Girar #1–{max} em vez disso",
       "close": "Fechar"
+    },
+    "numberedSpin": {
+      "pendingBadge": "#{rank} de {total} (aguardando placares)",
+      "wheelSubtitle": "Os placares ainda não foram enviados — sorteando uma posição de #1 a #{total}"
     },
     "errorBanner": {
       "dismiss": "Dispensar"
@@ -5151,7 +5193,7 @@
       "thpWeekGain": "Membro cujo poder de herói mais subiu na semana passada, usando a sincronização semanal do LastRank.",
       "thp_week_pct_gain": "Sorteio entre quem mais aumentou o poder de herói em porcentagem na semana passada. Escopo 1 designa o maior ganho automaticamente.",
       "thpWeekPctGain": "Sorteio entre quem mais aumentou o poder de herói em porcentagem na semana passada. Escopo 1 designa o maior ganho automaticamente.",
-      "economic_victory": "Sorteio igual entre os membros que atingiram o mínimo e pontuaram acima da mediana. Se 80 membros atingirem o mínimo, a posição 40 e as melhores entram no sorteio com a mesma chance. Pontuações mais altas não aumentam a chance só por ficarem acima da posição 50.",
+      "economic_victory": "Sorteio igual entre os membros que atingiram o mínimo de VS da aliança e pontuaram no mínimo a sua parte justa do total do oponente. Se o total do oponente estiver ausente, você pode continuar com um sorteio igual acima da mediana de quem atingiu o mínimo. Pontuações mais altas não compram tickets extras.",
       "recognition": "Jogadores ativos que ajudam a aliança de forma constante. A liderança acompanha nomes, e sugestões por DM são bem-vindas. Isso inclui kills, limpar cinzas e ajudar em rallies de monstros.",
       "alliance_star_mvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
       "allianceStarMvp": "Premie o Alliance Star R3. Se o top 3 for só R4 ou R5, premie Reconhecimento.",
@@ -5287,6 +5329,7 @@
         "noMatch": "A pontuação do oponente ainda não entrou",
         "highFlyers": "Acima da curva",
         "highFlyersEmpty": "Ninguém ficou 2 ou mais desvios padrão acima da mediana.",
+        "highFlyersEmptyShare": "Ninguém ficou 2 ou mais desvios padrão acima da parte justa.",
         "leftHanging": "Nos deixaram na mão",
         "leftHangingEmpty": "Quem pontuou atingiu o mínimo.",
         "andMore": "e mais {count}",
@@ -5573,6 +5616,22 @@
     "matchOutcomeLoss": "Derrota",
     "createAllAsMembers": "Criar todos os {count} como {count, plural, one {membro} other {membros}}",
     "addNamesForMembers": "Adicionar nomes para {count} {count, plural, one {membro} other {membros}}",
+    "confirmCreateTitle": "Criar membro a partir do placar",
+    "confirmCreateTitleBulk": "Criar {count} membros a partir do placar",
+    "confirmRenameTitle": "Atualizar nome do membro a partir do placar",
+    "confirmRenameTitleBulk": "Atualizar {count} nomes de membros a partir do placar",
+    "confirmNameLabel": "Nome do membro",
+    "confirmCurrentNameLabel": "Nome atual",
+    "confirmNewNameLabel": "Novo nome",
+    "confirmCreateHint": "Confira o nome do OCR antes de criar. Você pode editá-lo.",
+    "confirmRenameHint": "Confira o nome do OCR antes de atualizar o roster. Você pode editá-lo.",
+    "ashedDidYouMean": "Você quis dizer {name}?",
+    "ashedUseSuggested": "Usar nome sugerido",
+    "ashedKeepTyped": "Manter este nome",
+    "ashedKeepTypedHint": "Vincula o membro existente do Ashed e salva o seu nome como atual. O nome do Ashed fica como nome anterior.",
+    "confirmAction": "Confirmar",
+    "confirmContinue": "Continuar",
+    "scoreboardMemberNameConflict": "Essas linhas dariam nomes diferentes ao mesmo membro. Use um só nome e tente de novo.",
     "opponentServerLabel": "Servidor nº",
     "opponentTagLabel": "Tag",
     "opponentNameLabel": "Nome",
@@ -8531,21 +8590,36 @@
       "next": "Próxima semana",
       "current": "Esta semana"
     },
+    "views": {
+      "scores": "Pontuações",
+      "podium": "Pódio"
+    },
+    "sections": {
+      "opponent": "Adversário",
+      "plan": "Plano semanal"
+    },
     "plan": {
       "title": "Plano VS semanal",
       "empty": "Nenhum plano VS foi definido para esta semana.",
       "edit": "Editar plano VS",
       "platform": "Plataforma da semana",
       "strategy": "Estratégia do dia",
-      "push": "Push",
+      "push": "Hard Push",
       "hardSave": "Economia pesada — The Price Is Freight",
       "softSave": "Economia leve — Loteria R3",
+      "economicVictory": "Vitória Econômica",
       "undecided": "Indeciso",
       "unrestricted": "Livre",
       "breakDay": "Domingo — pausa do VS",
       "strategicHint": "Misture dias de push, economia pesada e economia leve conforme a disputa evolui. Dias indecisos não alteram a escala de trens.",
       "freightHint": "Mire 7,2M de segunda a quinta. Sexta alimenta o sorteio de heavy hitter; sábado é livre.",
+      "economicVictoryHint": "Empate com o adversário mirando perto da meta compartilhada quando as pontuações entrarem. Abaixo do mínimo ou muito acima da meta são destacados.",
       "protected": "Dias de VS concluídos e trens passados ou travados permanecem inalterados."
+    },
+    "scoreAttention": {
+      "belowMinimumHint": "A pontuação está abaixo do mínimo do dia ({minimum}).",
+      "highFlyerHint": "Bem acima da meta ({target}).",
+      "noShowHint": "Ausência — pontuação 0."
     },
     "defaults": {
       "title": "Recompensas de condutor em dias de push",
@@ -8595,7 +8669,12 @@
       "noData": "Ainda não há pontuações de dias de Price Is Freight concluídos.",
       "noQualifiers": "Nenhum comandante R3 se classificou em todos os dias contados ainda.",
       "aria": "Três melhores comandantes semanais do Price Is Freight",
-      "listAria": "Posições quatro a dez do Price Is Freight semanal"
+      "listAria": "Posições quatro a dez do Price Is Freight semanal",
+      "economicVictoryTitle": "Vitória Econômica — pódio semanal",
+      "economicVictorySubtitle": "Mais próximos da meta derivada do adversário entre os comandantes que atingiram o mínimo.",
+      "hardPushTitle": "Hard Push — pódio semanal",
+      "hardPushSubtitle": "Maiores pontuações dos dias de Hard Push.",
+      "share": "Compartilhar imagem do pódio"
     },
     "sync": {
       "preview": "Revisar alterações dos trens",
@@ -8604,6 +8683,8 @@
       "trainDate": "Trem: {date}",
       "before": "Regra atual",
       "after": "Regra planejada",
+      "weekBefore": "Semana de trens antes",
+      "weekAfter": "Semana de trens depois",
       "override": "Substituição de trem",
       "overrideHint": "A regra deste trem difere do plano VS. Revise antes de aplicar o plano novamente.",
       "clearDraft": "Esta alteração removerá um condutor pendente inelegível.",
@@ -8632,6 +8713,7 @@
       "loading": "Carregando…",
       "retry": "Tentar novamente"
     },
+    "moreActions": "Mais",
     "errors": {
       "load": "Não foi possível carregar o plano VS e a classificação desta semana.",
       "save": "Não foi possível salvar suas alterações. Suas edições foram mantidas.",
@@ -8731,6 +8813,12 @@
       "editIdentity": "Editar informações do oponente",
       "officerOnly": "Um oficial da aliança deve revisar e salvar os resultados do confronto.",
       "includeResults": "Salvar os resultados revisados do confronto junto com estas pontuações.",
+      "partialDay": "Estas pontuações são parciais (o dia ainda não terminou)",
+      "advanced": "Opções avançadas",
+      "tagPlaceholder": "Tag",
+      "namePlaceholder": "Nome",
+      "serverPlaceholder": "Servidor",
+      "noOpponentMatches": "Nenhum oponente correspondente.",
       "contextMismatch": "Esta captura de tela não corresponde à data do VS ou ao tipo de pontuação selecionado. Revise a data e a captura de tela antes de salvar os resultados do confronto.",
       "identityMismatch": "As tags de aliança da captura de tela não correspondem ao confronto salvo. Confirme os lados e corrija as tags antes de salvar.",
       "weeklyOnly": "Esta captura de tela mostra resultados diários e pontos de vitória semanais, não totais de pontuação diária.",
@@ -8914,6 +9002,79 @@
       "history": "Histórico da política",
       "legacyVersion": "Política anterior de mínimo semanal",
       "dailyVersion": "Política de consistência diária"
+    },
+    "report": {
+      "view": "Relatório",
+      "week": "Semana",
+      "titleDaily": "Relatório de VS de {day}",
+      "titleWeekly": "Relatório semanal de VS",
+      "noPlan": "Sem plano",
+      "noTarget": "Sem meta de pontuação",
+      "target": "Meta {score}",
+      "downloadPdf": "Baixar PDF",
+      "share": "Compartilhar imagem do relatório",
+      "shareFailed": "Não foi possível criar a imagem do relatório.",
+      "pdfFailed": "Não foi possível criar o PDF do relatório.",
+      "noScores": "Ainda não há pontuações para este dia.",
+      "waitingOpponent": "O gráfico de meta espera o total do oponente.",
+      "scaleLinear": "Linear",
+      "scaleLog": "Log",
+      "scaleAria": "Escala de pontuação",
+      "scatterTitle": "Pontuação e meta",
+      "scatterX": "Distância da meta",
+      "scatterY": "Pontuação",
+      "underTarget": "Abaixo da meta",
+      "overTarget": "Acima da meta",
+      "distributionTitle": "Distribuição de pontuações",
+      "contributionTitle": "Como o total foi construído",
+      "contributionOpponent": "Total do oponente",
+      "contributionWaiting": "O total do oponente ainda não entrou.",
+      "mixedWeek": "Esta semana mistura estratégias. Cada dia é avaliado no próprio plano.",
+      "statScored": "Pontuaram",
+      "statZeros": "{count} pontuações zero",
+      "statMissing": "Ausentes",
+      "statMedian": "Mediana",
+      "statMiddleHalf": "Metade central",
+      "statTopScore": "Maior pontuação",
+      "statTopTenth": "Participação do décimo superior",
+      "deltaUpWeek": "Alta de {percent} em relação à semana passada",
+      "deltaDownWeek": "Baixa de {percent} em relação à semana passada",
+      "deltaUpMonth": "Alta de {percent} em relação ao mês passado",
+      "deltaDownMonth": "Baixa de {percent} em relação ao mês passado",
+      "belowMinimum": "Abaixo do mínimo do dia",
+      "noShow": "Não compareceu",
+      "highFlyer": "High-flyer",
+      "onTarget": "Na meta",
+      "outsizedShare": "Participação desproporcional",
+      "inTopN": "No Top {count}",
+      "atGoal": "Em 7,2M ou acima",
+      "underMinimumCount": "{count} abaixo do mínimo",
+      "pastCliff": "Pontos além do limite do bilhete: {points}",
+      "heavyHitters": "Heavy hitters",
+      "consistentlyHigh": "Consistentemente altos",
+      "letDown": "Deixaram o time na mão",
+      "promotionSignals": "Sinais de promoção",
+      "demotionSignals": "Sinais de rebaixamento",
+      "weekEffectiveness": "Eficácia da semana {percent}",
+      "attentionTitle": "Precisa de atenção",
+      "attentionEmpty": "Nenhuma sequência para sinalizar.",
+      "belowStreak": "{name} — {count} dias seguidos abaixo do mínimo",
+      "zeroStreak": "{name} — {count} dias seguidos com pontuação zero",
+      "multiZero": "{name} — {count} pontuações zero nesta semana",
+      "subscribeTitle": "Entrega do relatório",
+      "subscribeDaily": "Relatório diário quando as pontuações do dia estiverem fechadas",
+      "subscribeWeekly": "Relatório semanal quando as pontuações da semana estiverem fechadas",
+      "subscribeHint": "Enviado por e-mail e publicado no canal de anúncios de VS.",
+      "subscribeSaved": "Entrega salva.",
+      "emailSubjectDaily": "Relatório de VS — {date}",
+      "emailSubjectWeekly": "Relatório semanal de VS — semana de {date}",
+      "emailIntro": "As pontuações das duas alianças já entraram.",
+      "emailOpen": "Abrir o relatório",
+      "discordDaily": "Relatório de VS de {date}: {outcome}. {count} membros precisam de atenção.",
+      "discordWeekly": "Relatório semanal de VS da semana de {date}.",
+      "opponentLocked": "Oponente desta semana",
+      "opponentChange": "Alterar oponente",
+      "opponentHint": "Nome, tag e servidor vêm do confronto de VS desta semana. As pontuações diárias ainda são inseridas por dia."
     }
   },
   "eventEvidence": {
@@ -9300,5 +9461,14 @@
     "announcementCopy": "Copiar anúncio",
     "loadFailed": "Não foi possível carregar a calculadora VS.",
     "saveFailed": "Não foi possível salvar as quantidades da mochila."
+  },
+  "missingScoreDigest": {
+    "subject": "Alliance HQ: pontuações de VS ou doações ausentes",
+    "intro": "Estas alianças estão sem envios de pontuação no Alliance HQ após a última sincronização com o Ashed. Os oficiais não receberam e-mail.",
+    "missingVsDaily": "Faltam pontuações diárias de VS em {dates}.",
+    "missingVsWeekly": "Faltam totais semanais de VS em {dates}.",
+    "missingDonations": "Faltam pontuações de doação em {dates}.",
+    "syncBlocked": "A sincronização com o Ashed não pôde ser executada, então o Alliance HQ pode estar atrasado em relação ao Ashed.",
+    "footer": "Este resumo vai apenas para os mantenedores da plataforma."
   }
 }

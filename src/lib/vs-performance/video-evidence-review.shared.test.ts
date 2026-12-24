@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildVsVideoMatchSubmission,
   chooseVsVideoSide,
+  matchKnownVsOpponent,
   mergeVsVideoCandidate,
   seedVsVideoDraftForm,
+  vsVideoScreenshotDayMismatch,
+  withVsVideoJobDay,
   vsVideoScreenshotMatchPending,
   vsVideoScreenshotOwnTotal,
 } from "./video-evidence-review.shared";
@@ -59,6 +62,7 @@ function response(over: {
   draftIsOwn?: boolean;
   draft?: VsVideoEvidenceResponse["evidence"]["draft"];
   today?: string;
+  appliedImageVersion?: number | null;
 }): VsVideoEvidenceResponse {
   return {
     evidence: {
@@ -72,7 +76,7 @@ function response(over: {
       candidate: over.candidate === undefined ? dailyCandidate : over.candidate,
       errorCode: null,
       draft: over.draft ?? null,
-      appliedImageVersion: null,
+      appliedImageVersion: over.appliedImageVersion ?? null,
       previewUrl: "/api/tools/video-upload/job-1/vs-evidence/image",
     },
     canEditMatch: over.canEditMatch ?? true,
@@ -133,18 +137,35 @@ describe("seedVsVideoDraftForm", () => {
     expect(form.leftScore).toBe("2241713380");
     expect(form.rightScore).toBe("2222858900");
     expect(form.opponent.tag).toBe("TriV");
+    expect(form.confirmSides).toBe(true);
+    expect(form.finalDay).toBe(true);
+    expect(form.left.name).toBe("Lifeguard");
   });
 
-  it("leaves the side null when the tag matches neither or both", () => {
+  it("defaults to the left when the tag matches neither or both", () => {
     const noMatch = response({ alliance: undefined } as never);
     noMatch.alliance.tag = "ZZZZ";
-    expect(seedVsVideoDraftForm(noMatch).ourSide).toBeNull();
+    expect(seedVsVideoDraftForm(noMatch).ourSide).toBe("left");
+    expect(seedVsVideoDraftForm(noMatch).confirmSides).toBe(true);
     const both = response({});
     both.evidence.candidate = {
       ...dailyCandidate,
       right: { ...dailyCandidate.right, tag: "LFgo" },
     };
-    expect(seedVsVideoDraftForm(both).ourSide).toBeNull();
+    expect(seedVsVideoDraftForm(both).ourSide).toBe("left");
+  });
+
+  it("keeps a completed day partial when the screenshot is still in progress", () => {
+    const ongoing = response({});
+    ongoing.evidence.candidate = { ...dailyCandidate, ongoing: true };
+    expect(seedVsVideoDraftForm(ongoing).finalDay).toBe(true);
+    const sameDay = response({ today: "2026-09-29" });
+    expect(
+      seedVsVideoDraftForm(sameDay, new Date("2026-09-29T23:44:00-02:00")).finalDay,
+    ).toBe(false);
+    expect(
+      seedVsVideoDraftForm(sameDay, new Date("2026-09-29T23:45:00-02:00")).finalDay,
+    ).toBe(true);
   });
 
   it("keeps the saved weekly opponent instead of the screenshot read", () => {
@@ -156,6 +177,59 @@ describe("seedVsVideoDraftForm", () => {
       tag: "SvdO",
       name: "Saved Opponent",
     });
+  });
+
+  it("uses the upload VS day when OCR missed the screenshot day", () => {
+    const missed = response({
+      recordedDate: "2026-09-28",
+      candidate: { ...dailyCandidate, day: null },
+    });
+    const form = seedVsVideoDraftForm(missed);
+    expect(form.day).toBe(1);
+    expect(vsVideoScreenshotDayMismatch(missed)).toBe(false);
+    expect(vsVideoScreenshotOwnTotal(missed, form, "en-US")).toEqual({
+      visible: true,
+      total: "2241713380",
+    });
+  });
+
+  it("flags a screenshot whose visible day does not match the upload day", () => {
+    const mismatched = response({
+      recordedDate: "2026-09-28",
+      candidate: { ...dailyCandidate, day: 2 },
+    });
+    const form = seedVsVideoDraftForm(mismatched);
+    expect(form.day).toBe(1);
+    expect(vsVideoScreenshotDayMismatch(mismatched)).toBe(true);
+    expect(() =>
+      buildVsVideoMatchSubmission(
+        mismatched,
+        { includeResults: true, submission: null, form },
+        "en-US",
+      ),
+    ).toThrowError(expect.objectContaining({ code: "context_mismatch" }));
+  });
+
+  it("restores the upload VS day unless the reviewer changed it", () => {
+    const missed = response({
+      recordedDate: "2026-09-28",
+      candidate: { ...dailyCandidate, day: null },
+    });
+    const restored = withVsVideoJobDay(
+      { ...seedVsVideoDraftForm(missed), day: null },
+      missed,
+    );
+    expect(restored.day).toBe(1);
+    const staleOcr = withVsVideoJobDay(
+      { ...seedVsVideoDraftForm(missed), day: 2, dirtyFields: [] },
+      missed,
+    );
+    expect(staleOcr.day).toBe(1);
+    const reviewerOverride = withVsVideoJobDay(
+      { ...seedVsVideoDraftForm(missed), day: 2, dirtyFields: ["day"] },
+      missed,
+    );
+    expect(reviewerOverride.day).toBe(2);
   });
 
   it("seeds a manual source when no candidate exists", () => {
@@ -217,15 +291,17 @@ describe("chooseVsVideoSide / mergeVsVideoCandidate", () => {
     expect(chosen.left.server).toBe(1203);
   });
 
-  it("does not auto-correct a non-null misread own tag", () => {
+  it("replaces a misread own tag with the alliance identity", () => {
     const res = response({});
     res.evidence.candidate = {
       ...dailyCandidate,
       left: { ...dailyCandidate.left, tag: "LFyo" },
     };
-    const form = { ...seedVsVideoDraftForm(res), ourSide: null };
-    const chosen = chooseVsVideoSide(form, res, "left");
-    expect(chosen.left.tag).toBe("LFyo");
+    const form = seedVsVideoDraftForm(res);
+    expect(form.left.tag).toBe("LFgo");
+    expect(form.left.name).toBe("Lifeguard");
+    const chosen = chooseVsVideoSide({ ...form, ourSide: null }, res, "left");
+    expect(chosen.left.tag).toBe("LFgo");
   });
 
   it("preserves the chosen side and opponent across candidate merges", () => {
@@ -256,7 +332,8 @@ describe("chooseVsVideoSide / mergeVsVideoCandidate", () => {
     };
     const merged = mergeVsVideoCandidate(form, nextRes);
     expect(merged.leftScore).toBe("999");
-    expect(merged.day).toBe(3);
+    expect(merged.day).toBe(2);
+    expect(vsVideoScreenshotDayMismatch(nextRes)).toBe(true);
     expect(merged.winners[0]).toBe("right");
     expect(merged.expectedMatchupVersion).toBe(form.expectedMatchupVersion);
   });
@@ -270,6 +347,39 @@ describe("chooseVsVideoSide / mergeVsVideoCandidate", () => {
   });
 });
 
+describe("matchKnownVsOpponent", () => {
+  const eqil = { server: 1408, tag: "EQIL", name: "Equilibrium" };
+
+  it("fills a tag-only read from the one known alliance with that tag", () => {
+    const match = matchKnownVsOpponent(
+      { server: null, tag: "EQIL", name: null },
+      [
+        { server: null, tag: "EQIL", name: null },
+        eqil,
+      ],
+    );
+    expect(match).toEqual(eqil);
+  });
+
+  it("does not pick when the same tag belongs to two servers", () => {
+    expect(
+      matchKnownVsOpponent(
+        { server: null, tag: "EQIL", name: null },
+        [eqil, { server: 1500, tag: "EQIL", name: "Other Equilibrium" }],
+      ),
+    ).toBeNull();
+  });
+
+  it("does not match on server alone", () => {
+    expect(
+      matchKnownVsOpponent(
+        { server: 1408, tag: null, name: null },
+        [eqil],
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("vsVideoScreenshotMatchPending", () => {
   it("is pending while OCR has no ready candidate, so score save can omit match results", () => {
     const ready = response({});
@@ -279,8 +389,22 @@ describe("vsVideoScreenshotMatchPending", () => {
       expect(vsVideoScreenshotMatchPending(response({ status, candidate: null }), form)).toBe(true);
     }
     expect(vsVideoScreenshotMatchPending(response({ status: "queued" }), form)).toBe(true);
+    // Pre-OCR uploads still seed source=manual — they must stay pending too.
+    expect(
+      vsVideoScreenshotMatchPending(
+        response({ status: "queued", candidate: null }),
+        { ...form, source: "manual" },
+      ),
+    ).toBe(true);
     expect(
       vsVideoScreenshotMatchPending(response({ status: "failed" }), { ...form, source: "manual" }),
+    ).toBe(false);
+    const noShot = response({ status: "none", candidate: null });
+    expect(
+      vsVideoScreenshotMatchPending(
+        { ...noShot, evidence: { ...noShot.evidence, fileName: null } },
+        { ...form, source: "manual" },
+      ),
     ).toBe(false);
   });
 });

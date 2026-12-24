@@ -114,12 +114,12 @@ export async function loadComplianceFacts(tx: ComplianceTx, allianceId: string) 
 export function resolveComplianceEvidence(facts: Awaited<ReturnType<typeof loadComplianceFacts>>, memberId: string, weekEnding: string, external: ExternalComplianceEvidence, previousRemote: VsEvidence[] = [], previousVerifiedAt: Date | null = null) {
   const dates = Array.from({ length: 6 }, (_, index) => addCalendarDays(weekEnding, index - 6));
   const heads = facts.heads.filter((head) => head.memberId === memberId && (head.recordedDate === weekEnding || dates.includes(head.recordedDate)));
-  const records: VsEvidence[] = heads.filter((head) => head.origin === "hq" && head.score != null).map((head) => ({ id: `hq:${head.id}:${head.version}`, recordedDate: head.recordedDate, period: head.period, score: head.score! }));
+  const records: VsEvidence[] = heads.filter((head) => (head.origin === "hq" || head.origin === "ashed") && head.score != null).map((head) => ({ id: `${head.origin}:${head.id}:${head.version}`, recordedDate: head.recordedDate, period: head.period, score: head.score! }));
   const fetched = external.weeks.get(weekEnding);
   const remote = fetched ? fetched.get(memberId) ?? [] : previousRemote;
   for (const row of remote) {
     const local = heads.find((head) => head.period === row.period && head.recordedDate === row.recordedDate);
-    if (local?.origin === "hq") continue;
+    if (local?.origin === "hq" || local?.origin === "ashed") continue;
     const managed = facts.scopes.find((scope) => scope.recordedDate === row.recordedDate && scope.period === row.period)?.managedScores?.[memberId];
     if (local?.origin === "derived" && managed && (managed.previous === row.score || managed.desired === row.score)) continue;
     records.push(row);
@@ -134,11 +134,11 @@ export function resolveComplianceEvidence(facts: Awaited<ReturnType<typeof loadC
   const evidence = evaluateVsWeek(records, weekEnding);
   const daily: VsComplianceDay[] = dates.map((date, index) => {
     const rows = records.filter((row) => row.period === "daily" && row.recordedDate === date);
-    const local = heads.find((head) => head.period === "daily" && head.recordedDate === date && head.origin === "hq");
+    const local = heads.find((head) => head.period === "daily" && head.recordedDate === date && (head.origin === "hq" || head.origin === "ashed"));
     const derived = index === 5 && !local ? evidence.derivedSaturday : null;
     const conflicting = rows.some((row) => !Number.isSafeInteger(row.score) || row.score < 0 || row.score !== rows[0].score);
-    const source = rows.length ? local ? "hq" : "ashed" : derived ? "derived" : null;
-    const sourceReady = external.native || !!verifiedAt || source === "hq" || source === "derived" && evidence.derivedSaturday!.basis.every((id) => id.startsWith("hq:"));
+    const source = rows.length ? local?.origin === "hq" ? "hq" : "ashed" : derived ? "derived" : null;
+    const sourceReady = external.native || !!verifiedAt || source === "hq" || local?.origin === "ashed" || source === "derived" && evidence.derivedSaturday!.basis.every((id) => id.startsWith("hq:"));
     const state = conflicting ? "conflict" : !rows.length && !derived ? "missing" : !sourceReady ? "partial" : "ready";
     return {
       date, score: state === "ready" ? rows[0]?.score ?? derived?.score ?? null : null, state, source, sourceReady,

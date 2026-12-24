@@ -278,7 +278,35 @@ describe("loadVsVideoEvidence", () => {
       previewUrl: null,
     });
     expect(response.canEditMatch).toBe(true);
+    expect(response.draftIsOwn).toBe(true);
     expect(response.alliance).toBeDefined();
+  });
+
+  it("treats a null draft as owned by the current editor", async () => {
+    mocks.evidenceRows.push({
+      scopeKey: "group:grp-1",
+      allianceId: "a1",
+      jobId: "job-vs-1",
+      recordedDate: "2026-09-29",
+      period: "daily",
+      version: 3,
+      imageVersion: 2,
+      requestedKind: "auto",
+      status: "ready",
+      storageKey: "videos/x/sealed",
+      uploadKey: "videos/x/incoming",
+      leaseToken: "secret-lease",
+      candidate: { kind: "daily_totals" },
+      draft: null,
+      updatedByHqUserId: "hq-other",
+      errorCode: null,
+      appliedImageVersion: null,
+      fileName: "shot.png",
+      contentType: "image/png",
+    });
+    const access = await resolveVsVideoAccess("sess-officer", "job-vs-1", "read");
+    const response = await loadVsVideoEvidence(access);
+    expect(response.draftIsOwn).toBe(true);
   });
 
   it("never exposes storage keys or lease tokens in the DTO", async () => {

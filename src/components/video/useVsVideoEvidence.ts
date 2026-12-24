@@ -19,6 +19,7 @@ import {
   mergeVsVideoCandidate,
   seedVsVideoDraftForm,
   vsVideoScreenshotMatchPending,
+  withVsVideoJobDay,
 } from "@/lib/vs-performance/video-evidence-review.shared";
 import {
   vsVideoWeekStart,
@@ -28,6 +29,23 @@ import {
   type VsVideoMatchSubmission,
   type VsVideoRequestedKind,
 } from "@/lib/vs-performance/video-evidence.shared";
+
+function includeResultsForFreshSeed(response: VsVideoEvidenceResponse): boolean {
+  return (
+    response.canEditMatch &&
+    response.draftIsOwn &&
+    response.evidence.fileName != null
+  );
+}
+
+function includeResultsForDraft(
+  response: VsVideoEvidenceResponse,
+  stored: boolean | undefined,
+): boolean {
+  if (!response.canEditMatch || !response.draftIsOwn) return false;
+  if (response.evidence.fileName != null) return true;
+  return stored ?? false;
+}
 
 type DirtyField = VsVideoDraftForm["dirtyFields"][number];
 
@@ -178,11 +196,13 @@ export function useVsVideoEvidence(input: {
           restored.finalDay = false;
           applyInclude(false);
         } else {
-          applyInclude(serverDraft?.includeResults ?? false);
+          applyInclude(
+            includeResultsForDraft(response, serverDraft?.includeResults),
+          );
         }
-        applyForm(restored);
+        applyForm(withVsVideoJobDay(restored, response));
       } else {
-        applyInclude(false);
+        applyInclude(includeResultsForFreshSeed(response));
         applyForm(seedVsVideoDraftForm(response));
       }
       persistedRevisionRef.current = editRevisionRef.current;
@@ -243,16 +263,18 @@ export function useVsVideoEvidence(input: {
             restored.finalDay = false;
             applyInclude(false);
           } else {
-            applyInclude(serverDraft?.includeResults ?? false);
+            applyInclude(
+              includeResultsForDraft(response, serverDraft?.includeResults),
+            );
           }
-          applyForm(restored);
+          applyForm(withVsVideoJobDay(restored, response));
         } else {
-          applyInclude(false);
+          applyInclude(includeResultsForFreshSeed(response));
           applyForm(seedVsVideoDraftForm(response));
         }
         persistedRevisionRef.current = editRevisionRef.current;
       } else {
-        applyForm(mergeVsVideoCandidate(local, response));
+        applyForm(withVsVideoJobDay(mergeVsVideoCandidate(local, response), response));
       }
       return true;
     },
@@ -495,7 +517,7 @@ export function useVsVideoEvidence(input: {
         if (ingestResponse(epoch, response)) {
           if (options?.resetReview) {
             applyForm(seedVsVideoDraftForm(response));
-            applyInclude(false);
+            applyInclude(includeResultsForFreshSeed(response));
             persistedRevisionRef.current = editRevisionRef.current;
           }
           autosaveBlockedRef.current = false;
@@ -536,11 +558,16 @@ export function useVsVideoEvidence(input: {
       const local = formRef.current;
       if (local && local.dirtyFields.length > 0) {
         const fresh = seedVsVideoDraftForm(response);
-        applyForm({
-          ...local,
-          expectedMatchupVersion: fresh.expectedMatchupVersion,
-          expectedDayVersions: fresh.expectedDayVersions,
-        });
+        applyForm(
+          withVsVideoJobDay(
+            {
+              ...local,
+              expectedMatchupVersion: fresh.expectedMatchupVersion,
+              expectedDayVersions: fresh.expectedDayVersions,
+            },
+            response,
+          ),
+        );
       } else {
         ingestResponse(epoch, response);
       }
@@ -676,7 +703,7 @@ export function useVsVideoEvidence(input: {
           setState(fresh);
           if (generationChanged || !local || local.dirtyFields.length === 0) {
             applyForm(seedVsVideoDraftForm(fresh));
-            applyInclude(false);
+            applyInclude(includeResultsForFreshSeed(fresh));
           }
         } catch {
           return;
@@ -737,9 +764,9 @@ export function useVsVideoEvidence(input: {
       );
       if (ingestResponse(epoch, response)) {
         const local = formRef.current;
-        applyInclude(false);
+        applyInclude(includeResultsForFreshSeed(response));
         if (local && local.dirtyFields.length > 0) {
-          applyForm({ ...local, confirmSides: false, finalDay: false });
+          applyForm({ ...local, confirmSides: true });
           markEdited();
           scheduleAutosave();
         }
@@ -783,8 +810,20 @@ export function useVsVideoEvidence(input: {
         window.clearTimeout(autosaveTimerRef.current);
         autosaveTimerRef.current = null;
       }
-      const include = includeRef.current || options?.forceInclude === true;
       const snapshot = stateRef.current;
+      const draftNow = formRef.current;
+      const ownEditor =
+        snapshot?.canEditMatch === true && snapshot.draftIsOwn === true;
+      // Identity-only edits stay draft-only; a typed opponent score or an
+      // attached screenshot is what auto-includes match results on score save.
+      const manualScoreEntry =
+        draftNow?.source === "manual" &&
+        draftNow.opponentScore.trim() !== "";
+      const include =
+        options?.forceInclude === true ||
+        includeRef.current ||
+        (ownEditor &&
+          (snapshot?.evidence.fileName != null || manualScoreEntry));
       const pendingScreenshot =
         include &&
         options?.forceInclude !== true &&
@@ -851,15 +890,20 @@ export function useVsVideoEvidence(input: {
         setState(next);
         if (fullyApplied || !local || local.dirtyFields.length === 0) {
           applyForm(seedVsVideoDraftForm(next));
-          applyInclude(false);
+          applyInclude(includeResultsForFreshSeed(next));
           persistedRevisionRef.current = editRevisionRef.current;
         } else {
           const fresh = seedVsVideoDraftForm(next);
-          applyForm({
-            ...local,
-            expectedMatchupVersion: fresh.expectedMatchupVersion,
-            expectedDayVersions: fresh.expectedDayVersions,
-          });
+          applyForm(
+            withVsVideoJobDay(
+              {
+                ...local,
+                expectedMatchupVersion: fresh.expectedMatchupVersion,
+                expectedDayVersions: fresh.expectedDayVersions,
+              },
+              next,
+            ),
+          );
         }
       };
       if (response) {

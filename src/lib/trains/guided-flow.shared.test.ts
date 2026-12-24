@@ -45,6 +45,18 @@ describe("currentGuidedStep", () => {
     ).toBe("lock");
   });
 
+  it("does not advance to lock when a pending numbered conductor occupies the step", () => {
+    expect(
+      currentGuidedStep({
+        ...base,
+        hasConductor: true,
+        hasVip: true,
+        locked: false,
+        readyToLock: false,
+      }),
+    ).toBe("vip");
+  });
+
   it("still asks for a VIP record when the day has no selection rule", () => {
     expect(
       currentGuidedStep({

@@ -8,6 +8,7 @@ import {
   rankTabSlots,
 } from "@/lib/video/vs-daily-rank-day.shared";
 import {
+  attachVsDayPreview,
   availableVsWeekDays,
   dayNumberFromRecordedDate,
   estimatedTotalFrames,
@@ -15,8 +16,11 @@ import {
   medianFrameIndex,
   medianFrameTimestampSeconds,
   recordedDateForWeekDay,
+  previewDialogKeyAction,
   sortRowsByDayNumber,
   validateUniqueDayNumbers,
+  vsDayPreviewJpeg,
+  vsDayProbeForClient,
   vsWeekdayLongName,
 } from "@/lib/video/vs-week-batch.shared";
 
@@ -43,6 +47,61 @@ describe("vs week batch dates", () => {
     expect(validateUniqueDayNumbers([1, 1, null])).toBe("missing");
     expect(validateUniqueDayNumbers([1, 1])).toBe("duplicate");
     expect(validateUniqueDayNumbers([1, 3, 5])).toBe("ok");
+  });
+});
+
+describe("stored day preview", () => {
+  const probe = {
+    status: "detected" as const,
+    dayNumber: 3 as const,
+    frameIndex: 10,
+    timestampSeconds: 2,
+  };
+
+  it("keeps a cropped frame on the stored probe and off the client probe", () => {
+    const stored = attachVsDayPreview(probe, "abc+/def=");
+    expect(vsDayPreviewJpeg(stored)).toBe("abc+/def=");
+    expect(vsDayProbeForClient(stored)).toEqual(probe);
+    expect(attachVsDayPreview(probe, "not valid")).toEqual(probe);
+    expect(vsDayPreviewJpeg(null)).toBeNull();
+  });
+
+  it("closes the video preview on Escape and on tabbing out of the trap", () => {
+    expect(previewDialogKeyAction({
+      key: "Escape",
+      shiftKey: false,
+      activeInside: true,
+      activeIsFirst: false,
+      activeIsLast: false,
+    })).toBe("close");
+    expect(previewDialogKeyAction({
+      key: "Tab",
+      shiftKey: false,
+      activeInside: true,
+      activeIsFirst: false,
+      activeIsLast: true,
+    })).toBe("close");
+    expect(previewDialogKeyAction({
+      key: "Tab",
+      shiftKey: true,
+      activeInside: true,
+      activeIsFirst: true,
+      activeIsLast: false,
+    })).toBe("close");
+    expect(previewDialogKeyAction({
+      key: "Tab",
+      shiftKey: false,
+      activeInside: false,
+      activeIsFirst: false,
+      activeIsLast: false,
+    })).toBe("close");
+    expect(previewDialogKeyAction({
+      key: "Tab",
+      shiftKey: false,
+      activeInside: true,
+      activeIsFirst: true,
+      activeIsLast: false,
+    })).toBe("ignore");
   });
 });
 
