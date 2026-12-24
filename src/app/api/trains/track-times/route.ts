@@ -3,7 +3,10 @@ import { z } from "zod";
 
 import { writeAuditLog } from "@/lib/bff/audit";
 import { requireApiSession } from "@/lib/session";
-import { requireSessionPermission } from "@/lib/rbac/require-permission";
+import {
+  requireAlliancePermission,
+  requireSessionPermission,
+} from "@/lib/rbac/require-permission";
 import { resolveTrainRequestContext } from "@/lib/trains/api-context";
 import {
   loadAllianceTrackDepartMinutes,
@@ -50,14 +53,15 @@ export async function PATCH(request: Request) {
   const sessionOrError = await requireApiSession();
   if (sessionOrError instanceof NextResponse) return sessionOrError;
 
-  const denied = await requireSessionPermission(
+  const ctx = await resolveTrainRequestContext();
+  if (ctx instanceof NextResponse) return ctx;
+
+  const denied = await requireAlliancePermission(
     sessionOrError.id,
+    ctx.allianceId,
     "trains:write",
   );
   if (denied) return denied;
-
-  const ctx = await resolveTrainRequestContext();
-  if (ctx instanceof NextResponse) return ctx;
 
   const body = patchSchema.safeParse(await request.json());
   const track1 = body.success

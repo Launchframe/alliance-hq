@@ -8,8 +8,8 @@ import {
   setVsReportDeliveryPrefs,
 } from "@/lib/vs-performance/report-delivery.server";
 import {
+  requireAlliancePermission,
   requireSessionPermission,
-  requireTrainOfficer,
 } from "@/lib/rbac/require-permission";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,11 @@ export async function PUT(request: Request) {
     const actor = vsActorForSession(session);
     if (actor instanceof NextResponse) return actor;
 
-    const denied = await requireTrainOfficer(session.id);
+    const denied = await requireAlliancePermission(
+      session.id,
+      actor.allianceId,
+      "trains:write",
+    );
     if (denied) return denied;
 
     const body = putSchema.safeParse(await request.json());

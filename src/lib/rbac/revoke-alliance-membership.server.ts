@@ -120,6 +120,15 @@ export async function revokeAllianceMembership(input: {
     }
 
     await tx
+      .delete(schema.allianceVideoProcessors)
+      .where(
+        and(
+          eq(schema.allianceVideoProcessors.allianceId, membership.allianceId),
+          eq(schema.allianceVideoProcessors.hqUserId, membership.hqUserId),
+        ),
+      );
+
+    await tx
       .update(schema.sessions)
       .set({
         currentAllianceId: next?.id ?? null,

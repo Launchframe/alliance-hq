@@ -7,8 +7,15 @@ vi.mock("@/lib/session", () => ({
   requireApiSession: vi.fn().mockResolvedValue({ id: "sess-1", hqUserId: "hq-1" }),
 }));
 
+const requireAlliancePermission = vi.fn();
+
 vi.mock("@/lib/rbac/require-permission", () => ({
   requireSessionPermission: vi.fn().mockResolvedValue(null),
+  requireAlliancePermission: (
+    sessionId: string,
+    allianceId: string,
+    permission: string,
+  ) => requireAlliancePermission(sessionId, allianceId, permission),
 }));
 
 vi.mock("@/lib/trains/api-context", () => ({
@@ -31,6 +38,7 @@ vi.mock("@/lib/bff/audit", () => ({
 describe("train track-times", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    requireAlliancePermission.mockResolvedValue(null);
   });
 
   it("GET returns formatted times and canManage when trains:write is allowed", async () => {
@@ -66,9 +74,8 @@ describe("train track-times", () => {
     expect(body.canManage).toBe(false);
   });
 
-  it("PATCH 403s when trains:write is denied", async () => {
-    const { requireSessionPermission } = await import("@/lib/rbac/require-permission");
-    vi.mocked(requireSessionPermission).mockResolvedValueOnce(
+  it("PATCH 403s when trains:write is denied for the resolved alliance", async () => {
+    requireAlliancePermission.mockResolvedValueOnce(
       NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     );
 
@@ -80,6 +87,11 @@ describe("train track-times", () => {
       }),
     );
     expect(res.status).toBe(403);
+    expect(requireAlliancePermission).toHaveBeenCalledWith(
+      "sess-1",
+      "ally-1",
+      "trains:write",
+    );
   });
 
   it("PATCH saves both track times and audits changes", async () => {
@@ -96,6 +108,11 @@ describe("train track-times", () => {
       }),
     );
     expect(res.status).toBe(200);
+    expect(requireAlliancePermission).toHaveBeenCalledWith(
+      "sess-1",
+      "ally-1",
+      "trains:write",
+    );
     expect(saveAllianceTrackDepartMinutes).toHaveBeenCalledWith("ally-1", {
       1: 60,
       2: 780,
