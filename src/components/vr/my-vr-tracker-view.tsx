@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { fireCelebrationConfetti } from "@/lib/client/celebration-confetti";
 import type { MyVrPayload, MyVrPostResponse } from "@/lib/vr/my-vr.shared";
@@ -40,6 +40,8 @@ export function MyVrTrackerView({ initial }: Props) {
   const [warRankDraft, setWarRankDraft] = useState(
     String(initial.warRankVrBonus),
   );
+  const savedWarRankBonusRef = useRef(initial.warRankVrBonus);
+  const refreshSeqRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [setDialogOpen, setSetDialogOpen] = useState(false);
   const [setLevelDraft, setSetLevelDraft] = useState("");
@@ -51,12 +53,20 @@ export function MyVrTrackerView({ initial }: Props) {
   );
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     const res = await fetch("/api/vr/me");
     const body = (await res.json()) as MyVrPayload & { error?: string };
     if (!res.ok) {
       throw new Error(body.error ?? t("loadFailed"));
     }
+    if (seq !== refreshSeqRef.current) return;
     setData(body);
+    setWarRankDraft((draft) =>
+      draft === String(savedWarRankBonusRef.current)
+        ? String(body.warRankVrBonus)
+        : draft,
+    );
+    savedWarRankBonusRef.current = body.warRankVrBonus;
   }, [t]);
 
   const onVrUpdated = useCallback(
@@ -171,6 +181,8 @@ export function MyVrTrackerView({ initial }: Props) {
     }
   };
 
+  const controlsBusy = busy || passBusy || warRankBusy;
+
   const warRankDraftValue = /^\d+$/.test(warRankDraft.trim())
     ? Number.parseInt(warRankDraft.trim(), 10)
     : null;
@@ -190,12 +202,14 @@ export function MyVrTrackerView({ initial }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ warRankVrBonus: warRankDraftValue }),
       });
-      const payload = (await res.json()) as { error?: string };
+      await res.json().catch(() => null);
       if (!res.ok) {
-        setError(payload.error ?? t("warRankUpdateFailed"));
+        setError(t("warRankUpdateFailed"));
         return;
       }
       await refresh();
+      setWarRankDraft(String(warRankDraftValue));
+      savedWarRankBonusRef.current = warRankDraftValue;
     } catch (e) {
       setError(e instanceof Error ? e.message : t("warRankUpdateFailed"));
     } finally {
@@ -212,6 +226,7 @@ export function MyVrTrackerView({ initial }: Props) {
   const hasReported = baseVr != null && baseVr > 0;
   const maxLevel = maxInstituteLevel(data.seasonKey);
   const updatesLocked = data.vrUpdatesLocked;
+  const warRankLocked = updatesLocked || data.vrSandboxActive;
   const seasonLabelText = data.vrSandboxActive
     ? t("sandboxSeasonLabel")
     : updatesLocked && data.priorSeason
@@ -327,7 +342,7 @@ export function MyVrTrackerView({ initial }: Props) {
               <input
                 type="checkbox"
                 checked={data.weeklyPassActive}
-                disabled={busy || passBusy || updatesLocked}
+                disabled={controlsBusy || updatesLocked}
                 onChange={(e) => void toggleWeeklyPass(e.target.checked)}
                 className="h-4 w-4 shrink-0 rounded border-hq-border bg-hq-canvas accent-hq-success"
                 data-testid="my-vr-weekly-pass-toggle"
@@ -360,17 +375,17 @@ export function MyVrTrackerView({ initial }: Props) {
                   inputMode="numeric"
                   autoComplete="off"
                   value={warRankDraft}
-                  disabled={busy || warRankBusy || updatesLocked}
+                  disabled={controlsBusy || warRankLocked}
                   onChange={(e) => setWarRankDraft(e.target.value)}
+                  enterKeyHint={FORM_SUBMIT_ENTER_KEY_HINT}
                   className="min-w-0 flex-1 rounded-lg border border-hq-border bg-hq-canvas px-3 py-2 font-mono text-sm text-hq-fg"
                   data-testid="my-vr-war-rank-input"
                 />
                 <button
                   type="submit"
                   disabled={
-                    busy ||
-                    warRankBusy ||
-                    updatesLocked ||
+                    controlsBusy ||
+                    warRankLocked ||
                     !warRankDraftValid ||
                     warRankDraftValue === data.warRankVrBonus
                   }

@@ -163,8 +163,39 @@ describe("POST /api/vr/war-rank-bonus", () => {
       commanderId: "cmd-1",
       allianceId: "ally-1",
       ashedMemberId: "member-1",
+      hqUserId: "hq-1",
       warRankVrBonus: 500,
+      activity: { identity: { kind: "web", principal: PRINCIPAL } },
     });
+  });
+
+  it("rejects writes while post-season VR updates are locked", async () => {
+    mockResolveVrSeasonContext.mockResolvedValue({
+      seasonKey: "6",
+      isPostSeason: true,
+      vrUpdatesLocked: true,
+      vrSandboxActive: false,
+      priorSeason: "6",
+    });
+
+    const res = await POST(jsonRequest({ warRankVrBonus: 500 }));
+
+    expect(res.status).toBe(403);
+    expect(mockSetWarRankVrBonus).not.toHaveBeenCalled();
+  });
+
+  it("rejects writes while VR sandbox practice is active", async () => {
+    mockResolveVrSeasonContext.mockResolvedValue({
+      seasonKey: "sandbox:practice",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      vrSandboxActive: true,
+      priorSeason: null,
+    });
+
+    const zero = await POST(jsonRequest({ warRankVrBonus: 0 }));
+    expect(zero.status).toBe(403);
+    expect(mockSetWarRankVrBonus).not.toHaveBeenCalled();
   });
 
   it("rejects a non-zero bonus before season 6", async () => {

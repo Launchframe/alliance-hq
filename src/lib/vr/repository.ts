@@ -1855,18 +1855,64 @@ export class WarRankVrBonusTargetChangedError extends Error {
   }
 }
 
+export type WarRankVrBonusActivity = {
+  identity: Exclude<ActivityIdentity, { kind: "automation" }>;
+};
+
 /**
  * Self-reported Faction War Rank virus resistance. Scoped to the HQ user's own
- * linked Commander; the caller must already have proven that link.
+ * linked Commander. Revalidates the current HQ claim and an active, non-departed
+ * roster membership inside the write transaction.
  */
 export async function setWarRankVrBonus(input: {
   commanderId: string;
   allianceId: string;
   ashedMemberId: string;
+  hqUserId: string;
   warRankVrBonus: number;
+  activity: WarRankVrBonusActivity;
 }): Promise<boolean> {
   const bonus = normalizeWarRankVrBonus(input.warRankVrBonus);
-  return getDb().transaction(async (tx) => {
+  return withActivityTransaction(async (tx) => {
+    const eventKey = "member.war_rank_vr_updated" as const;
+    if (
+      input.activity.identity.kind !== "web" ||
+      input.activity.identity.principal.currentAllianceId !== input.allianceId ||
+      input.activity.identity.principal.hqUserId !== input.hqUserId
+    ) {
+      throw new ActivityWriteError({
+        eventKey,
+        failureCategory: "validation",
+      });
+    }
+    const activity = await captureActivityContext(tx, {
+      eventKey,
+      identity: input.activity.identity,
+      alliance: { kind: "hq", id: input.allianceId },
+      actingMemberId: input.ashedMemberId,
+      method: "manual",
+    });
+    if (activity.actor.commanderId !== input.commanderId) {
+      throw new ActivityWriteError({
+        eventKey,
+        failureCategory: "validation",
+      });
+    }
+
+    const [link] = await tx
+      .select({ ashedMemberId: schema.hqMemberLinks.ashedMemberId })
+      .from(schema.hqMemberLinks)
+      .where(
+        and(
+          eq(schema.hqMemberLinks.allianceId, input.allianceId),
+          eq(schema.hqMemberLinks.hqUserId, input.hqUserId),
+          eq(schema.hqMemberLinks.ashedMemberId, input.ashedMemberId),
+        ),
+      )
+      .limit(1)
+      .for("share");
+    if (!link) throw new WarRankVrBonusTargetChangedError();
+
     const [current] = await tx
       .select({ bonus: schema.commanders.warRankVrBonus })
       .from(schema.commanders)
@@ -1885,6 +1931,8 @@ export async function setWarRankVrBonus(input: {
             schema.commanderAllianceMemberships.ashedMemberId,
             input.ashedMemberId,
           ),
+          eq(schema.commanderAllianceMemberships.status, "active"),
+          isNull(schema.commanderAllianceMemberships.leftAt),
         ),
       )
       .limit(1)
@@ -1900,6 +1948,14 @@ export async function setWarRankVrBonus(input: {
         updatedAt: now,
       })
       .where(eq(schema.commanders.id, input.commanderId));
+    await appendActivityEvent(tx, {
+      ...activity,
+      eventKey,
+      occurredAt: now,
+      source: { namespace: "commander-war-rank-vr", key: nanoid() },
+      severity: "update",
+      payload: {},
+    });
     return true;
   });
 }

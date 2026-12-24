@@ -75,6 +75,7 @@ const minimalPayloads: Record<ActivityEventKey, Record<string, unknown>> = {
     toRole: "officer",
   },
   "member.weekly_pass_updated": {},
+  "member.war_rank_vr_updated": {},
   "scores.discarded": { affected: 3, completed: 2 },
   "note.updated": {},
   "account.email_changed": {},
@@ -107,6 +108,7 @@ describe("activityCatalog", () => {
         "member.rank_set",
         "member.role_changed",
         "member.weekly_pass_updated",
+        "member.war_rank_vr_updated",
         "note.updated",
         "scores.discarded",
         "thp.submitted",
@@ -177,6 +179,18 @@ describe("parseActivityEvent", () => {
     (field) => {
       const result = parseActivityEvent(
         inputFor("member.weekly_pass_updated", {
+          payload: { [field]: "x" },
+        }),
+      );
+      expect(result.success).toBe(false);
+    },
+  );
+
+  it.each(["warRankVrBonus", "ashedMemberId", "commanderId"])(
+    "rejects arbitrary payload field %s on war-rank VR updates",
+    (field) => {
+      const result = parseActivityEvent(
+        inputFor("member.war_rank_vr_updated", {
           payload: { [field]: "x" },
         }),
       );

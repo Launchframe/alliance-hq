@@ -25,7 +25,7 @@ test.afterEach(async () => {
   if (allianceIds.length > 0) {
     await sql`
       DELETE FROM activity_events
-      WHERE source_namespace = 'commander-weekly-pass'
+      WHERE source_namespace IN ('commander-weekly-pass', 'commander-war-rank-vr')
         AND alliance_id = ANY(${allianceIds})
     `;
   }
@@ -427,6 +427,14 @@ test.describe("Faction War Rank VR bonus", () => {
       roleName: "member",
       alliance,
     });
+    await sql`
+      UPDATE alliances
+      SET season_key_override = '6',
+          current_season_key = '6',
+          season_key_source = 'override',
+          season_is_post_season = 0
+      WHERE id = ${alliance.allianceId}
+    `;
     const headers = { Cookie: authCookieHeader(session) };
 
     const save = await request.post("/api/vr/war-rank-bonus", {
@@ -464,10 +472,18 @@ test.describe("Faction War Rank VR bonus", () => {
   test("workspace-only cookies and identity mismatches are denied", async ({
     request,
   }) => {
-    const { sql, session, commanderId } = await seedLinkedMember({
+    const { sql, alliance, session, commanderId } = await seedLinkedMember({
       tagPrefix: "WD",
       roleName: "member",
     });
+    await sql`
+      UPDATE alliances
+      SET season_key_override = '6',
+          current_season_key = '6',
+          season_key_source = 'override',
+          season_is_post_season = 0
+      WHERE id = ${alliance.allianceId}
+    `;
     const other = await createAuthenticatedHqSession(
       sql,
       `wp-activity-other-${nanoid(6)}@e2e.test`,

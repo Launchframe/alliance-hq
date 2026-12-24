@@ -114,6 +114,7 @@ describe("projectActivityRecord", () => {
         toRole: "officer",
       },
       "member.weekly_pass_updated": {},
+      "member.war_rank_vr_updated": {},
       "scores.discarded": { affected: 5, completed: 3 },
       "note.updated": {},
       "account.email_changed": {},
