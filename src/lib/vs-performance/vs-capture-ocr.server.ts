@@ -9,6 +9,12 @@ import { dailyDuelLabelsFromLines, type DailySideLabel } from "./vs-batch-duel.s
 import { parseVsCaptureDayNumber, parseVsCaptureLines, type VsCaptureCandidate, type VsCaptureFieldText, type VsCaptureKind, type VsCaptureOcrLine } from "./vs-capture.shared";
 import type { VsVideoRequestedKind } from "./video-evidence.shared";
 
+/** Reject phone screenshots whose aspect ratio would explode OCR resizes. */
+export const VS_CAPTURE_MAX_ASPECT_RATIO = 4;
+
+/** Cap materialized field crops before padding and Tesseract. */
+export const VS_CAPTURE_MAX_FIELD_OUTPUT_PIXELS = 4_000_000;
+
 export const VS_CAPTURE_OCR_LAYOUT = {
   processedWidth: 1800,
   maxPixels: 40_000_000,
@@ -44,6 +50,49 @@ export const VS_CAPTURE_OCR_LAYOUT = {
   fieldPadding: 24,
 } as const;
 
+export function vsCaptureImageAspectRatio(width: number, height: number): number {
+  if (width < 1 || height < 1) return Number.POSITIVE_INFINITY;
+  return width >= height ? width / height : height / width;
+}
+
+export function assertVsCaptureImageShape(width: number, height: number): void {
+  if (width * height > VS_CAPTURE_OCR_LAYOUT.maxPixels) {
+    throw new VsPerformanceError("capture_invalid", 400);
+  }
+  if (vsCaptureImageAspectRatio(width, height) > VS_CAPTURE_MAX_ASPECT_RATIO) {
+    throw new VsPerformanceError("capture_invalid", 400);
+  }
+}
+
+/** Bounded resize width so padded field PNGs stay under {@link VS_CAPTURE_MAX_FIELD_OUTPUT_PIXELS}. */
+export function boundedVsCaptureFieldResizeWidth(input: {
+  fieldWidth: number;
+  fieldHeight: number;
+  scale: number;
+  padding: number;
+  maxOutputPixels?: number;
+}): number {
+  const padding = input.padding;
+  const maxPixels = input.maxOutputPixels ?? VS_CAPTURE_MAX_FIELD_OUTPUT_PIXELS;
+  const minWidth = 320;
+  let targetWidth = Math.max(minWidth, input.fieldWidth * input.scale);
+  const fieldHeight = Math.max(1, input.fieldHeight);
+  const fieldWidth = Math.max(1, input.fieldWidth);
+  const aspect = fieldHeight / fieldWidth;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const outputHeight = Math.max(1, Math.round(targetWidth * aspect));
+    const pixels = (targetWidth + padding * 2) * (outputHeight + padding * 2);
+    if (pixels <= maxPixels) {
+      return targetWidth;
+    }
+    targetWidth = Math.max(
+      minWidth,
+      Math.floor(targetWidth * Math.sqrt(maxPixels / pixels)),
+    );
+  }
+  throw new VsPerformanceError("capture_invalid", 400);
+}
+
 export function findVsCaptureTitle(kind: VsCaptureKind, lines: readonly VsCaptureOcrLine[], imageWidth: number): VsCaptureOcrLine | undefined {
   const pattern = kind === "weekly_overview"
     ? /weekly\s+schedule|programa[cç][aã]o\s+semanal|cronograma\s+semanal/i
@@ -73,10 +122,12 @@ async function readVsCaptureImage(
   const config = VS_CAPTURE_OCR_LAYOUT;
   const metadata = await sharp(bytes, { limitInputPixels: config.maxPixels }).metadata();
   if (!metadata.width || !metadata.height || !["png", "jpeg"].includes(metadata.format ?? "")) throw new VsPerformanceError("capture_invalid", 400);
+  assertVsCaptureImageShape(metadata.width, metadata.height);
   const image = await sharp(bytes, { limitInputPixels: config.maxPixels }).rotate().flatten({ background: "white" }).png().toBuffer();
   const oriented = await sharp(image).metadata();
   const width = oriented.width!;
   const height = oriented.height!;
+  assertVsCaptureImageShape(width, height);
   const bandTop = Math.floor(height * (kind === "weekly_overview" ? config.weekTop : config.dayTop));
   const baseWidth = Math.floor(width * config.baseWidth);
   const baseHeight = Math.floor(height * (kind === "weekly_overview" ? config.weekHeight : config.dayHeight));
@@ -85,7 +136,9 @@ async function readVsCaptureImage(
   async function recognize(top: number, bandHeight: number) {
     const extractTop = Math.max(0, Math.min(top, height - 1));
     const extractHeight = Math.max(1, Math.min(bandHeight, height - extractTop));
-    const main = sharp(image).extract({ left, top: extractTop, width: baseWidth, height: extractHeight }).resize({ width: config.processedWidth });
+    const main = sharp(image)
+      .extract({ left, top: extractTop, width: baseWidth, height: extractHeight })
+      .resize({ width: config.processedWidth });
     let lines = await runTesseract(await main.clone().grayscale().normalize().png().toBuffer(), { tesseractPsm: 11, minWordConfidence: 0 });
     let title = findVsCaptureTitle(kind, lines, config.processedWidth);
     if (!title) {
@@ -136,8 +189,24 @@ async function readVsCaptureImage(
     const variants = [sharp(mask, { raw: { width: raw.info.width, height: raw.info.height, channels: 1 } })];
     if (fallback) variants.push(crop.clone().grayscale().normalize().threshold(config.fallbackThreshold));
     const text: string[] = [];
+    const resizeWidth = boundedVsCaptureFieldResizeWidth({
+      fieldWidth,
+      fieldHeight,
+      scale: config.fieldScale,
+      padding: config.fieldPadding,
+    });
     for (const variant of variants) {
-      const buffer = await variant.resize({ width: Math.max(320, fieldWidth * config.fieldScale) }).extend({ top: config.fieldPadding, bottom: config.fieldPadding, left: config.fieldPadding, right: config.fieldPadding, background: "white" }).png().toBuffer();
+      const buffer = await variant
+        .resize({ width: resizeWidth })
+        .extend({
+          top: config.fieldPadding,
+          bottom: config.fieldPadding,
+          left: config.fieldPadding,
+          right: config.fieldPadding,
+          background: "white",
+        })
+        .png()
+        .toBuffer();
       const result = await runTesseract(buffer, { tesseractPsm: psm, minWordConfidence: 0, ...(digits ? { charWhitelist: psm === 8 ? "0123456789Oo" : "0123456789, ." } : {}) });
       text.push(...result.map(line => line.text));
     }

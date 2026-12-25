@@ -267,12 +267,12 @@ describe("revokeVideoProcessor", () => {
 });
 
 describe("isAllianceVideoProcessor", () => {
-  it("returns true when a slot row exists", async () => {
+  it("returns true when a slot row exists for an active member", async () => {
     mockState.selectResults = [[{ id: "slot" }]];
     await expect(isAllianceVideoProcessor("a", "u")).resolves.toBe(true);
   });
 
-  it("returns false when no slot row exists", async () => {
+  it("returns false when no active membership matches the processor slot", async () => {
     mockState.selectResults = [[]];
     await expect(isAllianceVideoProcessor("a", "u")).resolves.toBe(false);
   });

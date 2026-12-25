@@ -170,7 +170,10 @@ import { currentGuidedStep } from "@/lib/trains/guided-flow.shared";
 import { recordTrainsRosterSyncTransaction } from "@/lib/connect/ashed-network-log.shared";
 import { rosterSyncCapabilityAllowsInPageSync } from "@/lib/trains/roster-data-status.shared";
 
-import { buildTrainsGuidedVideoUploadHref } from "@/lib/trains/guided-video-upload.shared";
+import {
+  buildTrainsGuidedVideoUploadHref,
+  trainsSpinPromptOpenFromQuery,
+} from "@/lib/trains/guided-video-upload.shared";
 import { buildPendingVsVideoCta } from "@/lib/trains/pending-vs-video-cta.shared";
 import { shouldConfirmEconomyWeekWithoutScores } from "@/lib/trains/vs-data-status.shared";
 import {
@@ -346,7 +349,10 @@ export function TrainsDashboard({
   const [unlockRequestCopied, setUnlockRequestCopied] = useState(false);
   const [trainReadyConfirm, setTrainReadyConfirm] = useState(false);
   const [scoresReadyOpen, setScoresReadyOpen] = useState(
-    initialScoresReady && !initialAutoSpin,
+    trainsSpinPromptOpenFromQuery({
+      scoresReady: initialScoresReady,
+      autoSpin: initialAutoSpin,
+    }),
   );
   const [wheelOpen, setWheelOpen] = useState(false);
   const [wheelWinner, setWheelWinner] = useState<{
@@ -1443,22 +1449,11 @@ export function TrainsDashboard({
     };
   }, []);
 
-  // Fresh VS status after returning from the score-upload funnel.
+  // Fresh VS status after returning from the score-upload funnel (no query-triggered spins).
   useEffect(() => {
     if (!initialScoresReady && !initialAutoSpin) return;
-    void refreshRef.current().then(() => {
-      if (!initialAutoSpin) return;
-      window.setTimeout(() => {
-        const params = new URLSearchParams();
-        if (selectedDateRef.current) {
-          params.set("date", selectedDateRef.current);
-        }
-        const qs = params.toString();
-        router.replace(qs ? `${pathname}?${qs}` : pathname);
-        requestConductorSpinRef.current();
-      }, 0);
-    });
-  }, [initialAutoSpin, initialScoresReady, pathname, router]);
+    void refreshRef.current();
+  }, [initialAutoSpin, initialScoresReady]);
 
   const clearScoresReadyQuery = useCallback(() => {
     setScoresReadyOpen(false);
