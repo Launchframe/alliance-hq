@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Dialog } from "@/components/ui/dialog";
 import { useNotesDirtyState, useNotesFetch, useNotesNavigation } from "./NotesNavigation";
+import { beginListNavigation, beginListRead, createListPaginationState, endListNavigation, planBackgroundListRefresh, shouldApplyListRead } from "@/lib/notes/list-pagination.client.shared";
 import { workspaceOffset } from "@/lib/notes/workspace.shared";
 import { preventDefaultFormSubmit } from "@/lib/client/form-enter-submit.shared";
 import { HISTORY_IMPORT_KINDS, HISTORY_MESSAGE_LENGTH, HISTORY_TEXT_BYTES, historyCommitReady, historyInitSchema, type HistoryAudience, type HistoryImportDetail, type HistoryImportKind, type HistoryImportListItem, type HistoryImportPage, type HistoryMessageMediaDto, type HistoryReviewRow } from "@/lib/notes/imports.shared";
@@ -54,9 +55,7 @@ export function NotesChatLogsPanel({ canCreate, focusId, onOpen }: { canCreate: 
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [previousCursor, setPreviousCursor] = useState<string | null>(null);
   const listCursor = useRef<string | null>(null);
-  const listReadNumber = useRef(0);
-  const listNavigating = useRef(false);
-  const listRefreshPending = useRef(false);
+  const listPagination = useRef(createListPaginationState());
   const [scope, setScope] = useState("");
   const [detail, setDetail] = useState<HistoryImportDetail | null>(null);
   const [edits, setEdits] = useState<HistoryReviewRow[]>([]);
@@ -125,12 +124,16 @@ export function NotesChatLogsPanel({ canCreate, focusId, onOpen }: { canCreate: 
       .catch(() => { if (!disposed) setError(t("error")); });
     return () => { disposed = true; };
   }, [kind, uploadConfig, focusId, api, fail, t]);
-  const loadList = useCallback(async (cursor = urlCursor) => {
+  const loadList = useCallback(async (cursor = urlCursor, source: "page" | "background" = "page") => {
+    if (source === "background" && planBackgroundListRefresh(listPagination.current) === "skip") return false;
     const generation = revision.current;
-    const number = ++listReadNumber.current;
+    const readGeneration = beginListRead(listPagination.current);
     const query = cursor ? `?${new URLSearchParams({ cursor })}` : "";
-    const body = await api<HistoryImportPage>(`/api/notes/imports${query}`).catch((failure) => { if (generation === revision.current && number === listReadNumber.current) throw failure; return null; });
-    if (!body || !alive.current || selection.current || generation !== revision.current || number !== listReadNumber.current) return false;
+    const body = await api<HistoryImportPage>(`/api/notes/imports${query}`).catch((failure) => {
+      if (generation === revision.current && shouldApplyListRead(listPagination.current, readGeneration)) throw failure;
+      return null;
+    });
+    if (!body || !alive.current || selection.current || generation !== revision.current || !shouldApplyListRead(listPagination.current, readGeneration)) return false;
     const changedScope = !!scopeRef.current && scopeRef.current !== body.scope;
     applyScope(body.scope); listCursor.current = cursor; setList(body.imports); setNextCursor(body.nextCursor); setListError(null);
     setPreviousCursor(body.previousCursor);
@@ -155,12 +158,12 @@ export function NotesChatLogsPanel({ canCreate, focusId, onOpen }: { canCreate: 
   useEffect(() => {
     const refresh = () => {
       if (focusId) void load(focusId, offset).catch(fail);
-      else if (listNavigating.current) listRefreshPending.current = true;
-      else void loadList().catch((failure) => fail(failure, true));
+      else void loadList(urlCursor, "background").catch((failure) => fail(failure, true));
     };
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [focusId, offset, load, loadList, fail]);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => { window.removeEventListener("focus", refresh); window.clearInterval(timer); };
+  }, [focusId, offset, urlCursor, load, loadList, fail]);
   const processingState = detail?.state;
   const owned = detail?.owned !== false;
   useEffect(() => {
@@ -183,16 +186,15 @@ export function NotesChatLogsPanel({ canCreate, focusId, onOpen }: { canCreate: 
     return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...value, requestId: receipt.current.id }) };
   }
   async function run(work: () => Promise<unknown>, listAction = false) {
-    if (busy || listNavigating.current) return;
-    if (listAction) listNavigating.current = true;
+    if (busy || listPagination.current.navigating) return;
+    if (listAction) beginListNavigation(listPagination.current);
     setBusy(true); setError(null); setListError(null);
     try { await work(); } catch (failure) { fail(failure, listAction); }
     finally {
-      const refresh = listAction && listRefreshPending.current;
-      if (listAction) { listNavigating.current = false; listRefreshPending.current = false; }
+      const deferred = listAction ? endListNavigation(listPagination.current).runDeferredRefresh : false;
       if (alive.current) {
         setBusy(false);
-        if (refresh && !selection.current) void loadList(listCursor.current).catch((failure) => fail(failure, true));
+        if (deferred && !selection.current) void loadList(listCursor.current, "background").catch((failure) => fail(failure, true));
       }
     }
   }
@@ -314,8 +316,8 @@ export function NotesChatLogsPanel({ canCreate, focusId, onOpen }: { canCreate: 
       {(previousCursor || nextCursor || listError) && <div ref={listErrorAnchor} className="space-y-2">
         {listError && <p role="alert" className="text-sm text-hq-danger">{listError}</p>}
         <div className="flex gap-2">
-          <button className={control} disabled={busy || !previousCursor} onClick={() => void run(async () => { if (await loadList(previousCursor)) navigation.change({ importCursor: previousCursor }); }, true)}>{t("previous")}</button>
-          <button className={control} disabled={busy || !nextCursor} onClick={() => void run(async () => { if (nextCursor && await loadList(nextCursor)) navigation.change({ importCursor: nextCursor }); }, true)}>{t("next")}</button>
+          <button type="button" className={control} disabled={busy || !previousCursor} onClick={() => void run(async () => { if (await loadList(previousCursor, "page")) navigation.change({ importCursor: previousCursor }); }, true)}>{t("previous")}</button>
+          <button type="button" className={control} disabled={busy || !nextCursor} onClick={() => void run(async () => { if (nextCursor && await loadList(nextCursor, "page")) navigation.change({ importCursor: nextCursor }); }, true)}>{t("next")}</button>
         </div>
       </div>}
       {!canCreate && errorBox}

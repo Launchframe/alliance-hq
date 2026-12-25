@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createNotesNavigation } from "./navigation.shared";
-import { noteFieldsSchema, notePatchSchema, noteRouteId, noteTitle, notePriorityRank, normalizeNoteLabels, notesWorkspaceLocation, noteListFilterSchema, parseNoteListCursor, noteWorkspaceStateSchema, readWorkspaceState, clampWorkspaceBoardsView, workspaceStateLocation, workspacePreferenceWriteSchema, scopedWorkspaceLocation, readNoteListFilter } from "./workspace.shared";
+import { noteFieldsSchema, notePatchSchema, noteRouteId, noteTitle, notePriorityRank, normalizeNoteLabels, notesWorkspaceLocation, noteListFilterSchema, parseNoteListCursor, parseNoteListCursorLenient, noteWorkspaceStateSchema, readWorkspaceState, readWorkspaceStateFromQuery, clampWorkspaceBoardsView, workspaceStateLocation, workspacePreferenceWriteSchema, scopedWorkspaceLocation, readNoteListFilter } from "./workspace.shared";
 
 describe("guarded Notes navigation", () => {
   it("keeps the current view until unsaved changes are resolved", async () => {
@@ -114,6 +114,17 @@ describe("note list boundaries", () => {
     expect(parseNoteListCursor(JSON.stringify(cursor))).toEqual(cursor);
     expect(parseNoteListCursor(null)).toBeNull();
     for (const value of ["{}", "null", "x".repeat(901), JSON.stringify({ ...cursor, rank: 5 }), JSON.stringify({ ...cursor, updatedAt: "yesterday" })]) expect(() => parseNoteListCursor(value)).toThrow();
+  });
+
+  it("falls back lenient list cursors and malformed workspace view params without throwing", () => {
+    const scope = "alliance:author";
+    const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });
+    const cursor = { version: 1, scope, key: "b".repeat(64), id: "note-1", updatedAt: "2026-09-16T01:02:03.123456Z", rank: 1 };
+    expect(parseNoteListCursorLenient(JSON.stringify(cursor))).toEqual(cursor);
+    expect(parseNoteListCursorLenient(null)).toBeNull();
+    for (const value of ["{}", "stale", JSON.stringify({ ...cursor, rank: 9 })]) expect(parseNoteListCursorLenient(value)).toBeNull();
+    expect(readWorkspaceStateFromQuery(new URLSearchParams("view=bogus&q=other"), saved, scope)).toEqual(saved);
+    expect(readWorkspaceStateFromQuery(new URLSearchParams("view=shared"), saved, scope).view).toBe("shared");
   });
 });
 

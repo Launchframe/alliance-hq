@@ -9,6 +9,7 @@ import { useWorkspacePreferences } from "./useWorkspacePreferences";
 import { Archive, ArrowRight, ArrowUpDown, BookOpen, Check, ChevronRight, FileText, Filter, Flag, FolderOpen, Globe2, Inbox, LayoutGrid, List, ListTodo, LockKeyhole, MessageSquare, Plus, Search, Share2, StickyNote, Users, X } from "lucide-react";
 import type { PerformanceNoteDto, PerformanceNoteSummary, NotesWorkspacePayload } from "@/lib/performance-notes/types.shared";
 import { NOTE_PRIORITIES, NOTE_LIST_VIEWS, noteListUrl, noteFilterFromWorkspace, readWorkspaceState, workspaceStateLocation, scopedWorkspaceLocation, noteWorkspaceStateSchema, notesFocusKey, type NoteFields, type NotePatch, type NoteWorkspaceView, type NoteWorkspaceState } from "@/lib/notes/workspace.shared";
+import { beginListNavigation, beginListRead, createListPaginationState, endListNavigation, planBackgroundListRefresh, shouldApplyListRead } from "@/lib/notes/list-pagination.client.shared";
 import { useRegisterPageHotkeys } from "@/components/hotkeys/HotkeyProvider";
 import { NoteEditor } from "./NoteEditor";
 import { NoteTasksPanel } from "./NoteTasksPanel";
@@ -63,7 +64,9 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
   const [creatingNote, setCreatingNote] = useState(false);
   const editingSearch = useRef(false);
   const alive = useRef(false);
-  const request = useRef<AbortController | null>(null);
+  const listPagination = useRef(createListPaginationState());
+  const pageRequest = useRef<AbortController | null>(null);
+  const backgroundRequest = useRef<AbortController | null>(null);
   const opening = useRef<AbortController | null>(null);
   const scheduledRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryInput = useRef<HTMLInputElement>(null);
@@ -169,17 +172,25 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
     return () => window.removeEventListener("popstate", reset);
   }, []);
 
-  const refresh = useCallback(async (next?: string | null) => {
+  const refresh = useCallback(async (next?: string | null, source: "page" | "background" = next === undefined ? "background" : "page") => {
+    if (source === "background" && planBackgroundListRefresh(listPagination.current) === "skip") return false;
     if (scheduledRefresh.current) { clearTimeout(scheduledRefresh.current); scheduledRefresh.current = null; }
-    request.current?.abort();
+    const readGeneration = beginListRead(listPagination.current);
     const controller = new AbortController();
-    request.current = controller;
+    if (source === "background") {
+      backgroundRequest.current?.abort();
+      backgroundRequest.current = controller;
+    } else {
+      pageRequest.current?.abort();
+      backgroundRequest.current?.abort();
+      pageRequest.current = controller;
+    }
     const cursor = next === undefined ? urlCursor : next;
     setLoading(true);
     try {
       const response = await fetchNotes(noteListUrl(filter, cursor), { cache: "no-store", signal: controller.signal });
       const body = await response.json();
-      if (!alive.current || controller.signal.aborted) return false;
+      if (!alive.current || controller.signal.aborted || !shouldApplyListRead(listPagination.current, readGeneration)) return false;
       if (!response.ok) {
         if ([401, 403].includes(response.status)) revoke();
         throw new Error(body.error ?? t("loadFailed"));
@@ -197,7 +208,7 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
           detailNote = payload.note ?? null;
         }
       }
-      if (!alive.current || controller.signal.aborted) return false;
+      if (!alive.current || controller.signal.aborted || !shouldApplyListRead(listPagination.current, readGeneration)) return false;
       pagePosition.current = { cursor, key: filterKey };
       setPageKey(filterKey); setData((current) => ({ ...current, ...body })); setError(null); setAccessDenied(false);
       if (focused?.note && detailNote === null && !(body as NotesWorkspacePayload).items.some((note) => note.id === focused.note!.id)) clearFocus();
@@ -209,19 +220,42 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
       });
       return true;
     } catch (failure) {
-      if (alive.current && !controller.signal.aborted) setError(failure instanceof Error ? failure.message : t("loadFailed"));
+      if (alive.current && !controller.signal.aborted && shouldApplyListRead(listPagination.current, readGeneration)) setError(failure instanceof Error ? failure.message : t("loadFailed"));
       return false;
-    } finally { if (alive.current && !controller.signal.aborted) setLoading(false); }
+    } finally {
+      if (alive.current && shouldApplyListRead(listPagination.current, readGeneration)) setLoading(false);
+    }
   }, [filter, filterKey, urlCursor, initial.scope, revoke, clearFocus, t, fetchNotes]);
+
+  const paginateList = useCallback(async (cursor: string | null) => {
+    beginListNavigation(listPagination.current);
+    const loaded = await refresh(cursor, "page");
+    const { runDeferredRefresh } = endListNavigation(listPagination.current);
+    if (runDeferredRefresh) void refresh(undefined, "background");
+    return loaded;
+  }, [refresh]);
 
   useEffect(() => {
     alive.current = true;
-    const check = () => { void refresh(); };
-    if (pagePosition.current.key !== filterKey || pagePosition.current.cursor !== urlCursor) scheduledRefresh.current = setTimeout(check, 200);
+    const check = () => { void refresh(undefined, "background"); };
+    if (pagePosition.current.key !== filterKey || pagePosition.current.cursor !== urlCursor) {
+      scheduledRefresh.current = setTimeout(() => {
+        if (!listPagination.current.navigating) void refresh(urlCursor, "page");
+      }, 200);
+    }
     window.addEventListener("focus", check);
     window.addEventListener("notes-workspace-refresh", check);
     const timer = window.setInterval(check, 30_000);
-    return () => { alive.current = false; request.current?.abort(); opening.current?.abort(); if (scheduledRefresh.current) clearTimeout(scheduledRefresh.current); window.removeEventListener("focus", check); window.removeEventListener("notes-workspace-refresh", check); window.clearInterval(timer); };
+    return () => {
+      alive.current = false;
+      pageRequest.current?.abort();
+      backgroundRequest.current?.abort();
+      opening.current?.abort();
+      if (scheduledRefresh.current) clearTimeout(scheduledRefresh.current);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("notes-workspace-refresh", check);
+      window.clearInterval(timer);
+    };
   }, [refresh, filterKey, urlCursor]);
 
   const draftParam = params.get("draft");
@@ -341,8 +375,8 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
           })}
         </div>}
         <div className="mt-5 flex gap-2">
-          <button type="button" disabled={loading || pageKey !== filterKey || !data.previousCursor && !(urlCursor && !data.items.length)} onClick={() => void refresh(data.previousCursor).then((loaded) => { if (loaded) navigation.change({ cursor: data.previousCursor }); })} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.previous")}</button>
-          <button type="button" disabled={loading || pageKey !== filterKey || !data.nextCursor} onClick={() => void refresh(data.nextCursor).then((loaded) => { if (loaded) navigation.change({ cursor: data.nextCursor }); })} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.next")}</button>
+          <button type="button" disabled={loading || pageKey !== filterKey || !data.previousCursor && !(urlCursor && !data.items.length)} onClick={() => void paginateList(data.previousCursor).then((loaded) => { if (loaded) navigation.change({ cursor: data.previousCursor }); })} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.previous")}</button>
+          <button type="button" disabled={loading || pageKey !== filterKey || !data.nextCursor} onClick={() => void paginateList(data.nextCursor).then((loaded) => { if (loaded) navigation.change({ cursor: data.nextCursor }); })} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.next")}</button>
         </div>
       </section>}
     </div>
