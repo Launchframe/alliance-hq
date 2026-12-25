@@ -3,60 +3,89 @@
 @custom-variant light (&:where(.light, .light *));
 
 :root {
-  --hq-canvas: #ffffff;
-  --hq-surface: #f6f8fa;
-  --hq-surface-muted: #eaeef2;
-  --hq-border: #d0d7de;
-  --hq-fg: #1f2328;
-  --hq-fg-muted: #656d76;
-  --hq-fg-subtle: #6e7781;
-  --hq-accent: #0969da;
-  --hq-success: #1a7f37;
-  --hq-success-hover: #2da44e;
-  --hq-danger: #cf222e;
-  --hq-danger-emphasis: #d1242f;
-  --hq-discord: #5865f2;
-  --hq-green: #1a7f37;
-  --hq-orange: #bc4c00;
+  --hq-canvas: #eef2f7;
+  --hq-surface: #f8fafc;
+  --hq-surface-muted: #dce3ed;
+  --hq-border: #c5d0de;
+  --hq-edge: rgba(255, 255, 255, 0.72);
+  --hq-lift: inset 0 1px 0 var(--hq-edge), 0 6px 16px rgba(15, 23, 42, 0.1);
+  --hq-lift-subtle: inset 0 1px 0 var(--hq-edge), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --hq-fg: #121821;
+  --hq-fg-muted: #4a5a6e;
+  --hq-fg-subtle: #6b7a8f;
+  --hq-accent: #1a6fd8;
+  --hq-info: #1a6fd8;
+  --hq-action: #ff914e;
+  --hq-action-hover: #ff9f63;
+  --hq-action-active: #f37f38;
+  --hq-action-fg: #121821;
+  --hq-action-ink: #c85210;
+  --hq-success: #0d9668;
+  --hq-success-hover: #0f7a56;
+  --hq-danger: #c52834;
+  --hq-danger-emphasis: #b91c28;
+  --hq-danger-fill: #dc3f4b;
+  --hq-danger-fill-hover: #e5535e;
+  --hq-discord: #505de6;
+  --hq-discord-hover: #4752c4;
+  --hq-green: #0d9668;
+  --hq-orange: #d95d16;
   --hq-pink: #bf3989;
-  --hq-backdrop: rgb(31 35 40 / 0.45);
-  --hq-selected-bg: #ddf4ff;
-  --hq-selected-fg: #0550ae;
-  --hq-pill-bg: #ffffff;
-  --hq-pill-fg: #424a53;
-  --hq-pill-border: #d0d7de;
-  --hq-warning: #9a6700;
-  --hq-purple: #8250df;
+  --hq-backdrop: rgb(18 24 33 / 0.45);
+  --hq-selected-bg: #dbeafe;
+  --hq-selected-fg: #1a6fd8;
+  --hq-pill-bg: #f1f5f9;
+  --hq-pill-fg: #334155;
+  --hq-pill-border: #c5d0de;
+  --hq-warning: #b45309;
+  --hq-warning-ink: #92400e;
+  --hq-purple: #5b4fd6;
+  --hq-radius-md: 10px;
+  --hq-radius-xl: 16px;
+  --hq-scroll-margin: 5.5rem;
 
   --background: var(--hq-canvas);
   --foreground: var(--hq-fg);
 }
 
 :root.dark {
-  --hq-canvas: #0d1117;
-  --hq-surface: #161b22;
-  --hq-surface-muted: #21262d;
-  --hq-border: #30363d;
-  --hq-fg: #e6edf3;
-  --hq-fg-muted: #8b949e;
-  --hq-fg-subtle: #6e7681;
-  --hq-accent: #58a6ff;
-  --hq-success: #238636;
-  --hq-success-hover: #2ea043;
-  --hq-danger: #f85149;
-  --hq-danger-emphasis: #da3633;
+  --hq-canvas: #121821;
+  --hq-surface: #1e2835;
+  --hq-surface-muted: #303e50;
+  --hq-border: #394658;
+  --hq-edge: rgba(255, 255, 255, 0.09);
+  --hq-lift: inset 0 1px 0 var(--hq-edge), 0 8px 20px rgba(4, 8, 16, 0.36);
+  --hq-lift-subtle: inset 0 1px 0 var(--hq-edge), 0 4px 12px rgba(4, 8, 16, 0.28);
+  --hq-fg: #f5f8ff;
+  --hq-fg-muted: #b2c0d2;
+  --hq-fg-subtle: #8a9bb1;
+  --hq-accent: #89c6ff;
+  --hq-info: #89c6ff;
+  --hq-action: #ff914e;
+  --hq-action-hover: #ffa066;
+  --hq-action-active: #f37f38;
+  --hq-action-fg: #121821;
+  --hq-action-ink: #ff914e;
+  --hq-success: #69e1ad;
+  --hq-success-hover: #7ae8b8;
+  --hq-danger: #ff8990;
+  --hq-danger-emphasis: #ff6b75;
+  --hq-danger-fill: #dc3f4b;
+  --hq-danger-fill-hover: #e5535e;
   --hq-discord: #5865f2;
-  --hq-green: #3fb950;
-  --hq-orange: #ffa657;
+  --hq-discord-hover: #4752c4;
+  --hq-green: #69e1ad;
+  --hq-orange: #ff914e;
   --hq-pink: #f778ba;
-  --hq-backdrop: rgb(1 4 9 / 0.92);
-  --hq-selected-bg: #1f3d5c;
-  --hq-selected-fg: #58a6ff;
-  --hq-pill-bg: #21262d;
-  --hq-pill-fg: #c9d1d9;
-  --hq-pill-border: #484f58;
-  --hq-warning: #d29922;
-  --hq-purple: #a371f7;
+  --hq-backdrop: rgb(4 8 16 / 0.88);
+  --hq-selected-bg: #243448;
+  --hq-selected-fg: #89c6ff;
+  --hq-pill-bg: #303e50;
+  --hq-pill-fg: #e2e8f0;
+  --hq-pill-border: #48566a;
+  --hq-warning: #ffca69;
+  --hq-warning-ink: #121821;
+  --hq-purple: #c0c6ff;
 }
 
 /* yet-another-react-lightbox — match Alliance HQ chrome */
@@ -73,15 +102,25 @@
   --color-hq-surface: var(--hq-surface);
   --color-hq-surface-muted: var(--hq-surface-muted);
   --color-hq-border: var(--hq-border);
+  --color-hq-edge: var(--hq-edge);
   --color-hq-fg: var(--hq-fg);
   --color-hq-fg-muted: var(--hq-fg-muted);
   --color-hq-fg-subtle: var(--hq-fg-subtle);
   --color-hq-accent: var(--hq-accent);
+  --color-hq-info: var(--hq-info);
+  --color-hq-action: var(--hq-action);
+  --color-hq-action-hover: var(--hq-action-hover);
+  --color-hq-action-active: var(--hq-action-active);
+  --color-hq-action-fg: var(--hq-action-fg);
+  --color-hq-action-ink: var(--hq-action-ink);
   --color-hq-success: var(--hq-success);
   --color-hq-success-hover: var(--hq-success-hover);
   --color-hq-danger: var(--hq-danger);
   --color-hq-danger-emphasis: var(--hq-danger-emphasis);
+  --color-hq-danger-fill: var(--hq-danger-fill);
+  --color-hq-danger-fill-hover: var(--hq-danger-fill-hover);
   --color-hq-discord: var(--hq-discord);
+  --color-hq-discord-hover: var(--hq-discord-hover);
   --color-hq-green: var(--hq-green);
   --color-hq-orange: var(--hq-orange);
   --color-hq-pink: var(--hq-pink);
@@ -91,7 +130,14 @@
   --color-hq-pill-fg: var(--hq-pill-fg);
   --color-hq-pill-border: var(--hq-pill-border);
   --color-hq-warning: var(--hq-warning);
+  --color-hq-warning-ink: var(--hq-warning-ink);
   --color-hq-purple: var(--hq-purple);
+  --radius-hq-md: var(--hq-radius-md);
+  --radius-hq-xl: var(--hq-radius-xl);
+  --font-sans: var(--font-sans-family), ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-display: var(--font-display-family), var(--font-sans-family), ui-sans-serif,
+    system-ui, sans-serif;
   --font-mono: var(--font-mono-family), ui-monospace, SFMono-Regular, Menlo,
     Monaco, Consolas, "Liberation Mono", monospace;
   /* Week schedule 7-column grid needs ~1180px; below that use day carousel. */
@@ -108,10 +154,111 @@ samp {
 body {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
 }
 
 a {
   color: inherit;
+}
+
+:where(h1, h2, h3, h4, h5, h6, section[id], [data-scroll-anchor]) {
+  scroll-margin-top: var(--hq-scroll-margin);
+}
+
+.tabular-nums,
+table,
+[data-tabular-nums="true"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Typography scale — design system */
+.hq-type-display {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .hq-type-display {
+    font-size: 2.5rem;
+  }
+}
+
+.hq-type-section {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .hq-type-section {
+    font-size: 1.5625rem;
+  }
+}
+
+.hq-type-card-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+@media (min-width: 768px) {
+  .hq-type-card-title {
+    font-size: 1.375rem;
+  }
+}
+
+.hq-type-hero-stat {
+  font-size: 1.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.hq-type-body {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.hq-type-body-sm {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.hq-type-micro-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.hq-surface-card {
+  background: var(--hq-surface);
+  border: 1px solid var(--hq-border);
+  border-radius: var(--hq-radius-xl);
+  box-shadow: var(--hq-lift-subtle);
+}
+
+.hq-btn-tactile {
+  border-radius: var(--hq-radius-md);
+  box-shadow: var(--hq-lift-subtle);
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease,
+    border-color 120ms ease, color 120ms ease;
+}
+
+.hq-btn-tactile:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgba(4, 8, 16, 0.2);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -182,6 +329,10 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .alliance-tag-text {
     color: var(--hq-orange);
+  }
+
+  .hq-btn-tactile:active:not(:disabled) {
+    transform: none;
   }
 }
 

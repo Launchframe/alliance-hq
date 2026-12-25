@@ -3,7 +3,7 @@ import { SessionProvider } from "next-auth/react";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { hasLocale } from "next-intl";
 import { PrivacyTelemetry } from "@/components/notes/PrivacyTelemetry";
-import { JetBrains_Mono } from "next/font/google";
+import { Barlow_Condensed, Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import type { Viewport } from "next";
 
@@ -13,6 +13,20 @@ import { routing } from "@/i18n/routing";
 import { PRODUCTION_APP_ORIGIN } from "@/lib/public-site";
 
 import "../globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans-family",
+  display: "swap",
+});
+
+const barlowCondensed = Barlow_Condensed({
+  subsets: ["latin"],
+  weight: ["700"],
+  variable: "--font-display-family",
+  display: "swap",
+});
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
@@ -59,8 +73,8 @@ export async function generateMetadata({ params }: Props) {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d1117" },
+    { media: "(prefers-color-scheme: light)", color: "#eef2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#121821" },
   ],
 };
 
@@ -77,7 +91,7 @@ export default async function LocaleLayout({ children, params }: Props) {
   return (
     <html
       lang={locale}
-      className={`${jetbrainsMono.variable} h-full`}
+      className={`${inter.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable} h-full font-sans`}
       suppressHydrationWarning
     >
       <head>
