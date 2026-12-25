@@ -1059,6 +1059,7 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               filledFromOcr?: boolean;
             };
             stormCategory?: "total" | "capture" | "gathering" | "kills" | null;
+            detectedEventDate?: string | null;
           };
           detectedBankContext?: DetectedBankContext | null;
           dedupeReport?: unknown;
@@ -1284,6 +1285,13 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
               evidenceContext
                 ? coerceVsPerformanceRecordedDate(evidenceContext.recordedDate, effectivePeriod)
                 : data.job?.recordedDate ? coerceVsPerformanceRecordedDate(data.job.recordedDate, storedPeriod) : defaultVsPerformanceRecordedDate(storedPeriod));
+          } else if (
+            data.scoreTargetMeta?.id === "desert-storm" &&
+            data.parseSession?.detectedEventDate &&
+            !data.job?.recordedDate &&
+            !presetRecordedDate
+          ) {
+            setRecordedDate(data.parseSession.detectedEventDate);
           }
           setMatchOutcome(ocrHeader.outcome);
           const weekOpp = data.weekOpponent;
@@ -2893,6 +2901,10 @@ export function ReviewExtractedData({ jobId, viewMode = "review" }: Props) {
             : undefined,
           opponentName: scoreTargetMeta?.showMatchOutcome
             ? opponentName
+            : undefined,
+          oursTotal: scoreTargetMeta?.showMatchOutcome ? matchOursTotal : undefined,
+          theirsTotal: scoreTargetMeta?.showMatchOutcome
+            ? matchTheirsTotal
             : undefined,
           recordedDate: isVsPerformanceTarget
             ? vsSafeRecordedDate

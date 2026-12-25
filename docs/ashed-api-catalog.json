@@ -196,6 +196,7 @@
             "DesertStormEvent",
             "DesertStormScore",
             "DesertStormRoster",
+            "DesertStormPosition",
             "DesertStormMapAssignment"
           ],
           "functions": [],
@@ -527,8 +528,10 @@
     {
       "name": "DesertStormEvent",
       "methods": [
+        "DELETE",
         "GET",
-        "POST"
+        "POST",
+        "PUT"
       ],
       "harFiles": [
         "ashed.online-admin_and_settings.har",
@@ -540,7 +543,7 @@
         "events-operations",
         "performance-reporting"
       ],
-      "supportsById": false,
+      "supportsById": true,
       "bffPath": "/api/bff/v1/entities/DesertStormEvent",
       "permissions": {
         "read": "events:read",
@@ -550,7 +553,9 @@
     {
       "name": "DesertStormMapAssignment",
       "methods": [
-        "GET"
+        "DELETE",
+        "GET",
+        "POST"
       ],
       "harFiles": [
         "ashed.online-events_and_operations.har"
@@ -558,8 +563,28 @@
       "navGroups": [
         "events-operations"
       ],
-      "supportsById": false,
+      "supportsById": true,
       "bffPath": "/api/bff/v1/entities/DesertStormMapAssignment",
+      "permissions": {
+        "read": "events:read",
+        "write": "events:write"
+      }
+    },
+    {
+      "name": "DesertStormPosition",
+      "harFiles": [
+        "ashed.online-events_and_operations.har"
+      ],
+      "navGroups": [
+        "events-operations"
+      ],
+      "methods": [
+        "DELETE",
+        "GET",
+        "POST"
+      ],
+      "supportsById": true,
+      "bffPath": "/api/bff/v1/entities/DesertStormPosition",
       "permissions": {
         "read": "events:read",
         "write": "events:write"
@@ -568,7 +593,10 @@
     {
       "name": "DesertStormRoster",
       "methods": [
-        "GET"
+        "DELETE",
+        "GET",
+        "POST",
+        "PUT"
       ],
       "harFiles": [
         "ashed.online-events_and_operations.har",
@@ -578,7 +606,7 @@
         "events-operations",
         "performance-reporting"
       ],
-      "supportsById": false,
+      "supportsById": true,
       "bffPath": "/api/bff/v1/entities/DesertStormRoster",
       "permissions": {
         "read": "events:read",
@@ -588,8 +616,10 @@
     {
       "name": "DesertStormScore",
       "methods": [
+        "DELETE",
         "GET",
-        "POST"
+        "POST",
+        "PUT"
       ],
       "harFiles": [
         "ashed.online-admin_and_settings.har",
@@ -603,7 +633,7 @@
         "events-operations",
         "performance-reporting"
       ],
-      "supportsById": false,
+      "supportsById": true,
       "bffPath": "/api/bff/v1/entities/DesertStormScore",
       "permissions": {
         "read": "events:read",
@@ -675,7 +705,9 @@
     {
       "name": "ExcusedRecord",
       "methods": [
-        "GET"
+        "DELETE",
+        "GET",
+        "POST"
       ],
       "harFiles": [
         "ashed.online-alliance_management.har",
@@ -685,7 +717,7 @@
         "alliance-management",
         "performance-reporting"
       ],
-      "supportsById": false,
+      "supportsById": true,
       "bffPath": "/api/bff/v1/entities/ExcusedRecord",
       "permissions": {
         "read": "members:read",
@@ -1141,6 +1173,23 @@
       "destructive": true
     },
     {
+      "name": "bulkUpsertMembers",
+      "method": "POST",
+      "harFiles": [
+        "ashed.online-alliance_management.har"
+      ],
+      "navGroups": [
+        "alliance-management"
+      ],
+      "requestCount": 0,
+      "bffPath": "/api/bff/v1/functions/bulkUpsertMembers",
+      "permissions": {
+        "read": "members:write",
+        "write": "members:write"
+      },
+      "destructive": false
+    },
+    {
       "name": "extractZombieSiegeData",
       "method": "POST",
       "harFiles": [
@@ -1222,6 +1271,23 @@
       "permissions": {
         "read": "scores:read",
         "write": "scores:write"
+      },
+      "destructive": false
+    },
+    {
+      "name": "mergeMembers",
+      "method": "POST",
+      "harFiles": [
+        "ashed.online-alliance_management.har"
+      ],
+      "navGroups": [
+        "alliance-management"
+      ],
+      "requestCount": 0,
+      "bffPath": "/api/bff/v1/functions/mergeMembers",
+      "permissions": {
+        "read": "members:write",
+        "write": "members:write"
       },
       "destructive": false
     },
@@ -1611,6 +1677,12 @@
       {
         "type": "entity",
         "name": "DesertStormEvent",
+        "method": "DELETE",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormEvent",
         "method": "GET",
         "permission": "events:read"
       },
@@ -1622,15 +1694,75 @@
       },
       {
         "type": "entity",
+        "name": "DesertStormEvent",
+        "method": "PUT",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormMapAssignment",
+        "method": "DELETE",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
         "name": "DesertStormMapAssignment",
         "method": "GET",
         "permission": "events:read"
       },
       {
         "type": "entity",
+        "name": "DesertStormMapAssignment",
+        "method": "POST",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormPosition",
+        "method": "DELETE",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormPosition",
+        "method": "GET",
+        "permission": "events:read"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormPosition",
+        "method": "POST",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormRoster",
+        "method": "DELETE",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
         "name": "DesertStormRoster",
         "method": "GET",
         "permission": "events:read"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormRoster",
+        "method": "POST",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormRoster",
+        "method": "PUT",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormScore",
+        "method": "DELETE",
+        "permission": "events:write"
       },
       {
         "type": "entity",
@@ -1642,6 +1774,12 @@
         "type": "entity",
         "name": "DesertStormScore",
         "method": "POST",
+        "permission": "events:write"
+      },
+      {
+        "type": "entity",
+        "name": "DesertStormScore",
+        "method": "PUT",
         "permission": "events:write"
       },
       {
@@ -1665,8 +1803,20 @@
       {
         "type": "entity",
         "name": "ExcusedRecord",
+        "method": "DELETE",
+        "permission": "members:write"
+      },
+      {
+        "type": "entity",
+        "name": "ExcusedRecord",
         "method": "GET",
         "permission": "members:read"
+      },
+      {
+        "type": "entity",
+        "name": "ExcusedRecord",
+        "method": "POST",
+        "permission": "members:write"
       },
       {
         "type": "entity",
@@ -1874,6 +2024,12 @@
       },
       {
         "type": "function",
+        "name": "bulkUpsertMembers",
+        "method": "POST",
+        "permission": "members:write"
+      },
+      {
+        "type": "function",
         "name": "extractZombieSiegeData",
         "method": "POST",
         "permission": "events:write"
@@ -1901,6 +2057,12 @@
         "name": "manageSquadPowerData",
         "method": "POST",
         "permission": "scores:write"
+      },
+      {
+        "type": "function",
+        "name": "mergeMembers",
+        "method": "POST",
+        "permission": "members:write"
       },
       {
         "type": "function",

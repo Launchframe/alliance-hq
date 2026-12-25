@@ -44,7 +44,10 @@ import { getAllianceOperatingMode } from "@/lib/native-alliance/operating-mode";
 import { BANK_READ_PERMISSION } from "@/lib/rbac/constants";
 import { requireAlliancePermission } from "@/lib/rbac/require-permission";
 import { readDetectedBankContextFromRawExtract } from "@/lib/banks/bank-context-ocr/merge-bank-context.shared";
-import { readDesertStormMatchFromRawExtract } from "@/lib/video/desert-storm-match-header.shared";
+import {
+  readDesertStormDetectedEventDateFromRawExtract,
+  readDesertStormMatchFromRawExtract,
+} from "@/lib/video/desert-storm-match-header.shared";
 import { readStormCategoryFromRawExtract } from "@/lib/video/desert-storm-category.shared";
 import type { DetectedBankContext } from "@/lib/banks/bank-context-ocr/merge-bank-context.shared";
 import { sessionCanProcessVideo } from "@/lib/video/processor-slots.server";
@@ -142,6 +145,9 @@ export async function GET(_request: Request, { params }: Props) {
             status: ps.status,
             dedupeReport: ps.dedupeReportJson ?? null,
             desertStormMatch: readDesertStormMatchFromRawExtract(
+              ps.rawExtractJson,
+            ),
+            detectedEventDate: readDesertStormDetectedEventDateFromRawExtract(
               ps.rawExtractJson,
             ),
             stormCategory: readStormCategoryFromRawExtract(ps.rawExtractJson),

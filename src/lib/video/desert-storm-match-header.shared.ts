@@ -113,7 +113,7 @@ export function buildDesertStormMatchAshedPatch(
   const prefix = team === "B" ? "team_b" : "team_a";
   const serverRaw = header.opponentServer.trim();
   const serverNum = serverRaw ? Number(serverRaw) : Number.NaN;
-  return {
+  const patch: Record<string, unknown> = {
     [`${prefix}_result`]: header.outcome,
     [`${prefix}_opponent_server`]: Number.isFinite(serverNum)
       ? serverNum
@@ -121,6 +121,43 @@ export function buildDesertStormMatchAshedPatch(
     [`${prefix}_opponent_tag`]: header.opponentTag.trim() || null,
     [`${prefix}_opponent_name`]: header.opponentName.trim() || null,
   };
+  if (header.oursTotal != null && Number.isFinite(header.oursTotal)) {
+    patch[`${prefix}_final_score`] = header.oursTotal;
+  }
+  if (header.theirsTotal != null && Number.isFinite(header.theirsTotal)) {
+    patch[`${prefix}_opponent_final_score`] = header.theirsTotal;
+  }
+  return patch;
+}
+
+const MAIL_FOOTER_TIMESTAMP_RE =
+  /\b(20\d{2}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})\b/;
+
+/** Mail footer `YYYY-MM-DD HH:MM:SS` → calendar event date `YYYY-MM-DD`. */
+export function parseDesertStormMailFooterTimestamp(
+  lines: string[],
+): string | null {
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]!.replace(/\s+/g, " ").trim();
+    const match = MAIL_FOOTER_TIMESTAMP_RE.exec(line);
+    if (match) {
+      return match[1]!;
+    }
+  }
+  return null;
+}
+
+export function readDesertStormDetectedEventDateFromRawExtract(
+  rawExtractJson: unknown,
+): string | null {
+  if (!rawExtractJson || typeof rawExtractJson !== "object") {
+    return null;
+  }
+  const candidate = (rawExtractJson as { detectedEventDate?: unknown })
+    .detectedEventDate;
+  if (typeof candidate !== "string") return null;
+  const trimmed = candidate.trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
 }
 
 export type DesertStormRowSumStatus = "ok" | "short" | "over";
@@ -169,11 +206,20 @@ export function compareDesertStormRowSumToTeamTotal(params: {
   return { status, rowSum, teamTotal, delta };
 }
 
+function parseOptionalTeamTotal(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const parsed = Number.parseInt(String(value).replace(/,/g, ""), 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function parseDesertStormMatchSubmitFields(input: {
   matchOutcome?: unknown;
   opponentServer?: unknown;
   opponentTag?: unknown;
   opponentName?: unknown;
+  oursTotal?: unknown;
+  theirsTotal?: unknown;
 }): DesertStormMatchHeader {
   const outcome = isDesertStormMatchOutcome(input.matchOutcome)
     ? input.matchOutcome
@@ -189,8 +235,8 @@ export function parseDesertStormMatchSubmitFields(input: {
     opponentServer,
     opponentTag,
     opponentName,
-    oursTotal: null,
-    theirsTotal: null,
+    oursTotal: parseOptionalTeamTotal(input.oursTotal),
+    theirsTotal: parseOptionalTeamTotal(input.theirsTotal),
     filledFromOcr: false,
   };
 }

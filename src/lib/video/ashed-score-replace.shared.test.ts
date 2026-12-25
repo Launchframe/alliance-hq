@@ -4,23 +4,32 @@ import { shouldReplaceAshedScoresOnSubmit } from "./ashed-score-replace.shared";
 import { getScoreTargetOrThrow } from "./score-targets";
 
 describe("shouldReplaceAshedScoresOnSubmit", () => {
-  it("does not replace team-scoped storm targets (native Ashed bulk-only upload)", () => {
+  it("replaces team-scoped storm rows for event + team (re-upload parity)", () => {
     expect(
       shouldReplaceAshedScoresOnSubmit(getScoreTargetOrThrow("desert-storm"), {
         eventId: "ev-1",
+        team: "A",
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       shouldReplaceAshedScoresOnSubmit(getScoreTargetOrThrow("canyon-storm"), {
         eventId: "ev-1",
+        team: "B",
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("does not replace desert-storm without event id", () => {
+  it("does not replace desert-storm without event id or team", () => {
     expect(
       shouldReplaceAshedScoresOnSubmit(getScoreTargetOrThrow("desert-storm"), {
         eventId: null,
+        team: "A",
+      }),
+    ).toBe(false);
+    expect(
+      shouldReplaceAshedScoresOnSubmit(getScoreTargetOrThrow("desert-storm"), {
+        eventId: "ev-1",
+        team: null,
       }),
     ).toBe(false);
   });

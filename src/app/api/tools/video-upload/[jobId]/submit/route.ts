@@ -123,7 +123,11 @@ import {
   eventEvidenceSubmitErrorResponse,
   submitEventEvidenceFromVideoJob,
 } from "@/lib/hq-events/evidence-submit.server";
-import { syncEventResults } from "@/lib/hq-events/ashed-sync.server";
+import {
+  syncEventResults,
+  type EventSyncSummary,
+} from "@/lib/hq-events/ashed-sync.server";
+import { upsertHqEventStormTeamMatch } from "@/lib/hq-events/storm-team-match.server";
 import { VsEvidenceError, parseVsScore } from "@/lib/vs-scores/evidence.shared";
 import { base44ListMembers } from "@/lib/base44/fetch";
 import { prepareReviewFeedback, confirmReviewFeedback } from "@/lib/ocr/learning/feedback.server";
@@ -173,6 +177,8 @@ type SubmitBody = {
   opponentServer?: string;
   opponentTag?: string;
   opponentName?: string;
+  oursTotal?: number | string | null;
+  theirsTotal?: number | string | null;
   stormCategory?: "total" | "capture" | "gathering" | "kills";
   rows: SubmitRow[];
 };
@@ -1208,6 +1214,7 @@ export async function POST(request: Request, { params }: Props) {
     // bulk-delete a date/team when officers need a clean slate.
     const replaceScores = shouldReplaceAshedScoresOnSubmit(target, {
       eventId: submitContext.eventId,
+      team: submitContext.team ?? null,
     });
     const priorAllianceKillsMembers =
       replaceScores && isAllianceKillsVideoTarget(target.id)
@@ -1217,6 +1224,24 @@ export async function POST(request: Request, { params }: Props) {
           })
         : [];
     const allianceSizeAtRecord = (await listAllianceMembers(allianceId)).length;
+    const desertStormMatchHeader =
+      isDesertStormVideoTarget(target.id) &&
+      (submitContext.team === "A" || submitContext.team === "B")
+        ? parseDesertStormMatchSubmitFields({
+            matchOutcome: body.matchOutcome,
+            opponentServer: body.opponentServer,
+            opponentTag: body.opponentTag,
+            opponentName: body.opponentName,
+            oursTotal: body.oursTotal,
+            theirsTotal: body.theirsTotal,
+          })
+        : null;
+
+    let eventSyncResult:
+      | EventSyncSummary
+      | { status: "error"; message: string }
+      | null = null;
+
     const runReplaceAndInsert = async () => {
       if (replaceScores) {
         await replaceAshedScoresForContext({
@@ -1237,18 +1262,14 @@ export async function POST(request: Request, { params }: Props) {
       if (
         isDesertStormVideoTarget(target.id) &&
         ashedEventId &&
-        (submitContext.team === "A" || submitContext.team === "B")
+        desertStormMatchHeader &&
+        submitContext.team
       ) {
         await updateAshedDesertStormMatch({
           connection,
           eventId: ashedEventId,
           team: submitContext.team,
-          header: parseDesertStormMatchSubmitFields({
-            matchOutcome: body.matchOutcome,
-            opponentServer: body.opponentServer,
-            opponentTag: body.opponentTag,
-            opponentName: body.opponentName,
-          }),
+          header: desertStormMatchHeader,
         });
       }
       await dispatchScoreSubmit(connection, target, payloads, {
@@ -1282,6 +1303,86 @@ export async function POST(request: Request, { params }: Props) {
         }
       }
     };
+
+    let ledgerBoardId: string | null = null;
+    let ledgerReplayed = false;
+    if (
+      submitContext.hqEventId &&
+      (isFrontlineTarget ||
+        scoreTargetId === "seasonal" ||
+        isDesertStormVideoTarget(scoreTargetId) ||
+        scoreTargetId === "canyon-storm")
+    ) {
+      let stormCategory = isStormTopCategory(body.stormCategory)
+        ? body.stormCategory
+        : null;
+      if (
+        !stormCategory &&
+        job.parseSessionId &&
+        (isDesertStormVideoTarget(scoreTargetId) ||
+          scoreTargetId === "canyon-storm")
+      ) {
+        const [parseSession] = await db
+          .select({ rawExtractJson: schema.parseSessions.rawExtractJson })
+          .from(schema.parseSessions)
+          .where(eq(schema.parseSessions.id, job.parseSessionId))
+          .limit(1);
+        stormCategory = readStormCategoryFromRawExtract(
+          parseSession?.rawExtractJson,
+        );
+      }
+      try {
+        const ledger = await commitScoreRowsToEventLedger({
+          actor: {
+            allianceId,
+            hqUserId: session.hqUserId ?? null,
+            sessionId: session.id,
+          },
+          job: { id: jobId },
+          eventId: submitContext.hqEventId,
+          boardKey: submitContext.boardKey ?? null,
+          team: submitContext.team ?? null,
+          category:
+            isDesertStormVideoTarget(scoreTargetId) ||
+            scoreTargetId === "canyon-storm"
+              ? stormCategory
+              : null,
+          scoreTargetId,
+          rows: activeRows.map((row) => ({
+            id: row.id,
+            memberId: row.memberId,
+            memberName: row.memberName,
+            score: row.score ?? null,
+            rank: row.rank ?? null,
+            frontlineStage: row.frontlineStage ?? null,
+            frameIndex:
+              originalRowById.get(row.id)?.frameIndex ?? row.frameIndex ?? null,
+          })),
+        });
+        if (ledger) {
+          ledgerBoardId = ledger.boardId;
+          ledgerReplayed = ledger.receipt.replayed;
+        }
+      } catch (error) {
+        const mapped = eventEvidenceSubmitErrorResponse(error);
+        if (mapped) return mapped;
+        throw error;
+      }
+    }
+
+    if (
+      submitContext.hqEventId &&
+      desertStormMatchHeader &&
+      (submitContext.team === "A" || submitContext.team === "B")
+    ) {
+      await upsertHqEventStormTeamMatch({
+        allianceId,
+        hqEventId: submitContext.hqEventId,
+        team: submitContext.team,
+        header: desertStormMatchHeader,
+      });
+    }
+
     if (replaceScores) {
       await withAshedScoreReplaceLock(
         {
@@ -1351,80 +1452,32 @@ export async function POST(request: Request, { params }: Props) {
       }
     }
 
-    // Event targets also save through the evidence ledger (canonical HQ
-    // store) so ledger readers and create-only Ashed sync can take over.
-    // The Ashed projection and hq_event_members metadata above remain the
-    // compatibility path for this PR.
     if (
       submitContext.hqEventId &&
-      (isFrontlineTarget ||
-        scoreTargetId === "seasonal" ||
-        isDesertStormVideoTarget(scoreTargetId) ||
-        scoreTargetId === "canyon-storm")
+      ledgerBoardId &&
+      !ledgerReplayed
     ) {
-      let stormCategory = isStormTopCategory(body.stormCategory)
-        ? body.stormCategory
-        : null;
-      if (
-        !stormCategory &&
-        job.parseSessionId &&
-        (isDesertStormVideoTarget(scoreTargetId) ||
-          scoreTargetId === "canyon-storm")
-      ) {
-        const [parseSession] = await db
-          .select({ rawExtractJson: schema.parseSessions.rawExtractJson })
-          .from(schema.parseSessions)
-          .where(eq(schema.parseSessions.id, job.parseSessionId))
-          .limit(1);
-        stormCategory = readStormCategoryFromRawExtract(
-          parseSession?.rawExtractJson,
-        );
-      }
       try {
-        const ledger = await commitScoreRowsToEventLedger({
-          actor: {
+        eventSyncResult = await syncEventResults(
+          {
             allianceId,
             hqUserId: session.hqUserId ?? null,
             sessionId: session.id,
           },
-          job: { id: jobId },
-          eventId: submitContext.hqEventId,
-          boardKey: submitContext.boardKey ?? null,
-          team: submitContext.team ?? null,
-          category:
-            isDesertStormVideoTarget(scoreTargetId) ||
-            scoreTargetId === "canyon-storm"
-              ? stormCategory
-              : null,
-          scoreTargetId,
-          rows: activeRows.map((row) => ({
-            id: row.id,
-            memberId: row.memberId,
-            memberName: row.memberName,
-            score: row.score ?? null,
-            rank: row.rank ?? null,
-            frontlineStage: row.frontlineStage ?? null,
-            frameIndex:
-              originalRowById.get(row.id)?.frameIndex ?? row.frameIndex ?? null,
-          })),
-        });
-        if (ledger && !ledger.receipt.replayed) {
-          await syncEventResults(
-            {
-              allianceId,
-              hqUserId: session.hqUserId ?? null,
-              sessionId: session.id,
-            },
-            {
-              eventId: submitContext.hqEventId,
-              boardIds: [ledger.boardId],
-            },
-          ).catch(() => null);
-        }
+          {
+            eventId: submitContext.hqEventId,
+            boardIds: [ledgerBoardId],
+          },
+        );
       } catch (error) {
-        const mapped = eventEvidenceSubmitErrorResponse(error);
-        if (mapped) return mapped;
-        throw error;
+        const message =
+          error instanceof Error ? error.message : "event_sync_failed";
+        console.error("[video-submit] event sync after save failed", {
+          jobId,
+          eventId: submitContext.hqEventId,
+          message,
+        });
+        eventSyncResult = { status: "error", message };
       }
     }
 
@@ -1609,6 +1662,7 @@ export async function POST(request: Request, { params }: Props) {
       submitted: activeRows.length,
       ...solicitedPayload,
       conductorSpin,
+      ...(eventSyncResult ? { eventSync: eventSyncResult } : {}),
     });
   } catch (error) {
     if (advancedToSubmitting && jobSnapshot) {

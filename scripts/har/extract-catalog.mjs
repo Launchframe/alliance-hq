@@ -160,6 +160,7 @@ const NAV_GROUPS = [
           "DesertStormEvent",
           "DesertStormScore",
           "DesertStormRoster",
+          "DesertStormPosition",
           "DesertStormMapAssignment",
         ],
         functions: [],
@@ -307,6 +308,7 @@ const ENTITY_PERMISSIONS = {
   DesertStormScore: "events:read",
   DesertStormRoster: "events:read",
   DesertStormMapAssignment: "events:read",
+  DesertStormPosition: "events:read",
   CanyonStormEvent: "events:read",
   CanyonStormScore: "events:read",
   CanyonStormRoster: "events:read",
@@ -339,6 +341,8 @@ const FUNCTION_PERMISSIONS = {
   recordPartnerEngagement: { read: "alliance:read", write: "alliance:write" },
   getSeasonalEvents: { read: "events:read" },
   extractZombieSiegeData: { read: "events:read", write: "events:write" },
+  bulkUpsertMembers: { read: "members:write", write: "members:write" },
+  mergeMembers: { read: "members:write", write: "members:write" },
 };
 
 /** @type {Record<string, string>} */
@@ -365,6 +369,9 @@ const ENTITY_WRITE_PERMISSIONS = {
   SeasonalScore: { read: "events:read", write: "events:write" },
   DesertStormEvent: { read: "events:read", write: "events:write" },
   DesertStormScore: { read: "events:read", write: "events:write" },
+  DesertStormRoster: { read: "events:read", write: "events:write" },
+  DesertStormPosition: { read: "events:read", write: "events:write" },
+  DesertStormMapAssignment: { read: "events:read", write: "events:write" },
   CanyonStormEvent: { read: "events:read", write: "events:write" },
   CanyonStormScore: { read: "events:read", write: "events:write" },
   ZombieSiegeEvent: { read: "events:read", write: "events:write" },

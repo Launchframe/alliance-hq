@@ -5,8 +5,10 @@ import {
   buildDesertStormMatchAshedPatch,
   compareDesertStormRowSumToTeamTotal,
   desertStormMatchHasOfficerInput,
+  parseDesertStormMailFooterTimestamp,
   parseDesertStormMatchHeaderLines,
   parseDesertStormMatchSubmitFields,
+  readDesertStormDetectedEventDateFromRawExtract,
   readDesertStormMatchFromRawExtract,
 } from "./desert-storm-match-header.shared";
 
@@ -211,6 +213,8 @@ describe("buildDesertStormMatchAshedPatch", () => {
       team_a_opponent_server: 1229,
       team_a_opponent_tag: "KPOP",
       team_a_opponent_name: "Keep Partner On Path",
+      team_a_final_score: 1,
+      team_a_opponent_final_score: 2,
     });
   });
 
@@ -246,6 +250,29 @@ describe("desertStormMatchHasOfficerInput", () => {
         opponentServer: "1229",
       }),
     ).toBe(true);
+  });
+});
+
+describe("parseDesertStormMailFooterTimestamp", () => {
+  it("reads YYYY-MM-DD from mail footer timestamp lines", () => {
+    expect(
+      parseDesertStormMailFooterTimestamp([
+        "Battle Status",
+        "2026-12-18 20:30:17",
+      ]),
+    ).toBe("2026-12-18");
+    expect(parseDesertStormMailFooterTimestamp(["no date here"])).toBeNull();
+  });
+});
+
+describe("readDesertStormDetectedEventDateFromRawExtract", () => {
+  it("reads detectedEventDate from raw extract json", () => {
+    expect(
+      readDesertStormDetectedEventDateFromRawExtract({
+        detectedEventDate: "2026-12-18",
+      }),
+    ).toBe("2026-12-18");
+    expect(readDesertStormDetectedEventDateFromRawExtract(null)).toBeNull();
   });
 });
 

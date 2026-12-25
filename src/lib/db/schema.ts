@@ -1953,6 +1953,42 @@ export const hqEventBoards = pgTable(
   ],
 );
 
+/** Desert / Canyon Storm battle-results header per HQ event + team (A/B). */
+export const hqEventStormTeamMatches = pgTable(
+  "hq_event_storm_team_matches",
+  {
+    id: text("id").primaryKey(),
+    allianceId: text("alliance_id")
+      .notNull()
+      .references(() => alliances.id, { onDelete: "cascade" }),
+    hqEventId: text("hq_event_id").notNull(),
+    team: text("team").notNull(),
+    matchOutcome: text("match_outcome").notNull().default("pending"),
+    opponentServer: text("opponent_server"),
+    opponentTag: text("opponent_tag"),
+    opponentName: text("opponent_name"),
+    oursTotal: bigint("ours_total", { mode: "number" }),
+    theirsTotal: bigint("theirs_total", { mode: "number" }),
+    filledFromOcr: integer("filled_from_ocr").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("hq_event_storm_team_matches_event_team_unique").on(
+      table.hqEventId,
+      table.team,
+    ),
+    uniqueIndex("hq_event_storm_team_matches_alliance_id_unique").on(
+      table.allianceId,
+      table.id,
+    ),
+  ],
+);
+
 export const hqEventMembers = pgTable("hq_event_members", {
   id: text("id").primaryKey(),
   hqEventId: text("hq_event_id")

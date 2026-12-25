@@ -12,6 +12,7 @@ import { runTesseract } from "@/lib/members/roster-ocr/tesseract";
 import { detectStormCategoryFromLines } from "@/lib/video/desert-storm-category.shared";
 import {
   blankDesertStormMatchHeader,
+  parseDesertStormMailFooterTimestamp,
   parseDesertStormMatchHeaderLines,
   type DesertStormMatchHeader,
 } from "@/lib/video/desert-storm-match-header.shared";
@@ -28,10 +29,12 @@ export async function captureDesertStormMatchHeader(params: {
 }): Promise<{
   header: DesertStormMatchHeader;
   stormCategory: StormTopCategory | null;
+  detectedEventDate: string | null;
 }> {
   const empty = {
     header: blankDesertStormMatchHeader(),
     stormCategory: null as StormTopCategory | null,
+    detectedEventDate: null as string | null,
   };
   if (!isDesertStormVideoTarget(params.scoreTargetId)) {
     return empty;
@@ -81,7 +84,8 @@ export async function captureDesertStormMatchHeader(params: {
       scoreTarget: params.scoreTargetId,
     });
     logOcrDiagnostics(diagnostics);
-    return { header: parsed, stormCategory };
+    const detectedEventDate = parseDesertStormMailFooterTimestamp(textLines);
+    return { header: parsed, stormCategory, detectedEventDate };
   } catch {
     logOcrDiagnostics(
       buildOcrDiagnostics({
@@ -110,8 +114,10 @@ export async function desertStormMatchRawExtractJson(params: {
     return undefined;
   }
   const captured = await captureDesertStormMatchHeader(params);
+  const detectedEventDate = captured.detectedEventDate;
   return {
     desertStormMatch: captured.header,
+    ...(detectedEventDate ? { detectedEventDate } : {}),
     ...(captured.stormCategory
       ? { stormCategory: captured.stormCategory }
       : {}),

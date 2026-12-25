@@ -3,11 +3,7 @@ import {
   type ScoreTargetDef,
 } from "@/lib/video/score-targets";
 
-/**
- * Native Ashed team-scoped storm uploads POST bulk rows only — no pre-delete
- * (see har/ashed.online-desert_storm_merge_uploads.har). HQ matches that;
- * use Data Management bulk delete to clear a date/team manually.
- */
+/** Team-scoped storm targets (Desert/Canyon) carry `team` on score rows. */
 export function usesAshedBulkOnlyStormUpload(target: ScoreTargetDef): boolean {
   return target.submitContext.includes("team");
 }
@@ -23,14 +19,14 @@ export function usesAshedBulkOnlyStormUpload(target: ScoreTargetDef): boolean {
  */
 export function shouldReplaceAshedScoresOnSubmit(
   target: ScoreTargetDef,
-  context: { eventId?: string | null },
+  context: { eventId?: string | null; team?: "A" | "B" | null },
 ): boolean {
   if (usesHqEventStore(target)) {
     return false;
   }
 
   if (usesAshedBulkOnlyStormUpload(target)) {
-    return false;
+    return Boolean(context.eventId && context.team);
   }
 
   if (
