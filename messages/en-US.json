@@ -2090,6 +2090,8 @@
     "connectPrompt": "Connect your Ashed account →",
     "openMenu": "Open navigation menu",
     "closeMenu": "Close navigation menu",
+    "mobileNavLabel": "Quick navigation",
+    "mobileNavMore": "More",
     "appearanceLabel": "Color theme",
     "appearanceLight": "Light",
     "appearanceDark": "Dark",

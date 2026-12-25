@@ -12,6 +12,7 @@ import {
   type ActivityLookupField,
 } from "@/components/activity/useActivityFeed";
 import { useAccountTimezoneLabel } from "@/components/timezone/TimezoneProvider";
+import { HqPageHeader } from "@/components/layout/HqPageHeader";
 import { AppSelect } from "@/components/ui/AppSelect";
 import {
   ACTIVITY_FEATURE_LABEL_KEYS,
@@ -189,21 +190,21 @@ export function ActivityFeed({
 
   if (feed.blocked) {
     return (
-      <div>
-        <h1 className="text-2xl font-semibold text-hq-fg">{t("title")}</h1>
-        <p className="mt-6 text-sm text-hq-fg-muted">{t("loading")}</p>
+      <div className="min-w-0 space-y-4">
+        <HqPageHeader title={t("title")} />
+        <p className="text-sm text-hq-fg-muted">{t("loading")}</p>
       </div>
     );
   }
 
   return (
-    <div className="min-w-0">
-      <h1 className="text-2xl font-semibold text-hq-fg">{t("title")}</h1>
+    <div className="min-w-0 space-y-4">
+      <HqPageHeader title={t("title")} className="border-b-0 pb-0" />
 
       {!accessChanged && displayScopes.length > 1 ? (
         <nav
           aria-label={t("title")}
-          className="mt-3 flex min-w-0 gap-1 overflow-x-auto border-b border-hq-border"
+          className="flex min-w-0 gap-1 overflow-x-auto border-b border-hq-border"
         >
           {displayScopes.map((entry) => (
             <Link

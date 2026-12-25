@@ -21,6 +21,8 @@ import {
   MEMBER_ROLE_DEESCALATE_INBOX_KIND,
   MEMBER_ROLE_ESCALATE_INBOX_KIND,
 } from "@/lib/member-role-nudges/types.shared";
+import { HqPage } from "@/components/layout/HqPage";
+import { HqPageHeader } from "@/components/layout/HqPageHeader";
 import { Link } from "@/i18n/navigation";
 import { dispatchInboxRemindersRefresh } from "@/lib/inbox-reminders-refresh.shared";
 
@@ -225,23 +227,23 @@ export default function InboxPageClient({
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">{t("title")}</h1>
-          <p className="mt-1 text-sm text-hq-fg-muted">{t("subtitle")}</p>
-        </div>
-        {items.length > 0 ? (
-          <button
-            type="button"
-            disabled={dismissingId === "all"}
-            onClick={() => void dismissAll()}
-            className="shrink-0 rounded-lg border border-hq-border px-3 py-1.5 text-sm text-hq-fg hover:bg-hq-surface-muted disabled:opacity-50"
-          >
-            {t("dismissAll")}
-          </button>
-        ) : null}
-      </div>
+    <HqPage width="content" className="gap-6">
+      <HqPageHeader
+        title={t("title")}
+        description={t("subtitle")}
+        actions={
+          items.length > 0 ? (
+            <button
+              type="button"
+              disabled={dismissingId === "all"}
+              onClick={() => void dismissAll()}
+              className="min-h-11 shrink-0 rounded-xl border border-hq-border px-3 py-2 text-sm text-hq-fg hover:bg-hq-surface-muted disabled:opacity-50"
+            >
+              {t("dismissAll")}
+            </button>
+          ) : null
+        }
+      />
 
       {error ? <p className="text-sm text-hq-danger">{error}</p> : null}
 
@@ -378,6 +380,6 @@ export default function InboxPageClient({
           </Link>
         </p>
       </div>
-    </div>
+    </HqPage>
   );
 }
