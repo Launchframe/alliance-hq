@@ -1,8 +1,12 @@
 import nacl from "tweetnacl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ handle: vi.fn(), modal: vi.fn(), followup: vi.fn() }));
+const mocks = vi.hoisted(() => ({ handle: vi.fn(), modal: vi.fn(), followup: vi.fn(), locale: vi.fn() }));
 vi.mock("@/lib/plunder-plan/discord.server", () => ({ handlePlunderPlanDiscord: mocks.handle, openPlunderPlanModal: mocks.modal, plunderComponentNeedsModal: (id: string) => id.endsWith(":weekly") }));
 vi.mock("@/lib/discord/interaction-followup.server", () => ({ editDiscordOriginalInteraction: mocks.followup, editDiscordOriginalInteractionWithFiles: vi.fn() }));
+vi.mock("@/lib/discord/i18n", async (original) => ({
+  ...(await original<object>()),
+  getDiscordBotLocale: mocks.locale,
+}));
 import { POST } from "./route";
 const keys = nacl.sign.keyPair();
 const payload = { type: 2, id: "123456789012345678", application_id: "123456789012345679", token: "test-only", data: { name: "plunder-plan" } };
@@ -12,7 +16,13 @@ function signed(body: object, valid = true) {
   if (!valid) signature[0] ^= 1;
   return new Request("http://localhost/api/webhooks/discord/interactions", { method: "POST", body: text, headers: { "x-signature-ed25519": Buffer.from(signature).toString("hex"), "x-signature-timestamp": timestamp } });
 }
-beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("DISCORD_PUBLIC_KEY", Buffer.from(keys.publicKey).toString("hex")); vi.stubEnv("VERCEL", ""); mocks.followup.mockResolvedValue(true); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("DISCORD_PUBLIC_KEY", Buffer.from(keys.publicKey).toString("hex"));
+  vi.stubEnv("VERCEL", "");
+  mocks.followup.mockResolvedValue(true);
+  mocks.locale.mockResolvedValue("pt-BR");
+});
 afterEach(() => vi.unstubAllEnvs());
 describe("Plunder Plan signed dispatch", () => {
   it("rejects forged requests before any work", async () => {
@@ -22,6 +32,23 @@ describe("Plunder Plan signed dispatch", () => {
     mocks.handle.mockResolvedValue({ content: "Plunder Plan", components: [] });
     expect(await (await POST(signed(payload))).json()).toEqual({ type: 5, data: { flags: 64 } });
     await vi.waitFor(() => expect(mocks.followup).toHaveBeenCalledWith(expect.objectContaining({ ephemeral: true, suppressMentions: true, content: "Plunder Plan" })));
+  });
+
+  it("replies in the interaction locale when background delivery fails", async () => {
+    mocks.handle.mockRejectedValue(new Error("delivery failed"));
+    const body = {
+      ...payload,
+      locale: "pt-BR",
+      member: { user: { id: "123456789012345678" } },
+    };
+    await POST(signed(body));
+    await vi.waitFor(() =>
+      expect(mocks.followup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.stringContaining("Não foi possível salvar"),
+        }),
+      ),
+    );
   });
   it("opens a modal directly rather than deferring it", async () => {
     mocks.modal.mockResolvedValue({ type: 9, data: { title: "Plunder Plan" } });

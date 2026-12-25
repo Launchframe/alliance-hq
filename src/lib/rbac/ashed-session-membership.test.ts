@@ -89,4 +89,21 @@ describe("sessionHasConflictingAshedCredentialForHqUser", () => {
       sessionHasConflictingAshedCredentialForHqUser("sess-1", "hq-1"),
     ).resolves.toBe(true);
   });
+
+  it("uses the supplied executor so transaction reads stay snapshot-consistent", async () => {
+    vi.spyOn(sessionModule, "getAshedCredentialRecord").mockResolvedValue({
+      ashedUserId: "ashed-a",
+    } as never);
+    const txSelect = vi.fn().mockReturnValue(
+      chainSelectWithLimit([{ ashedUserId: "ashed-a" }]),
+    );
+
+    await expect(
+      sessionHasConflictingAshedCredentialForHqUser("sess-1", "hq-1", {
+        select: txSelect,
+      }),
+    ).resolves.toBe(false);
+    expect(txSelect).toHaveBeenCalled();
+    expect(selectMock).not.toHaveBeenCalled();
+  });
 });
