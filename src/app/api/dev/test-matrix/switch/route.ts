@@ -7,7 +7,7 @@ import { mintNextAuthSessionToken, nextAuthSessionCookieName } from "@/lib/auth/
 import { DEFAULT_APP_ID } from "@/lib/connectionString";
 import { encryptSecret } from "@/lib/crypto/encrypt";
 import { getDb, schema } from "@/lib/db";
-import { isDevOrPreviewEnvironment } from "@/lib/dev/env-guard";
+import { isTestMatrixSwitchEnabled } from "@/lib/dev/env-guard";
 import { findTestMatrixAccount, type TestMatrixAccount } from "@/lib/dev/test-matrix";
 import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/session";
 
@@ -117,7 +117,7 @@ async function attachFakeAshedCredential(
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  if (!isDevOrPreviewEnvironment()) {
+  if (!isTestMatrixSwitchEnabled()) {
     return notFound();
   }
 
@@ -210,7 +210,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
-  if (!isDevOrPreviewEnvironment()) {
+  if (!isTestMatrixSwitchEnabled()) {
     return notFound();
   }
 

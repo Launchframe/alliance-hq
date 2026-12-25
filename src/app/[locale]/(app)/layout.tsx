@@ -14,7 +14,7 @@ import {
   postgresErrorCode,
   resolveDatabaseErrorPresentation,
 } from "@/lib/db/error-message";
-import { isDevOrPreviewEnvironment } from "@/lib/dev/env-guard";
+import { isTestMatrixSwitchEnabled } from "@/lib/dev/env-guard";
 import { rethrowNavigationError } from "@/lib/navigation";
 import { getPageSessionState } from "@/lib/session";
 import { loadNavigationPreferences } from "@/lib/nav/preferences.server";
@@ -145,7 +145,7 @@ export default async function AppLayout({
         membershipAlliances={state.membershipAlliances}
         hasAllianceMemberLink={state.hasAllianceMemberLink}
         sessionPermissions={state.permissions}
-        devQuickSwitch={isDevOrPreviewEnvironment()}
+        devQuickSwitch={isTestMatrixSwitchEnabled()}
       >
         {children}
         </AshedShell>
