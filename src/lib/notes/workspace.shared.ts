@@ -57,14 +57,25 @@ export function workspaceOffset(raw: string | null, step: number): number {
   const value = Number(raw ?? 0);
   return Number.isSafeInteger(value) && value >= 0 && value <= 100_000 && value % step === 0 ? value : 0;
 }
-export function scopedWorkspaceLocation(location: string, saved: NoteWorkspaceState, scope: string): string {
+export function noteListCursorAccepted(cursor: NoteListCursor | null, scope: string, pagingKey: string | null): cursor is NoteListCursor {
+  return !!cursor && cursor.scope === scope && (!pagingKey || cursor.key === pagingKey);
+}
+
+export function activeNoteListCursorParam(raw: string | null, scope: string, pagingKey: string | null, fallback: string | null = null): string | null {
+  const parsed = parseNoteListCursorLenient(raw);
+  if (noteListCursorAccepted(parsed, scope, pagingKey)) return raw;
+  return fallback;
+}
+
+export function scopedWorkspaceLocation(location: string, saved: NoteWorkspaceState, scope: string, pagingKey: string | null = null): string {
   const url = new URL(location, "https://notes.invalid");
   if (!/^\/(?:(?:en-US|pt-BR)\/)?notes(?:\/|$)/.test(url.pathname)) return `${url.pathname}${url.search}${url.hash}`;
   const foreign = url.searchParams.has("workspaceScope") && url.searchParams.get("workspaceScope") !== scope;
   const reset = foreign ? Object.fromEntries(["cursor", "importCursor", "taskCursor", "noteTaskCursor", "draftCursor", "reviewCursor", "studioCursor", "studioOffset", "knowledgeCursor", "knowledgeOffset", "searchOffset", "searchRun", "messageOffset", "publicationCursor", "snapshotCursor"].map((key) => [key, null])) : {};
   const canonical: Record<string, string | null> = {};
   if (url.searchParams.has("import")) { if (!url.searchParams.has("chatLog")) canonical.chatLog = url.searchParams.get("import"); canonical.import = null; }
-  return workspaceStateLocation(url.pathname, url.search, readWorkspaceState(url.searchParams, saved, scope), scope, { ...reset, ...canonical }) + url.hash;
+  if (url.searchParams.has("cursor") && !noteListCursorAccepted(parseNoteListCursorLenient(url.searchParams.get("cursor")), scope, pagingKey)) canonical.cursor = null;
+  return workspaceStateLocation(url.pathname, url.search, readWorkspaceStateFromQuery(url.searchParams, saved, scope), scope, { ...reset, ...canonical }) + url.hash;
 }
 export function notesFocusKey(pathname: string, params: URLSearchParams): string {
   const draft = params.get("draft");

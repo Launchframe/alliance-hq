@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import type { KnowledgeWebActor } from "./access.server";
 import { KnowledgeAccessError, recheckKnowledgeActor } from "./resources.server";
+import { noteListCursorForPage, noteListPagingKey } from "./list-paging.server";
 import { noteWorkspaceStateSchema, workspacePreferenceWriteSchema, clampWorkspaceBoardsView, noteFilterFromWorkspace, parseNoteListCursorLenient, readWorkspaceStateFromQuery, type NoteListFilter, type NoteListCursor, type WorkspacePreferences } from "./workspace.shared";
 
 const preferences = schema.knowledgeWorkspacePreferences;
@@ -17,11 +18,14 @@ export function resolveWorkspaceListQuery(preferences: WorkspacePreferences, can
   preferences: WorkspacePreferences;
   filter: NoteListFilter;
   cursor: NoteListCursor | null;
+  pagingKey: string;
 } {
   const foreign = params.has("workspaceScope") && params.get("workspaceScope") !== preferences.scope;
   const state = clampWorkspaceBoardsView(readWorkspaceStateFromQuery(params, preferences.state, preferences.scope), canReadBoards);
-  const cursor = foreign ? null : parseNoteListCursorLenient(params.get("cursor"));
-  return { preferences: { ...preferences, state }, filter: noteFilterFromWorkspace(state), cursor };
+  const filter = noteFilterFromWorkspace(state);
+  const pagingKey = noteListPagingKey(filter);
+  const cursor = foreign ? null : noteListCursorForPage(parseNoteListCursorLenient(params.get("cursor")), preferences.scope, pagingKey);
+  return { preferences: { ...preferences, state }, filter, cursor, pagingKey };
 }
 
 export async function loadWorkspaceQuery(actor: KnowledgeWebActor, params: URLSearchParams) {

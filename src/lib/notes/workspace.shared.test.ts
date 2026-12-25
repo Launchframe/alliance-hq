@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createNotesNavigation } from "./navigation.shared";
-import { noteFieldsSchema, notePatchSchema, noteRouteId, noteTitle, notePriorityRank, normalizeNoteLabels, notesWorkspaceLocation, noteListFilterSchema, parseNoteListCursor, parseNoteListCursorLenient, noteWorkspaceStateSchema, readWorkspaceState, readWorkspaceStateFromQuery, clampWorkspaceBoardsView, workspaceStateLocation, workspacePreferenceWriteSchema, scopedWorkspaceLocation, readNoteListFilter } from "./workspace.shared";
+import { noteFieldsSchema, notePatchSchema, noteRouteId, noteTitle, notePriorityRank, normalizeNoteLabels, notesWorkspaceLocation, noteListFilterSchema, parseNoteListCursor, parseNoteListCursorLenient, activeNoteListCursorParam, noteWorkspaceStateSchema, readWorkspaceState, readWorkspaceStateFromQuery, clampWorkspaceBoardsView, workspaceStateLocation, workspacePreferenceWriteSchema, scopedWorkspaceLocation, readNoteListFilter } from "./workspace.shared";
 
 describe("guarded Notes navigation", () => {
   it("keeps the current view until unsaved changes are resolved", async () => {
@@ -125,6 +125,19 @@ describe("note list boundaries", () => {
     for (const value of ["{}", "stale", JSON.stringify({ ...cursor, rank: 9 })]) expect(parseNoteListCursorLenient(value)).toBeNull();
     expect(readWorkspaceStateFromQuery(new URLSearchParams("view=bogus&q=other"), saved, scope)).toEqual(saved);
     expect(readWorkspaceStateFromQuery(new URLSearchParams("view=shared"), saved, scope).view).toBe("shared");
+  });
+
+  it("strips unusable list cursors and malformed view params during scoped URL normalization", () => {
+    const scope = "alliance:author";
+    const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });
+    const pagingKey = "a".repeat(64);
+    const stale = JSON.stringify({ version: 1, scope, key: "b".repeat(64), id: "note-1", updatedAt: "2026-09-16T01:02:03.123456Z", rank: 0 });
+    const normalized = new URL(scopedWorkspaceLocation(`/notes?view=bogus&cursor=${encodeURIComponent(stale)}`, saved, scope, pagingKey), "https://notes.invalid");
+    expect(normalized.searchParams.get("view")).toBe("notebook");
+    expect(normalized.searchParams.has("cursor")).toBe(false);
+    expect(readWorkspaceStateFromQuery(normalized.searchParams, saved, scope)).toEqual(saved);
+    expect(activeNoteListCursorParam(stale, scope, pagingKey, null)).toBeNull();
+    expect(activeNoteListCursorParam(null, scope, pagingKey, "loaded")).toBe("loaded");
   });
 });
 

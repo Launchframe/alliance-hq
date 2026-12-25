@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { escapeLikePrefix } from "@/lib/admin/audit-query";
-import { knowledgeHash } from "@/lib/notes/mutations.server";
+import { noteListPagingKey } from "@/lib/notes/list-paging.server";
 import { isPlaceholderOnlySearchQuery } from "@/lib/notes/search.shared";
 import { nanoid } from "nanoid";
 
@@ -220,7 +220,7 @@ export async function listPerformanceNotePage(actor: KnowledgeActor, raw: NoteLi
   const filter = noteListFilterSchema.parse(raw);
   filter.q = redactIntakeText(filter.q); filter.label = redactIntakeText(filter.label);
   const scope = `${actor.allianceId}:${actor.hqUserId}`;
-  const key = knowledgeHash([filter.view, filter.q, filter.notebook, filter.source, filter.priority, filter.sort, ...(filter.label || filter.member ? [filter.label, filter.member] : [])]);
+  const key = noteListPagingKey(filter);
   if (cursor && cursor.scope !== scope) throw new KnowledgeAccessError("forbidden");
   if (cursor && cursor.key !== key) throw new KnowledgeAccessError("invalid");
   const n = schema.performanceNotes, r = schema.knowledgeResources;
@@ -251,7 +251,7 @@ export async function listPerformanceNotePage(actor: KnowledgeActor, raw: NoteLi
   const page = rows.slice(0, NOTE_LIST_PAGE_SIZE), counts = totals[0];
   if (backwards) page.reverse();
   const makeCursor = (row: typeof rows[number] | undefined, direction: "next" | "previous") => row ? JSON.stringify({ version: 1, scope, key, id: row.note.id, updatedAt: row.cursorTime, rank: Number(row.rank), direction } satisfies NoteListCursor) : null;
-  return { scope, filter, items: (await noteDtos(actor, page.map(readableNote))).map(noteSummary),
+  return { scope, filter, pagingKey: key, items: (await noteDtos(actor, page.map(readableNote))).map(noteSummary),
     counts: { notebook: Number(counts.notebook), inbox: Number(counts.inbox), shared: Number(counts.shared), archived: Number(counts.archived) }, notebooks: counts.notebooks ?? [],
     nextCursor: (backwards ? !!cursor : rows.length > NOTE_LIST_PAGE_SIZE) ? makeCursor(page.at(-1), "next") : null,
     previousCursor: (backwards ? rows.length > NOTE_LIST_PAGE_SIZE : !!cursor) ? makeCursor(page[0], "previous") : null };
