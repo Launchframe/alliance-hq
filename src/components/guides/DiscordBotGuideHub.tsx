@@ -30,6 +30,19 @@ export function DiscordBotGuideHub() {
         </p>
       </header>
 
+      <section className="rounded-xl border border-hq-accent/30 bg-hq-accent/10 p-5 sm:p-6">
+        <h2 className="text-lg font-medium">{t("hub.commandsGuideTitle")}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-hq-fg-muted">
+          {t("hub.commandsGuideBody")}
+        </p>
+        <Link
+          href="/guides/discord-bot/commands"
+          className="mt-4 inline-flex text-sm font-medium text-hq-accent hover:underline"
+        >
+          {t("hub.commandsGuideCta")}
+        </Link>
+      </section>
+
       <section className="rounded-xl border border-[#d4a017]/30 bg-[#d4a017]/10 p-5 sm:p-6">
         <p className="text-sm leading-relaxed text-hq-fg">
           {t.rich("hub.r5Callout", {

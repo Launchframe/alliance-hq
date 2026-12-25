@@ -1,6 +1,32 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Discord bot public guide", () => {
+  test("commands page loads without authentication", async ({ page }) => {
+    await page.goto("/guides/discord-bot/commands");
+
+    await expect(page).toHaveURL(/\/guides\/discord-bot\/commands/);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: /Use the Alliance HQ bot in Discord/i,
+      }),
+    ).toBeVisible();
+    await expect(page).not.toHaveURL(/\/auth/);
+
+    const signIn = page.getByRole("link", { name: /^Sign in$/i });
+    await expect(signIn).toBeVisible();
+    await expect(signIn).toHaveAttribute(
+      "href",
+      "/auth?callbackUrl=%2Fguides%2Fdiscord-bot%2Fcommands",
+    );
+  });
+
+  test("hub links to commands guide", async ({ page }) => {
+    await page.goto("/guides/discord-bot");
+    await page.getByRole("link", { name: /Discord bot commands guide/i }).click();
+    await expect(page).toHaveURL(/\/guides\/discord-bot\/commands$/);
+  });
+
   test("hub loads without authentication", async ({ page }) => {
     await page.goto("/guides/discord-bot");
 

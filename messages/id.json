@@ -3432,7 +3432,10 @@
         "r5Callout": "<link>Getting started for R5</link> — new alliance? Start with web-first or Discord-first setup before this checklist.",
         "rolePrompt": "What's your role in your alliance?",
         "subtitle": "Connect your alliance Discord server to Alliance HQ so members can report base VR, officers can run standings, and owners can turn on nightly posts.",
-        "title": "Discord bot setup guide"
+        "title": "Discord bot setup guide",
+        "commandsGuideTitle": "New to the bot?",
+        "commandsGuideBody": "See what the bot can do for you and link your Discord account — no server setup required.",
+        "commandsGuideCta": "Discord bot commands guide →"
       },
       "roles": {
         "link-only": {
@@ -3589,6 +3592,98 @@
           "title": "Wrong state server"
         }
       }
+    },
+    "discordBotHelp": {
+      "title": "Use the Alliance HQ bot in Discord",
+      "metaDescription": "Link your Discord account once, try starter slash commands, and see officer tools when you have R4+ permissions.",
+      "intro": "Link your Discord account once, and the bot knows who you are. Report your stats, check who's conducting the train, and, if you're an officer, record commendations and violations without leaving Discord.",
+      "stateA": {
+        "cardTitle": "Sign in to get started",
+        "cardBody": "Sign in to Alliance HQ to link your Discord account and see the commands for your role.",
+        "signInCta": "Sign in",
+        "officerHint": "Officers: sign in to see officer commands."
+      },
+      "stateB": {
+        "eyebrow": "Step 1",
+        "cardTitle": "Link your Discord account",
+        "cardBody": "Your Alliance HQ account isn't linked to Discord yet. Linking lets the bot recognize you when you use commands.",
+        "step1": "Select Link Discord bot.",
+        "step2": "Sign in to Discord if asked, then select Authorize.",
+        "step3": "You'll come back to this page and see Discord linked.",
+        "discordLinkAlt": "Prefer Discord? Run /link in your alliance server and open the link it gives you.",
+        "discordUnavailable": "Discord linking isn't available right now. Ask an officer for help.",
+        "signInToLinkCta": "Sign in to Alliance HQ to link Discord"
+      },
+      "stateBFinish": {
+        "finishCta": "Finish linking"
+      },
+      "stateC": {
+        "bannerPrefix": "Discord linked. The bot recognizes you as",
+        "bannerSuffix": ".",
+        "nameFallback": "your Alliance HQ account",
+        "linkedOn": "Linked on {date}",
+        "accountSettingsLink": "Manage or unlink in Account settings →",
+        "commanderReminder": "Next: run /link-commander in Discord and enter your player ID so commands like /vr know which commander is yours. Officers also need a linked commander for officer commands to recognize their rank."
+      },
+      "notices": {
+        "linked": "Discord linked."
+      },
+      "starter": {
+        "heading": "Try these first",
+        "intro": "Type / in any channel in your alliance server and pick a command.",
+        "commandColumn": "Command",
+        "descriptionColumn": "What it does",
+        "commands": {
+          "help": "Shows what to do next based on your setup, plus a link to the full guide. Only you see the reply.",
+          "who-is-conductor": "Shows today's train conductor (and VIP, if set). Add date:YYYY-MM-DD for another day.",
+          "what-is-my-vr": "Posts your current institute level in the channel.",
+          "vr": "Updates your institute level when you upgrade. Add level: or follow the prompt."
+        }
+      },
+      "officer": {
+        "heading": "Officer commands",
+        "introFredBot": "These commands are for R4+ officers and the alliance owner. Drafting stays private to you; the confirmation is posted to the channel when you submit.",
+        "introCurrent": "These commands are for R4+ officers and the alliance owner. Saved privately; only you see the reply.",
+        "prerequisite": "Officer commands check your linked commander's rank. If the bot says you're not an officer, run /link-commander first.",
+        "commendTitle": "Recognize one or more members.",
+        "commendBody": "Example: /commend names: Cookie, Andrew → enter what you're commending them for → review → submit. On Alliance HQ today the confirmation stays private to you.",
+        "violationTitle": "Record a violation for one or more members.",
+        "violationBody": "Example: /violation names: Cookie → enter what the violation is → review → submit. On Alliance HQ today the confirmation stays private to you.",
+        "chastiseTitle": "Same as /violation, delivered in FredBot's voice.",
+        "chastiseBody": "FredBot posts one of his confirmation lines in the channel, naming who submitted it, who it was for, and the reason.",
+        "draftingHeading": "How drafting works",
+        "draftingStep1": "Run the command with member names. Only you see the draft.",
+        "draftingStep2": "If a name matches more than one member, pick the right one.",
+        "draftingStep3": "Enter the reason.",
+        "draftingStep4": "Review, then submit. The confirmation is posted in the channel with the submitter, member(s), and reason.",
+        "privateNoteCurrent": "/note text: saves a private note. /vr-report shows top-25 VR standings (/vr-report teams:N or /takedown-teams for rally teams). /set-conductor name:, /train-is-ready, /who-is-away, and /set-time-off member: help run trains and track absences.",
+        "otherCommands": "Channel setup (owner/officer): /set-vr-report-channel, /set-train-channel, /set-seasonal-events-channel, /set-regular-events-channel, /set-r4-channel, /set-banking-channel, /set-profession-channel."
+      },
+      "lockdown": {
+        "heading": "Lockdown two-strike policy",
+        "forbidden": "During lockdown, these are not permitted: Digs, Drone excavations, Fireworks, Non-war rallies, Lucky gifts.",
+        "hours": "Anticipated lockdown hours (Server Time): 04:00–05:00, 12:00–13:00, 20:00–21:00.",
+        "followLeadership": "Always follow leadership announcements.",
+        "markLockdown": "When you record one of these five violations, mark whether it happened during lockdown.",
+        "strikes": "Strikes count across all five types together, within the current season only. They reset when the season changes.",
+        "noWaiver": "Every submitted qualifying violation counts. There is no waiver.",
+        "firstStrike": "First strike this season: friendly reminder.",
+        "secondStrike": "Second strike this season: FredBot recommends a 24-hour timeout."
+      },
+      "reference": {
+        "heading": "Full command reference",
+        "intro": "Aliases are shown as separate command names. Context menu Apps → Translate is not listed here.",
+        "categories": {
+          "linking": "Linking",
+          "stats": "Your stats",
+          "trainsEvents": "Trains & events",
+          "professions": "Professions",
+          "language": "Language",
+          "officers": "Officers (R4+)",
+          "ownerSetup": "Owner / setup"
+        }
+      },
+      "setupGuideLink": "Setting up the bot for your server? See the Discord bot setup guide →"
     },
     "gettingStarted": {
       "backToHome": "Alliance HQ home",

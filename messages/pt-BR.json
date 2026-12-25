@@ -6976,7 +6976,10 @@
         "prerequisitesBody": "• Você precisa de permissão para usar comandos de barra no servidor.\n• O R5 precisa da tag da aliança (somente letras, ex.: LFgo).\n• Quem vincular um personagem precisa do UID de jogador na tela de perfil do Last War.",
         "r5Callout": "<link>Primeiros passos para R5</link> — aliança nova? Comece pela configuração web ou Discord antes deste checklist.",
         "rolePrompt": "Qual é o seu papel na aliança?",
-        "pickRole": "Escolha um caminho — você pode trocar a qualquer momento."
+        "pickRole": "Escolha um caminho — você pode trocar a qualquer momento.",
+        "commandsGuideTitle": "Novo no bot?",
+        "commandsGuideBody": "Veja o que o bot pode fazer por você e vincule sua conta Discord — sem precisar configurar o servidor.",
+        "commandsGuideCta": "Guia de comandos do bot Discord →"
       },
       "roles": {
         "r5": {
@@ -7144,6 +7147,98 @@
           "caption": "Copie seu UID de jogador do perfil e confirme o nome do comandante no Discord."
         }
       }
+    },
+    "discordBotHelp": {
+      "title": "Use o bot Alliance HQ no Discord",
+      "metaDescription": "Vincule sua conta Discord uma vez, experimente comandos iniciais e veja ferramentas de oficial quando tiver permissão R4+.",
+      "intro": "Vincule sua conta Discord uma vez e o bot sabe quem você é. Informe suas estatísticas, veja quem conduz o trem e, se for oficial, registre elogios e violações sem sair do Discord.",
+      "stateA": {
+        "cardTitle": "Entre para começar",
+        "cardBody": "Entre no Alliance HQ para vincular sua conta Discord e ver os comandos do seu papel.",
+        "signInCta": "Entrar",
+        "officerHint": "Oficiais: entrem para ver os comandos de oficial."
+      },
+      "stateB": {
+        "eyebrow": "Passo 1",
+        "cardTitle": "Vincule sua conta Discord",
+        "cardBody": "Sua conta Alliance HQ ainda não está vinculada ao Discord. A vinculação permite que o bot reconheça você nos comandos.",
+        "step1": "Selecione Vincular bot Discord.",
+        "step2": "Entre no Discord se pedido e selecione Autorizar.",
+        "step3": "Você voltará a esta página e verá Discord vinculado.",
+        "discordLinkAlt": "Prefere o Discord? Use /link no servidor da aliança e abra o link enviado.",
+        "discordUnavailable": "A vinculação com Discord não está disponível agora. Peça ajuda a um oficial.",
+        "signInToLinkCta": "Entre no Alliance HQ para vincular o Discord"
+      },
+      "stateBFinish": {
+        "finishCta": "Concluir vinculação"
+      },
+      "stateC": {
+        "bannerPrefix": "Discord vinculado. O bot reconhece você como",
+        "bannerSuffix": ".",
+        "nameFallback": "sua conta Alliance HQ",
+        "linkedOn": "Vinculado em {date}",
+        "accountSettingsLink": "Gerenciar ou desvincular em Configurações da conta →",
+        "commanderReminder": "Próximo: use /link-commander no Discord e informe seu ID de jogador para que comandos como /vr saibam qual comandante é seu. Oficiais também precisam de um comandante vinculado para o bot reconhecer o cargo."
+      },
+      "notices": {
+        "linked": "Discord vinculado."
+      },
+      "starter": {
+        "heading": "Experimente primeiro",
+        "intro": "Digite / em qualquer canal do servidor da aliança e escolha um comando.",
+        "commandColumn": "Comando",
+        "descriptionColumn": "O que faz",
+        "commands": {
+          "help": "Mostra o próximo passo conforme sua configuração, com link para o guia completo. Só você vê a resposta.",
+          "who-is-conductor": "Mostra o condutor do trem de hoje (e VIP, se houver). Use date:AAAA-MM-DD para outro dia.",
+          "what-is-my-vr": "Publica seu nível do instituto no canal.",
+          "vr": "Atualiza seu nível do instituto quando você evolui. Use level: ou siga o prompt."
+        }
+      },
+      "officer": {
+        "heading": "Comandos de oficial",
+        "introFredBot": "Estes comandos são para oficiais R4+ e o dono da aliança. O rascunho fica privado; a confirmação é publicada no canal ao enviar.",
+        "introCurrent": "Estes comandos são para oficiais R4+ e o dono da aliança. Salvo em privado; só você vê a resposta.",
+        "prerequisite": "Os comandos de oficial verificam o cargo do comandante vinculado. Se o bot disser que você não é oficial, use /link-commander primeiro.",
+        "commendTitle": "Reconheça um ou mais membros.",
+        "commendBody": "Exemplo: /commend names: Cookie, Andrew → informe o motivo do elogio → revise → envie. Hoje no Alliance HQ a confirmação permanece privada.",
+        "violationTitle": "Registre uma violação para um ou mais membros.",
+        "violationBody": "Exemplo: /violation names: Cookie → informe a violação → revise → envie. Hoje no Alliance HQ a confirmação permanece privada.",
+        "chastiseTitle": "Igual a /violation, na voz do FredBot.",
+        "chastiseBody": "O FredBot publica uma linha de confirmação no canal, com quem enviou, para quem foi e o motivo.",
+        "draftingHeading": "Como funciona o rascunho",
+        "draftingStep1": "Execute o comando com os nomes. Só você vê o rascunho.",
+        "draftingStep2": "Se um nome coincidir com mais de um membro, escolha o certo.",
+        "draftingStep3": "Informe o motivo.",
+        "draftingStep4": "Revise e envie. A confirmação é publicada no canal com autor, membro(s) e motivo.",
+        "privateNoteCurrent": "/note text: salva uma nota privada. /vr-report mostra o top 25 de VR (/vr-report teams:N ou /takedown-teams para equipes de rally). /set-conductor name:, /train-is-ready, /who-is-away e /set-time-off member: ajudam a operar trens e ausências.",
+        "otherCommands": "Configuração de canais (dono/oficial): /set-vr-report-channel, /set-train-channel, /set-seasonal-events-channel, /set-regular-events-channel, /set-r4-channel, /set-banking-channel, /set-profession-channel."
+      },
+      "lockdown": {
+        "heading": "Política de duas advertências no lockdown",
+        "forbidden": "Durante o lockdown, não são permitidos: Escavações, Escavações de drone, Fogos de artifício, Rally fora de guerra, Presentes da sorte.",
+        "hours": "Horários previstos de lockdown (horário do servidor): 04:00–05:00, 12:00–13:00, 20:00–21:00.",
+        "followLeadership": "Sempre siga os anúncios da liderança.",
+        "markLockdown": "Ao registrar uma dessas cinco violações, marque se ocorreu durante o lockdown.",
+        "strikes": "As advertências contam juntas nos cinco tipos, apenas na temporada atual. Zeram quando a temporada muda.",
+        "noWaiver": "Toda violação qualificada enviada conta. Não há isenção.",
+        "firstStrike": "Primeira advertência na temporada: lembrete amigável.",
+        "secondStrike": "Segunda advertência na temporada: FredBot recomenda timeout de 24 horas."
+      },
+      "reference": {
+        "heading": "Referência completa de comandos",
+        "intro": "Aliases aparecem como nomes separados. O menu de contexto Apps → Traduzir não está listado aqui.",
+        "categories": {
+          "linking": "Vinculação",
+          "stats": "Suas estatísticas",
+          "trainsEvents": "Trens e eventos",
+          "professions": "Profissões",
+          "language": "Idioma",
+          "officers": "Oficiais (R4+)",
+          "ownerSetup": "Dono / configuração"
+        }
+      },
+      "setupGuideLink": "Configurando o bot no seu servidor? Veja o guia de configuração do bot Discord →"
     },
     "bankLifecycle": {
       "hub": {
