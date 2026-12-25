@@ -8,7 +8,12 @@ import { getAshedAllianceIdIfLinked } from "@/lib/alliance/ashed-write-guard";
 import type { ParsedConnection } from "@/lib/connectionString";
 import { getDb, schema } from "@/lib/db";
 import { formatAshedMemberRankValue } from "@/lib/members/alliance-rank";
-import { syncMemberNameToAshed } from "@/lib/members/member-name-sync.server";
+import {
+  createRemoteMemberForRosterCommit,
+  resolveRosterCommitAshedContext,
+  retireRemoteMembersForRosterCommit,
+  syncRosterMemberUpdateToAshed,
+} from "@/lib/members/roster-commit-ashed.server";
 import {
   appendMemberGameLevelEventIfChanged,
   appendCommanderPowerLevelEventIfChanged,
@@ -192,6 +197,11 @@ export async function commitRosterImport(
   const db = getDb();
   const now = new Date();
   const linkedAshedId = await getAshedAllianceIdIfLinked(input.allianceId);
+  const ashedContext = await resolveRosterCommitAshedContext({
+    allianceId: input.allianceId,
+    linkedAshedAllianceId: linkedAshedId,
+    sessionConnection: input.ashedConnection,
+  });
   const ashedAllianceId =
     linkedAshedId ?? nativeRosterAshedAllianceId(input.allianceId);
   const eventSource = input.source ?? "roster_import";
@@ -254,6 +264,10 @@ export async function commitRosterImport(
         })
         .where(eq(schema.allianceMembers.id, existing.id));
 
+      const rankChanged =
+        existing.allianceRank !== row.allianceRank ||
+        (existing.allianceRankTitle ?? null) !== (row.allianceRankTitle?.trim() || null);
+
       if (
         await appendRankEventIfChanged({
           allianceId: input.allianceId,
@@ -282,20 +296,19 @@ export async function commitRosterImport(
       });
 
       if (
-        nameChanged &&
-        linkedAshedId &&
-        input.ashedConnection &&
-        existing.ashedMemberId
+        ashedContext &&
+        existing.ashedAllianceId === ashedContext.linkedAshedAllianceId
       ) {
-        try {
-          await syncMemberNameToAshed(
-            input.ashedConnection,
-            existing.ashedMemberId,
-            name,
-          );
-        } catch (error) {
-          console.error("[roster-commit] Ashed name sync failed", error);
-        }
+        await syncRosterMemberUpdateToAshed({
+          context: ashedContext,
+          ashedMemberId: existing.ashedMemberId,
+          currentName: name,
+          previousNames: nextPreviousNames,
+          nameChanged,
+          rankChanged,
+          allianceRank: row.allianceRank,
+          allianceRankTitle: row.allianceRankTitle,
+        });
       }
 
       await syncCommanderFromAllianceMember({
@@ -311,7 +324,15 @@ export async function commitRosterImport(
       continue;
     }
 
-    const ashedMemberId = nanoid(16);
+    let ashedMemberId = nanoid(16);
+    if (ashedContext) {
+      ashedMemberId = await createRemoteMemberForRosterCommit({
+        context: ashedContext,
+        currentName: name,
+        allianceRank: row.allianceRank,
+        allianceRankTitle: row.allianceRankTitle,
+      });
+    }
     touchedMemberIds.add(ashedMemberId);
 
     await db.insert(schema.allianceMembers).values({
@@ -400,6 +421,30 @@ export async function commitRosterImport(
       .filter((id) => !touchedMemberIds.has(id));
 
     if (toInactivate.length > 0) {
+      if (ashedContext) {
+        const remoteIds = (
+          await db
+            .select({
+              ashedMemberId: schema.allianceMembers.ashedMemberId,
+              ashedAllianceId: schema.allianceMembers.ashedAllianceId,
+            })
+            .from(schema.allianceMembers)
+            .where(
+              and(
+                eq(schema.allianceMembers.allianceId, input.allianceId),
+                inArray(schema.allianceMembers.ashedMemberId, toInactivate),
+              ),
+            )
+        )
+          .filter((row) => row.ashedAllianceId === ashedContext.linkedAshedAllianceId)
+          .map((row) => row.ashedMemberId);
+        if (remoteIds.length > 0) {
+          await retireRemoteMembersForRosterCommit({
+            context: ashedContext,
+            ashedMemberIds: remoteIds,
+          });
+        }
+      }
       await db
         .update(schema.allianceMembers)
         .set({ status: "former", updatedAt: now })

@@ -3,43 +3,65 @@ import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
-import { forwardJson } from "@/lib/bff/session";
+import { base44Json } from "@/lib/base44/fetch";
 import type { ParsedConnection } from "@/lib/connectionString";
 import { getDb, schema } from "@/lib/db";
 import {
   hasDisciplineUpsertKey,
   parseAshedDisciplineRecord,
+  readAshedDisciplineMemberId,
   shouldSkipAshedUpsertForManualRow,
 } from "@/lib/members/member-discipline.shared";
 
 type AshedRecord = Record<string, unknown>;
+
+export class MemberDisciplineAshedFetchError extends Error {
+  constructor(
+    readonly entity: string,
+    readonly memberId: string,
+    readonly status?: number,
+  ) {
+    super(
+      status != null
+        ? `Failed to load ${entity} from Ashed (HTTP ${status}).`
+        : `Failed to load ${entity} from Ashed.`,
+    );
+    this.name = "MemberDisciplineAshedFetchError";
+  }
+}
 
 async function fetchAshedEntityList(
   connection: ParsedConnection,
   entity: string,
   memberId: string,
 ): Promise<AshedRecord[]> {
+  const path = `/entities/${entity}?q=${encodeURIComponent(
+    JSON.stringify({ member_id: memberId }),
+  )}`;
   try {
-    const query = new URLSearchParams({ member_id: memberId });
-    const upstream = await forwardJson(
-      connection,
-      `/entities/${entity}?${query.toString()}`,
-      { method: "GET" },
-    );
-    if (!upstream.ok) return [];
-    const body = (await upstream.json()) as unknown;
-    if (Array.isArray(body)) return body as AshedRecord[];
-    if (
-      body &&
-      typeof body === "object" &&
-      Array.isArray((body as AshedRecord).items)
-    ) {
-      return (body as AshedRecord).items as AshedRecord[];
+    const body = await base44Json<unknown>(connection, path, { method: "GET" });
+    const rows = normalizeAshedEntityList(body);
+    return rows.filter((row) => readAshedDisciplineMemberId(row) === memberId);
+  } catch (error) {
+    let status: number | undefined;
+    if (error instanceof Error) {
+      const match = error.message.match(/failed \((\d+)\)/);
+      status = match ? Number(match[1]) : undefined;
     }
-    return [];
-  } catch {
-    return [];
+    throw new MemberDisciplineAshedFetchError(entity, memberId, status);
   }
+}
+
+function normalizeAshedEntityList(body: unknown): AshedRecord[] {
+  if (Array.isArray(body)) return body as AshedRecord[];
+  if (
+    body &&
+    typeof body === "object" &&
+    Array.isArray((body as AshedRecord).items)
+  ) {
+    return (body as AshedRecord).items as AshedRecord[];
+  }
+  return [];
 }
 
 async function upsertCommendationRow(input: {

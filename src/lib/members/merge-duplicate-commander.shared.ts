@@ -5,6 +5,7 @@ export const MERGE_DUPLICATE_ERROR_CODES = [
   "conflicting_links",
   "conflicting_profession",
   "ashed_connection_required",
+  "ashed_retire_failed",
 ] as const;
 
 export type MergeDuplicateErrorCode = (typeof MERGE_DUPLICATE_ERROR_CODES)[number];
@@ -19,6 +20,7 @@ export function mergeDuplicateErrorKey(
   | "conflictingLinks"
   | "conflictingProfession"
   | "ashedConnectionRequired"
+  | "ashedRetireFailed"
   | "generic" {
   switch (code) {
     case "same_member":
@@ -33,6 +35,8 @@ export function mergeDuplicateErrorKey(
       return "conflictingProfession";
     case "ashed_connection_required":
       return "ashedConnectionRequired";
+    case "ashed_retire_failed":
+      return "ashedRetireFailed";
     case "generic":
       return "generic";
     default: {

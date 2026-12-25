@@ -9,7 +9,10 @@ import { base44ListMembers } from "@/lib/base44/fetch";
 import { buildConnectHref } from "@/lib/connect/connect-return-path.shared";
 import type { ParsedConnection } from "@/lib/connectionString";
 import { getDb, schema } from "@/lib/db";
-import { createAshedMember } from "@/lib/members/ashed-member-write.server";
+import {
+  createAshedMember,
+  markAshedMemberFormer,
+} from "@/lib/members/ashed-member-write.server";
 import { syncCommanderFromAllianceMember } from "@/lib/members/commander-identity.server";
 import { syncMemberNameToAshed } from "@/lib/members/member-name-sync.server";
 import { withScoreboardMemberCreateLock } from "@/lib/members/scoreboard-member-create-lock.server";
@@ -672,6 +675,7 @@ export async function createScoreboardMembersFromReview(input: {
           (await findHqMemberIdByNormalizedName(db, input.allianceId, key)) ??
           undefined;
         let createdNow = false;
+        let createdRemoteAshedId: string | null = null;
 
         if (!ashedMemberId) {
           if (linkedAshedId && connection) {
@@ -683,6 +687,7 @@ export async function createScoreboardMembersFromReview(input: {
                 ashedAllianceId: linkedAshedId,
                 currentName: group.confirmedName,
               });
+              createdRemoteAshedId = ashedMemberId;
               ashedIdByName.set(key, ashedMemberId);
             }
           } else {
@@ -691,7 +696,8 @@ export async function createScoreboardMembersFromReview(input: {
           createdNow = true;
         }
 
-        await db.transaction(async (tx) => {
+        try {
+          await db.transaction(async (tx) => {
           const existingId = await findHqMemberIdByNormalizedName(
             tx,
             input.allianceId,
@@ -753,6 +759,22 @@ export async function createScoreboardMembersFromReview(input: {
             });
           }
         });
+        } catch (error) {
+          if (createdRemoteAshedId && connection) {
+            try {
+              await markAshedMemberFormer({
+                connection,
+                ashedMemberId: createdRemoteAshedId,
+              });
+            } catch (retireError) {
+              console.error(
+                "[scoreboard-member-actions] failed to retire orphan Ashed member",
+                retireError,
+              );
+            }
+          }
+          throw error;
+        }
       },
     );
   }

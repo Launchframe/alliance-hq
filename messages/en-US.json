@@ -3675,6 +3675,7 @@
         "conflictingLinks": "Both members are linked to different accounts, so they can't be merged.",
         "conflictingProfession": "These members have different professions, so they can't be merged.",
         "ashedConnectionRequired": "Reconnect Ashed before merging — without a working alliance Ashed connection, the next roster sync can bring the duplicate back.",
+        "ashedRetireFailed": "Could not retire the duplicate on Ashed. Fix the bot credential and try again before syncing the roster.",
         "generic": "Couldn't merge these members. Try again."
       }
     }

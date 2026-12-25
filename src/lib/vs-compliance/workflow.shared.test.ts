@@ -15,9 +15,10 @@ describe("durable compliance workflow decisions", () => {
   it("does not overwrite a newer upstream promotion or an unknown rank", () => {
     for (const rank of [4, 5, null]) expect(planComplianceMirror({ kind: "demote", expectedRank: 3, targetRank: 2 }, { rank, status: "active" })).toBe("conflict");
   });
-  it("requires verified upstream departure rather than assuming a remote removal contract", () => {
-    expect(planComplianceMirror({ kind: "remove", expectedRank: 1, targetRank: null }, { rank: 1, status: "active" })).toBe("conflict");
+  it("writes upstream former status when HQ already removed the member", () => {
+    expect(planComplianceMirror({ kind: "remove", expectedRank: 1, targetRank: null }, { rank: 1, status: "active" })).toBe("write_former");
     expect(planComplianceMirror({ kind: "remove", expectedRank: 1, targetRank: null }, { rank: 1, status: "former" })).toBe("verified");
+    expect(planComplianceMirror({ kind: "remove", expectedRank: 1, targetRank: null }, { rank: 1, status: "kicked" })).toBe("conflict");
   });
   it("validates durable request identity, opaque fingerprint and private waiver reason", () => {
     expect(validateComplianceCommand({ requestId: "request-12345", confirmationBasis: "a".repeat(64), reason: "  officer waiver  " }, true).reason).toBe("officer waiver");

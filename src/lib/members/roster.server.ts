@@ -9,6 +9,7 @@ import type { ParsedConnection } from "@/lib/connectionString";
 import { getDb, schema } from "@/lib/db";
 import type { AllianceMember } from "@/lib/db/schema";
 import type { AshedMemberRecord } from "@/lib/members/ashed-member-record";
+import { parseAshedTimestamp } from "@/lib/members/ashed-timestamp.shared";
 import { formatAshedMemberRankValue } from "@/lib/members/alliance-rank";
 import { ashedMemberRecordToCommanderStats } from "@/lib/commanders/commander-ashed-stats.shared";
 import { seedMemberStatHistoriesFromAshed } from "@/lib/members/member-stat-history.server";
@@ -485,12 +486,6 @@ async function syncCurrentRankPoolGenerations(hqAllianceId: string): Promise<voi
     "@/lib/trains/pool-rank-eligibility.server"
   );
   await syncRankEligibilityForCurrentGenerations(hqAllianceId);
-}
-
-function parseAshedTimestamp(value: string | null | undefined): Date | null {
-  if (!value?.trim()) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 export async function getAllianceRosterLastSyncedAt(

@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import { getDb, schema } from "@/lib/db";
 import { appApiUrl, authHeaders } from "@/lib/base44/fetch";
 import { formatAshedMemberRankValue, readAshedMemberAllianceRank } from "@/lib/members/alliance-rank";
+import { ASHED_MEMBER_FORMER_STATUS } from "@/lib/members/ashed-member-write.server";
 import { resolveExcusedConnection, type ExcusedConnection } from "@/lib/time-off/excused-transport.server";
 import { lockCompliance } from "./evidence.server";
 import { getServerCalendarDate } from "@/lib/trains/game-time";
@@ -55,10 +56,14 @@ export async function syncComplianceAction(allianceId: string, actionId: string)
     else {
       const remote = await readRemoteMember(context, claimed.memberId);
       const plan = planComplianceMirror(claimed, remote);
-      if (plan === "write_rank") {
+      if (plan === "write_rank" || plan === "write_former") {
         const [lease] = await getDb().select({ token: schema.vsComplianceSyncJobs.leaseToken, expiry: schema.vsComplianceSyncJobs.leaseExpiresAt }).from(schema.vsComplianceSyncJobs).where(and(eq(schema.vsComplianceSyncJobs.allianceId, allianceId), eq(schema.vsComplianceSyncJobs.actionId, actionId)));
         if (lease?.token !== leaseToken || !lease.expiry || lease.expiry.getTime() - Date.now() < 30_000) throw new Error("failed");
-        const response = await fetch(appApiUrl(context.connection, `/entities/Member/${encodeURIComponent(claimed.memberId)}`), { method: "PUT", headers: { ...authHeaders(context.connection), "Content-Type": "application/json" }, body: JSON.stringify({ rank: formatAshedMemberRankValue(claimed.targetRank!) }), signal: AbortSignal.timeout(10_000), cache: "no-store" });
+        const body =
+          plan === "write_former"
+            ? { status: ASHED_MEMBER_FORMER_STATUS }
+            : { rank: formatAshedMemberRankValue(claimed.targetRank!) };
+        const response = await fetch(appApiUrl(context.connection, `/entities/Member/${encodeURIComponent(claimed.memberId)}`), { method: "PUT", headers: { ...authHeaders(context.connection), "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000), cache: "no-store" });
         if (!response.ok) throw new Error("failed");
         if (planComplianceMirror(claimed, await readRemoteMember(context, claimed.memberId)) !== "verified") throw new Error("failed");
         status = "synced";

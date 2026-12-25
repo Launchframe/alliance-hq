@@ -21,6 +21,16 @@ function readString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+export function readAshedDisciplineMemberId(
+  record: Record<string, unknown>,
+): string | null {
+  return (
+    readString(record.member_id) ??
+    readString(record.memberId) ??
+    null
+  );
+}
+
 function readAshedId(record: Record<string, unknown>): string | null {
   return (
     readString(record.id) ??

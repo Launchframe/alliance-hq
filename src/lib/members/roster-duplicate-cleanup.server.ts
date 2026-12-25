@@ -136,10 +136,6 @@ export async function mergeRosterDuplicates(input: {
       result.failed.push({ ashedMemberId, name, code: merged.code });
       continue;
     }
-    if (merged.summary.ashedRetireFailed) {
-      result.failed.push({ ashedMemberId, name, code: "ashed_retire_failed" });
-      continue;
-    }
     result.merged.push({ ashedMemberId, name });
   }
 

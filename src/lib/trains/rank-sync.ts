@@ -75,6 +75,21 @@ export async function confirmMemberRank(
     .limit(1);
   const previousRank = existingMember?.allianceRank ?? null;
 
+  try {
+    await syncMemberRankToAshed(
+      input.connection,
+      input.ashedMemberId,
+      input.allianceRank,
+      input.allianceRankTitle,
+    );
+  } catch (error) {
+    throw new Error(
+      `Ashed rank sync failed; alliance roster rank was not updated: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`,
+    );
+  }
+
   await db.insert(schema.memberAllianceRankEvents).values({
     id: eventId,
     allianceId: input.allianceId,
@@ -85,31 +100,15 @@ export async function confirmMemberRank(
     effectiveDate: input.effectiveDate,
     source: input.source,
     recordedByHqUserId: input.recordedByHqUserId ?? null,
+    ashedSyncedAt: new Date(),
   });
 
-  try {
-    await syncMemberRankToAshed(
-      input.connection,
-      input.ashedMemberId,
-      input.allianceRank,
-      input.allianceRankTitle,
-    );
-    await db
-      .update(schema.memberAllianceRankEvents)
-      .set({ ashedSyncedAt: new Date() })
-      .where(eq(schema.memberAllianceRankEvents.id, eventId));
-
-    await setAllianceMemberRank({
-      hqAllianceId: input.allianceId,
-      ashedMemberId: input.ashedMemberId,
-      allianceRank: input.allianceRank,
-      allianceRankTitle: input.allianceRankTitle,
-    });
-  } catch (error) {
-    throw new Error(
-      `Rank saved in HQ but Ashed sync failed: ${error instanceof Error ? error.message : "unknown error"}`,
-    );
-  }
+  await setAllianceMemberRank({
+    hqAllianceId: input.allianceId,
+    ashedMemberId: input.ashedMemberId,
+    allianceRank: input.allianceRank,
+    allianceRankTitle: input.allianceRankTitle,
+  });
 
   try {
     const { evaluateMemberRoleNudgesOnRankChange } = await import(

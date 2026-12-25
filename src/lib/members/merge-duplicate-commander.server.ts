@@ -27,7 +27,6 @@ export type MergeDuplicateSummary = {
   newName: string;
   oldName: string;
   historyCount: number;
-  ashedRetireFailed?: boolean;
 };
 
 export type MergeDuplicateResult =
@@ -1294,27 +1293,28 @@ async function mergeDuplicateCommanderWithinLock(
       if (!connection) {
         return { ok: false, code: "ashed_connection_required" };
       }
+      try {
+        await markAshedMemberFormer({
+          connection,
+          ashedMemberId: input.duplicateAshedMemberId,
+        });
+      } catch (error) {
+        console.error(
+          `[merge-duplicate] Ashed retire failed for alliance ${input.allianceId}: ${
+            error instanceof Error ? error.message : "unknown"
+          }`,
+        );
+        return { ok: false, code: "ashed_retire_failed" };
+      }
     }
   }
 
   const result = await getDb().transaction((tx) => runMerge(tx, input));
   if (!result.ok) return result;
 
-  const ashedOk = await syncMergeToAshed(input);
+  await syncMergeToAshed(input);
   const { pruneFormerMembersFromOpenPools } = await import("@/lib/trains/pool");
   await pruneFormerMembersFromOpenPools(input.allianceId);
-  if (
-    ashedAllianceId &&
-    !isSyntheticNativeAshedAllianceId(ashedAllianceId) &&
-    !ashedOk
-  ) {
-    // Local merge already committed — warn so officers do not refresh roster
-    // (Ashed still lists the duplicate as active and sync would revive it).
-    return {
-      ok: true,
-      summary: { ...result.summary, ashedRetireFailed: true },
-    };
-  }
   return result;
 }
 

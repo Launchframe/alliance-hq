@@ -26,8 +26,12 @@ export function resolveComplianceJoin(currentStints: readonly string[], joinDate
   return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
 }
 
-export function planComplianceMirror(action: { kind: string; expectedRank: number | null; targetRank: number | null }, remote: { rank: number | null; status: string }): "verified" | "write_rank" | "conflict" {
-  if (action.kind === "remove") return remote.status === "former" ? "verified" : "conflict";
+export function planComplianceMirror(action: { kind: string; expectedRank: number | null; targetRank: number | null }, remote: { rank: number | null; status: string }): "verified" | "write_rank" | "write_former" | "conflict" {
+  if (action.kind === "remove") {
+    if (remote.status === "former") return "verified";
+    if (remote.status === "active") return "write_former";
+    return "conflict";
+  }
   if (remote.status !== "active" || remote.rank === null || remote.rank === 5) return "conflict";
   if (remote.rank === action.targetRank) return "verified";
   return remote.rank === action.expectedRank ? "write_rank" : "conflict";

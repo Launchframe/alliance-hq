@@ -3621,6 +3621,7 @@
         "conflictingLinks": "Os dois membros estão vinculados a contas diferentes, então não podem ser mesclados.",
         "conflictingProfession": "Esses membros têm profissões diferentes, então não podem ser mesclados.",
         "ashedConnectionRequired": "Reconecte o Ashed antes de mesclar — sem uma conexão Ashed da aliança funcionando, a próxima sincronização do roster pode trazer o duplicado de volta.",
+        "ashedRetireFailed": "Não foi possível aposentar o duplicado no Ashed. Corrija a credencial do bot e tente novamente antes de sincronizar o roster.",
         "generic": "Não foi possível mesclar esses membros. Tente novamente."
       }
     }

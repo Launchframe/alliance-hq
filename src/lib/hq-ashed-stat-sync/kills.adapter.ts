@@ -12,6 +12,7 @@ import {
 import { PROTECTED_HQ_STAT_SOURCES } from "@/lib/hq-ashed-stat-sync/policy";
 import { resolveRestoreTotalAfterDiscardEvent } from "@/lib/hq-ashed-stat-sync/revert.shared";
 import type { StatSyncAdapter } from "@/lib/hq-ashed-stat-sync/types";
+import { getServerCalendarDate } from "@/lib/trains/game-time";
 import {
   getCommanderKillsState,
   upsertCommanderKills,
@@ -47,7 +48,7 @@ export const killsStatSyncAdapter: StatSyncAdapter = {
   },
 
   async putToAshed(connection: ParsedConnection, ashedMemberId, total) {
-    const recorded_date = new Date().toISOString().slice(0, 10);
+    const recorded_date = getServerCalendarDate();
     await base44Json(connection, `/entities/Member/${ashedMemberId}`, {
       method: "PUT",
       body: JSON.stringify({
