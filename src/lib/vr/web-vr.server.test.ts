@@ -449,6 +449,30 @@ describe("handleWebVrCommand", () => {
     });
   });
 
+  it("includes the Faction War Rank bonus in the set_vr success message", async () => {
+    vi.mocked(resolveVrSeasonContext).mockResolvedValue({
+      seasonKey: "6",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      priorSeason: null,
+      vrSandboxActive: false,
+    });
+    vi.mocked(getCommanderByAshedMemberId).mockResolvedValue({
+      commanderId: "cmd-1",
+      weeklyPassActive: true,
+      warRankVrBonus: 500,
+    } as never);
+
+    const result = await handleWebVrCommand(
+      baseInput({ explicitInstituteLevel: 1 }),
+    );
+
+    expect(result).toMatchObject({
+      status: "set_vr",
+      message: expect.stringMatching(/effective VR 1000/),
+    });
+  });
+
   it("allows VR updates in sandbox mode during post-season", async () => {
     vi.mocked(resolveVrSeasonContext).mockResolvedValue({
       seasonKey: "sandbox:abc",
@@ -532,6 +556,47 @@ describe("loadMyVrForUser", () => {
       instituteLevel: 5,
       commanderName: "Tester",
       weeklyPassActive: false,
+      warRankVrBonus: 0,
+    });
+  });
+
+  it("adds the weekly pass and Faction War Rank bonus to effective VR", async () => {
+    vi.mocked(resolveVrSeasonContext).mockResolvedValue({
+      seasonKey: "6",
+      isPostSeason: false,
+      vrUpdatesLocked: false,
+      priorSeason: null,
+      vrSandboxActive: false,
+    });
+    vi.mocked(getCommanderByAshedMemberId).mockResolvedValue({
+      commanderId: "cmd-1",
+      weeklyPassActive: true,
+      warRankVrBonus: 500,
+    } as never);
+
+    const payload = await loadMyVrForUser({
+      allianceId: "alliance-1",
+      hqUserId: "hq-1",
+    });
+    expect(payload).toMatchObject({
+      currentVr: 500,
+      effectiveVr: 1250,
+      weeklyPassActive: true,
+      warRankVrBonus: 500,
+    });
+  });
+
+  it("defaults the weekly pass on when the commander row is missing", async () => {
+    vi.mocked(getCommanderByAshedMemberId).mockResolvedValue(null);
+
+    const payload = await loadMyVrForUser({
+      allianceId: "alliance-1",
+      hqUserId: "hq-1",
+    });
+    expect(payload).toMatchObject({
+      effectiveVr: 750,
+      weeklyPassActive: true,
+      warRankVrBonus: 0,
     });
   });
 });

@@ -8,7 +8,12 @@ import { peerMaxExcludingMember } from "@/lib/vr/anomaly";
 import { processVrCommand, processVrConfirmation } from "@/lib/vr/command";
 import { computeVrPercentile } from "@/lib/vr/percentile";
 import type { MyVrPayload, MyVrPostResponse } from "@/lib/vr/my-vr.shared";
-import { effectiveBaseVr, WEEKLY_PASS_BOOST } from "@/lib/vr/effective-vr.shared";
+import {
+  DEFAULT_WEEKLY_PASS_ACTIVE,
+  effectiveBaseVr,
+  WAR_RANK_VR_BONUS_MAX,
+  WEEKLY_PASS_BOOST,
+} from "@/lib/vr/effective-vr.shared";
 import { auditWebVrCommand } from "@/lib/vr/web-vr-audit.server";
 import { vrSeasonLockedMessage } from "@/lib/vr/vr-season-lock.shared";
 import { loadVrProgressChartPayload } from "@/lib/vr/load-progress-chart";
@@ -47,7 +52,9 @@ async function vrSetSuccessMessage(input: {
   const level = instituteLevelForBaseVr(input.seasonKey, input.baseVr) ?? "?";
   const effectiveVr = effectiveBaseVr(
     input.baseVr,
-    commander?.weeklyPassActive ?? false,
+    commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE,
+    commander?.warRankVrBonus ?? 0,
+    input.seasonKey,
   );
   return input.translate("vr.success", { level, effectiveVr });
 }
@@ -105,7 +112,8 @@ export async function loadMyVrForUser(input: {
       ? coerceInstituteLevelFromBaseVr(season.seasonKey, currentVr)
       : null);
 
-  const passActive = commander?.weeklyPassActive ?? false;
+  const passActive = commander?.weeklyPassActive ?? DEFAULT_WEEKLY_PASS_ACTIVE;
+  const warRankVrBonus = commander?.warRankVrBonus ?? 0;
 
   return {
     seasonKey: season.seasonKey,
@@ -118,12 +126,19 @@ export async function loadMyVrForUser(input: {
     instituteLevel,
     effectiveVr:
       currentVr != null && currentVr > 0
-        ? effectiveBaseVr(currentVr, passActive)
+        ? effectiveBaseVr(
+            currentVr,
+            passActive,
+            warRankVrBonus,
+            season.seasonKey,
+          )
         : null,
     weeklyPassBoost: WEEKLY_PASS_BOOST,
     updatedAt: seasonRow?.updatedAt.toISOString() ?? null,
     commanderName: link.memberDisplayName,
-    weeklyPassActive: commander?.weeklyPassActive ?? null,
+    weeklyPassActive: passActive,
+    warRankVrBonus,
+    warRankVrBonusMax: WAR_RANK_VR_BONUS_MAX,
     percentile,
     reporterCount: reporterVrs.length,
     events: events.map((event) => ({
