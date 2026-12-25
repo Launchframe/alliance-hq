@@ -16,6 +16,10 @@ import {
   resolveRoleIdForClaimBoundRebind,
   resolveRoleIdForClaimPendingAccept,
 } from "./claim-invite-elevation.shared";
+import {
+  type ClaimSeatAcceptDb,
+  withClaimSeatAcceptLock,
+} from "./claim-seat-accept-lock.server";
 import { isCommanderReservedByPendingClaim } from "./claim-seat-reservation.server";
 import {
   assertCommanderClaimTargetClaimable,
@@ -270,26 +274,26 @@ export async function redeemAllianceJoinCode(
     throw new Error("This join code has reached its redemption limit.");
   }
 
-  if (
-    claimTargetId &&
-    (await isCommanderReservedByPendingClaim({
-      allianceId: joinCode.allianceId,
-      ashedMemberId: claimTargetId,
-      allowedHqUserId: input.hqUserId,
-    }))
-  ) {
-    throw new CommanderClaimInviteError(
-      "commander_already_claimed",
-      "This commander is already linked to an account.",
-    );
-  }
-
   // Claim a redemption slot and insert the redemption row atomically.
   // Without a transaction, a successful counter bump followed by a failed
   // insert permanently burns capacity (single-use / last-slot codes become
   // unredeemable with no recovery path for this user).
   try {
-    await db.transaction(async (tx) => {
+    const redeemClaimBoundCode = async (tx: ClaimSeatAcceptDb) => {
+      if (
+        claimTargetId &&
+        (await isCommanderReservedByPendingClaim({
+          allianceId: joinCode.allianceId,
+          ashedMemberId: claimTargetId,
+          allowedHqUserId: input.hqUserId,
+        }))
+      ) {
+        throw new CommanderClaimInviteError(
+          "commander_already_claimed",
+          "This commander is already linked to an account.",
+        );
+      }
+
       const [updated] = await tx
         .update(schema.hqAllianceJoinCodes)
         .set({
@@ -318,7 +322,17 @@ export async function redeemAllianceJoinCode(
         hqUserId: input.hqUserId,
         redeemedAt: now,
       });
-    });
+    };
+
+    if (claimTargetId) {
+      await withClaimSeatAcceptLock(
+        joinCode.allianceId,
+        claimTargetId,
+        redeemClaimBoundCode,
+      );
+    } else {
+      await db.transaction(redeemClaimBoundCode);
+    }
   } catch (error) {
     if (error instanceof JoinCodeCasConflictError) {
       // Concurrent redeem (e.g. URL auto-redeem remount): if this user already

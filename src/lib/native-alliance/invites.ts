@@ -35,6 +35,7 @@ import {
   resolveRoleIdForClaimBoundRebind,
   resolveRoleIdForClaimPendingAccept,
 } from "./claim-invite-elevation.shared";
+import { withClaimSeatAcceptLock } from "./claim-seat-accept-lock.server";
 import { isCommanderReservedByPendingClaim } from "./claim-seat-reservation.server";
 import { assertHybridClaimInviteRankAtAccept } from "./invite-accept-rank.server";
 import { provisionAllianceMembership } from "./provision-membership";
@@ -800,38 +801,52 @@ export async function acceptHqInvite(
       claimTargetId = null;
     }
   }
-  if (
-    claimTargetId &&
-    (await isCommanderReservedByPendingClaim({
-      allianceId: invite.allianceId,
-      ashedMemberId: claimTargetId,
-      allowedHqUserId: hqUserId,
-    }))
-  ) {
-    throw new CommanderClaimInviteError(
-      "commander_already_claimed",
-      "This commander is already linked to an account.",
-    );
-  }
+  const claimSeatLockTarget = invite.targetAshedMemberId?.trim() ?? "";
 
-  const acceptedRows = await db
-    .update(schema.hqInvites)
-    .set({
-      acceptedAt: now,
-      acceptedByHqUserId: hqUserId,
-      ...(kind === "protected_link" ? { passphraseConsumedAt: now } : {}),
-      ...(invite.targetAshedMemberId && !claimTargetId
-        ? { targetAshedMemberId: null }
-        : {}),
-    })
-    .where(
-      and(
-        eq(schema.hqInvites.id, invite.id),
-        isNull(schema.hqInvites.acceptedAt),
-        isNull(schema.hqInvites.revokedAt),
-      ),
-    )
-    .returning({ id: schema.hqInvites.id });
+  const acceptInviteRows = async (
+    dbHandle: Pick<typeof db, "update">,
+  ): Promise<{ id: string }[]> => {
+    if (
+      claimTargetId &&
+      (await isCommanderReservedByPendingClaim({
+        allianceId: invite.allianceId,
+        ashedMemberId: claimTargetId,
+        allowedHqUserId: hqUserId,
+      }))
+    ) {
+      throw new CommanderClaimInviteError(
+        "commander_already_claimed",
+        "This commander is already linked to an account.",
+      );
+    }
+
+    return dbHandle
+      .update(schema.hqInvites)
+      .set({
+        acceptedAt: now,
+        acceptedByHqUserId: hqUserId,
+        ...(kind === "protected_link" ? { passphraseConsumedAt: now } : {}),
+        ...(invite.targetAshedMemberId && !claimTargetId
+          ? { targetAshedMemberId: null }
+          : {}),
+      })
+      .where(
+        and(
+          eq(schema.hqInvites.id, invite.id),
+          isNull(schema.hqInvites.acceptedAt),
+          isNull(schema.hqInvites.revokedAt),
+        ),
+      )
+      .returning({ id: schema.hqInvites.id });
+  };
+
+  const acceptedRows = claimSeatLockTarget
+    ? await withClaimSeatAcceptLock(
+        invite.allianceId,
+        claimSeatLockTarget,
+        acceptInviteRows,
+      )
+    : await acceptInviteRows(db);
 
   if (acceptedRows.length === 0) {
     throw new Error("Invite not found or already used.");
