@@ -21,7 +21,10 @@ import {
 } from "@/lib/vs-performance/member-performance-view.shared";
 import { vsDatesForWeek } from "@/lib/vs-performance/weekly-plan.shared";
 import type { VsWeekPayload } from "@/lib/vs-performance/weekly-view.shared";
-import type { VsReportPeriodDelta } from "@/lib/vs-performance/report.shared";
+import {
+  vsReportDeltaMessageKey,
+  type VsReportPeriodDelta,
+} from "@/lib/vs-performance/report.shared";
 
 type Props = {
   payload: VsWeekPayload;
@@ -60,22 +63,13 @@ function DeltaTile({
 }) {
   const t = useTranslations("vsPerformance.report");
   const locale = useLocale();
+  const key = vsReportDeltaMessageKey(delta, week);
   if (delta.direction === "flat") {
     return (
-      <span className="text-[11px] text-hq-fg-muted">
-        {formatPercent(0, locale)}
-      </span>
+      <span className="text-[11px] text-hq-fg-muted">{t(key)}</span>
     );
   }
   const percent = formatPercent(delta.percent, locale);
-  const key =
-    delta.direction === "up"
-      ? week
-        ? "deltaUpWeek"
-        : "deltaUpMonth"
-      : week
-        ? "deltaDownWeek"
-        : "deltaDownMonth";
   const color = delta.worse
     ? "text-hq-danger"
     : "text-emerald-600 dark:text-emerald-400";

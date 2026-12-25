@@ -9040,6 +9040,8 @@
       "deltaDownWeek": "Baixa de {percent} em relação à semana passada",
       "deltaUpMonth": "Alta de {percent} em relação ao mês passado",
       "deltaDownMonth": "Baixa de {percent} em relação ao mês passado",
+      "deltaFlatWeek": "Estável em relação à semana passada",
+      "deltaFlatMonth": "Estável em relação ao mês passado",
       "belowMinimum": "Abaixo do mínimo do dia",
       "noShow": "Não compareceu",
       "highFlyer": "High-flyer",

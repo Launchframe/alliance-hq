@@ -65,6 +65,27 @@ export type VsReportPeriodDelta = {
   worse: boolean;
 };
 
+export type VsReportDeltaMessageKey =
+  | "deltaFlatWeek"
+  | "deltaFlatMonth"
+  | "deltaUpWeek"
+  | "deltaDownWeek"
+  | "deltaUpMonth"
+  | "deltaDownMonth";
+
+export function vsReportDeltaMessageKey(
+  delta: VsReportPeriodDelta,
+  week: boolean,
+): VsReportDeltaMessageKey {
+  if (delta.direction === "flat") {
+    return week ? "deltaFlatWeek" : "deltaFlatMonth";
+  }
+  if (delta.direction === "up") {
+    return week ? "deltaUpWeek" : "deltaUpMonth";
+  }
+  return week ? "deltaDownWeek" : "deltaDownMonth";
+}
+
 /** Signed distance from the day's goal: score − target. */
 export function signedEffectiveness(score: number, target: number): number {
   if (!Number.isFinite(score) || !Number.isFinite(target)) {
