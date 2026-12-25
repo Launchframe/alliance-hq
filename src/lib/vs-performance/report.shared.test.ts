@@ -8,6 +8,7 @@ import {
   contributionCurve,
   distributionDomain,
   periodDeltaPercent,
+  vsReportDeltaMessageKey,
   scanAttention,
   signedEffectiveness,
   summarizeDayStats,
@@ -156,6 +157,34 @@ describe("periodDeltaPercent", () => {
     const toned = attachDeltaTone(raw, false);
     expect(toned.direction).toBe("down");
     expect(toned.worse).toBe(true);
+  });
+});
+
+describe("vsReportDeltaMessageKey", () => {
+  const flat = {
+    percent: 0,
+    direction: "flat" as const,
+    worse: false,
+  };
+
+  it("returns flat week and month message keys", () => {
+    expect(vsReportDeltaMessageKey(flat, true)).toBe("deltaFlatWeek");
+    expect(vsReportDeltaMessageKey(flat, false)).toBe("deltaFlatMonth");
+  });
+
+  it("returns directional keys for non-flat deltas", () => {
+    expect(
+      vsReportDeltaMessageKey(
+        { percent: 5, direction: "up", worse: false },
+        true,
+      ),
+    ).toBe("deltaUpWeek");
+    expect(
+      vsReportDeltaMessageKey(
+        { percent: 5, direction: "down", worse: true },
+        false,
+      ),
+    ).toBe("deltaDownMonth");
   });
 });
 

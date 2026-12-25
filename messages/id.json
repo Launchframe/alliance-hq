@@ -9425,6 +9425,8 @@
       "deltaDownWeek": "Down {percent} from last week",
       "deltaUpMonth": "Up {percent} from last month",
       "deltaDownMonth": "Down {percent} from last month",
+      "deltaFlatWeek": "Flat from last week",
+      "deltaFlatMonth": "Flat from last month",
       "belowMinimum": "Below the day minimum",
       "noShow": "No-show",
       "highFlyer": "High-flyer",
