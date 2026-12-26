@@ -62,6 +62,7 @@ export function noteListCursorAccepted(cursor: NoteListCursor | null, scope: str
 }
 
 export function activeNoteListCursorParam(raw: string | null, scope: string, pagingKey: string | null, fallback: string | null = null): string | null {
+  if (raw === null || raw === "") return null;
   const parsed = parseNoteListCursorLenient(raw);
   if (noteListCursorAccepted(parsed, scope, pagingKey)) return raw;
   return fallback;
