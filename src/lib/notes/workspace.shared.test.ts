@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createNotesNavigation } from "./navigation.shared";
-import { noteFieldsSchema, notePatchSchema, noteRouteId, noteTitle, notePriorityRank, normalizeNoteLabels, notesWorkspaceLocation, noteListFilterSchema, parseNoteListCursor, noteWorkspaceStateSchema, readWorkspaceState, clampWorkspaceBoardsView, workspaceStateLocation, workspacePreferenceWriteSchema, scopedWorkspaceLocation, readNoteListFilter } from "./workspace.shared";
+import { noteFieldsSchema, notePatchSchema, noteRouteId, noteTitle, notePriorityRank, normalizeNoteLabels, notesWorkspaceLocation, noteListFilterSchema, parseNoteListCursor, parseNoteListCursorLenient, activeNoteListCursorParam, noteWorkspaceStateSchema, readWorkspaceState, readWorkspaceStateFromQuery, clampWorkspaceBoardsView, workspaceStateLocation, workspacePreferenceWriteSchema, scopedWorkspaceLocation, readNoteListFilter } from "./workspace.shared";
 
 describe("guarded Notes navigation", () => {
   it("keeps the current view until unsaved changes are resolved", async () => {
@@ -114,6 +114,57 @@ describe("note list boundaries", () => {
     expect(parseNoteListCursor(JSON.stringify(cursor))).toEqual(cursor);
     expect(parseNoteListCursor(null)).toBeNull();
     for (const value of ["{}", "null", "x".repeat(901), JSON.stringify({ ...cursor, rank: 5 }), JSON.stringify({ ...cursor, updatedAt: "yesterday" })]) expect(() => parseNoteListCursor(value)).toThrow();
+  });
+
+  it("falls back lenient list cursors and malformed workspace view params without throwing", () => {
+    const scope = "alliance:author";
+    const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });
+    const cursor = { version: 1, scope, key: "b".repeat(64), id: "note-1", updatedAt: "2026-09-16T01:02:03.123456Z", rank: 1 };
+    expect(parseNoteListCursorLenient(JSON.stringify(cursor))).toEqual(cursor);
+    expect(parseNoteListCursorLenient(null)).toBeNull();
+    for (const value of ["{}", "stale", JSON.stringify({ ...cursor, rank: 9 })]) expect(parseNoteListCursorLenient(value)).toBeNull();
+    expect(readWorkspaceStateFromQuery(new URLSearchParams("view=bogus&q=other"), saved, scope)).toEqual(saved);
+    expect(readWorkspaceStateFromQuery(new URLSearchParams("view=shared"), saved, scope).view).toBe("shared");
+  });
+
+  it("keeps strict readWorkspaceState for writes while lenient URL parsing survives malformed view on render", () => {
+    const scope = "alliance:author";
+    const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });
+    expect(() => readWorkspaceState(new URLSearchParams("view=bogus&q=other"), saved, scope)).toThrow();
+    expect(readWorkspaceStateFromQuery(new URLSearchParams("view=bogus&q=other"), saved, scope)).toEqual(saved);
+    expect(() => scopedWorkspaceLocation("/notes?view=bogus", saved, scope, null)).not.toThrow();
+  });
+
+  it("strips unusable list cursors and malformed view params during scoped URL normalization", () => {
+    const scope = "alliance:author";
+    const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });
+    const pagingKey = "a".repeat(64);
+    const stale = JSON.stringify({ version: 1, scope, key: "b".repeat(64), id: "note-1", updatedAt: "2026-09-16T01:02:03.123456Z", rank: 0 });
+    const normalized = new URL(scopedWorkspaceLocation(`/notes?view=bogus&cursor=${encodeURIComponent(stale)}`, saved, scope, pagingKey), "https://notes.invalid");
+    expect(normalized.searchParams.get("view")).toBe("notebook");
+    expect(normalized.searchParams.has("cursor")).toBe(false);
+    expect(readWorkspaceStateFromQuery(normalized.searchParams, saved, scope)).toEqual(saved);
+    expect(activeNoteListCursorParam(stale, scope, pagingKey, null)).toBeNull();
+    expect(activeNoteListCursorParam(null, scope, pagingKey, "loaded")).toBeNull();
+    expect(activeNoteListCursorParam("", scope, pagingKey, "loaded")).toBeNull();
+  });
+
+  it("treats a missing URL cursor as page one even when a later page is still loaded", () => {
+    const scope = "alliance:author";
+    const pagingKey = "a".repeat(64);
+    const pageTwo = JSON.stringify({ version: 1, scope, key: pagingKey, id: "note-2", updatedAt: "2026-09-16T02:00:00.123456Z", rank: 0 });
+    expect(activeNoteListCursorParam(null, scope, pagingKey, pageTwo)).toBeNull();
+  });
+
+  it("uses the fallback only when the URL still carries a stale cursor for the active filter", () => {
+    const scope = "alliance:author";
+    const notebookKey = "a".repeat(64);
+    const inboxKey = "b".repeat(64);
+    const pageTwoNotebook = JSON.stringify({ version: 1, scope, key: notebookKey, id: "note-2", updatedAt: "2026-09-16T02:00:00.123456Z", rank: 0 });
+    const staleInUrl = JSON.stringify({ version: 1, scope, key: notebookKey, id: "note-2", updatedAt: "2026-09-16T02:00:00.123456Z", rank: 0 });
+    expect(activeNoteListCursorParam(null, scope, inboxKey, pageTwoNotebook)).toBeNull();
+    expect(activeNoteListCursorParam(staleInUrl, scope, inboxKey, pageTwoNotebook)).toBe(pageTwoNotebook);
+    expect(activeNoteListCursorParam(pageTwoNotebook, scope, notebookKey, null)).toBe(pageTwoNotebook);
   });
 });
 
