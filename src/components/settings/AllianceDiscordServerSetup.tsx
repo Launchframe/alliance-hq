@@ -8,6 +8,8 @@ type Props = {
   allianceTag: string;
   installConfigured: boolean;
   registeredGuildCount: number;
+  botTokenConfigured: boolean;
+  announcementsReady: boolean;
   canManage: boolean;
 };
 
@@ -15,6 +17,8 @@ export function AllianceDiscordServerSetup({
   allianceTag,
   installConfigured,
   registeredGuildCount,
+  botTokenConfigured,
+  announcementsReady,
   canManage,
 }: Props) {
   const t = useTranslations("settings.discordServerSetup");
@@ -24,13 +28,33 @@ export function AllianceDiscordServerSetup({
       <h2 className="font-medium">{t("title")}</h2>
       <p className="mt-2 text-sm leading-relaxed text-hq-fg-muted">{t("body")}</p>
 
+      {!botTokenConfigured ? (
+        <p className="mt-3 rounded-lg border border-hq-warning/40 bg-hq-warning/10 px-3 py-2 text-sm text-hq-warning">
+          {t("botTokenMissing")}
+        </p>
+      ) : null}
+
       {registeredGuildCount > 0 ? (
-        <p className="mt-3 text-sm text-hq-green">
+        <p className="mt-3 text-sm text-hq-fg-muted">
           {t("registeredCount", { count: registeredGuildCount })}
         </p>
       ) : (
         <p className="mt-3 text-sm text-hq-fg-muted">{t("noneRegistered")}</p>
       )}
+
+      {registeredGuildCount > 0 ? (
+        <p
+          className={
+            announcementsReady
+              ? "mt-2 text-sm text-hq-green"
+              : "mt-2 text-sm text-hq-fg-muted"
+          }
+        >
+          {announcementsReady
+            ? t("announcementsReady")
+            : t("announcementsNotReady")}
+        </p>
+      ) : null}
 
       {canManage ? (
         <div className="mt-4 space-y-3">

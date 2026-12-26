@@ -174,15 +174,17 @@ async function post(request: Request) {
       seasonKey,
     });
 
-    if (body.announce !== false) {
-      await maybeAnnounceTrainReady({
-        allianceId: ctx.allianceId,
-        date,
-        conductorName: locked.conductorMemberName,
-        vipName: locked.vipMemberName,
-        locale: normalizeDiscordBotLocale(body.locale),
-      });
-    }
+    const announce =
+      body.announce === false
+        ? { posted: 0, skipped: 0, reason: undefined }
+        : await maybeAnnounceTrainReady({
+            allianceId: ctx.allianceId,
+            date,
+            conductorName: locked.conductorMemberName,
+            vipName: locked.vipMemberName,
+            locale: normalizeDiscordBotLocale(body.locale),
+            track,
+          });
 
     await writeTrainsOfficerAudit({
       sessionId: session.id,
@@ -195,12 +197,15 @@ async function post(request: Request) {
       resourceName: locked.conductorMemberName,
       metadata: {
         date,
+        track,
         conductorMemberId: locked.conductorMemberId,
-        announced: body.announce !== false,
+        announced: announce.posted > 0,
+        announceSkipped: announce.skipped,
+        announceReason: announce.reason ?? null,
       },
     });
 
-    return NextResponse.json({ record: locked, poolsRefreshed });
+    return NextResponse.json({ record: locked, poolsRefreshed, announce });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Lock failed.";
     const status = message.includes("already locked") ? 409 : 400;

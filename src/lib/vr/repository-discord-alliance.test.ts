@@ -1,9 +1,22 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
   matchAllianceIdEnvValue,
   resolveGuildAllianceIdWithLegacyFallback,
 } from "@/lib/vr/repository";
+
+const GUILD_CHANNEL_COLUMNS = [
+  "vrReportChannelId",
+  "trainChannelId",
+  "seasonalEventsChannelId",
+  "regularEventsChannelId",
+  "r4ChannelId",
+  "vsAnnouncementsChannelId",
+  "bankingChannelId",
+] as const;
 
 describe("matchAllianceIdEnvValue", () => {
   const rows = [
@@ -23,6 +36,24 @@ describe("matchAllianceIdEnvValue", () => {
 
   it("returns null when env value is unknown", () => {
     expect(matchAllianceIdEnvValue("missing-id", rows)).toBeNull();
+  });
+});
+
+describe("bindGuildAllianceForRegistration channel hygiene", () => {
+  it("nulls all seven guild channel columns on cross-tenant CAS rebind", () => {
+    const source = readFileSync(
+      join(process.cwd(), "src/lib/vr/repository.ts"),
+      "utf8",
+    );
+    const rebindStart = source.indexOf("// CAS rebind:");
+    expect(rebindStart).toBeGreaterThan(-1);
+    const rebindBlock = source.slice(
+      rebindStart,
+      source.indexOf("return { ok: true };", rebindStart),
+    );
+    for (const column of GUILD_CHANNEL_COLUMNS) {
+      expect(rebindBlock).toContain(`${column}: null`);
+    }
   });
 });
 

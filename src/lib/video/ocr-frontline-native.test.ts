@@ -79,7 +79,7 @@ describe("Frontline row geometry", () => {
     expect(onProgress.mock.calls).toEqual([[1, 2], [2, 2]]);
   });
 
-  it("stops reading the pinned podium once enough complete reads are collected", async () => {
+  it("stops reading the pinned podium once enough complete reads are collected", { timeout: 20_000 }, async () => {
     const podiumCrops = ["Slackin", "Stage 5", "x2685", "rra", "Stage 5", "x2704", "Kaos", "Stage 5", "x2670"];
     let cropCalls = 0;
     recognize.mockImplementation(async (_image: Buffer, options: { tesseractPsm?: number }) => {

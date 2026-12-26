@@ -13,7 +13,12 @@ import {
   setAllianceTrainChannelSetterMinRank,
   setAllianceTrainDiscordAnnouncementsEnabled,
 } from "@/lib/vr/repository";
+import { isDiscordBotTokenConfigured } from "@/lib/discord/post-message.server";
 import type { TrainDiscordGuildLink } from "@/lib/trains/train-discord-settings.shared";
+export {
+  trainDiscordConfigured,
+  type TrainDiscordSettingsBase,
+} from "@/lib/trains/train-discord-settings.shared";
 import {
   parseTrainChannelSetterMinRank,
   type TrainChannelSetterMinRank,
@@ -23,6 +28,7 @@ export type { TrainDiscordGuildLink };
 
 export type TrainDiscordSettings = {
   announcementsEnabled: boolean;
+  botTokenConfigured: boolean;
   channelSetterMinRank: TrainChannelSetterMinRank;
   guildChannelCount: number;
   guilds: TrainDiscordGuildLink[];
@@ -69,6 +75,7 @@ export async function loadTrainDiscordSettings(
   const guilds = await enrichGuildLinks(guildRows);
   return {
     announcementsEnabled,
+    botTokenConfigured: isDiscordBotTokenConfigured(),
     channelSetterMinRank: parseTrainChannelSetterMinRank(channelSetterMinRank),
     guildChannelCount: channels.length,
     guilds,
@@ -121,8 +128,4 @@ export async function revokeGuildTrainChannel(
     canConfigureChannelSetterMinRank,
   );
   return { cleared, settings };
-}
-
-export function trainDiscordConfigured(settings: TrainDiscordSettings): boolean {
-  return settings.announcementsEnabled && settings.guildChannelCount > 0;
 }

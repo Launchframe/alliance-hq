@@ -21,9 +21,25 @@ export type PostDiscordChannelMessageOptions = {
   source?: string;
 };
 
+export type PostDiscordChannelMessageFailureReason =
+  | "missing_bot_token"
+  | "missing_channel"
+  | "http_error"
+  | "network_error";
+
 export type PostDiscordChannelMessageResult =
   | { ok: true }
-  | { ok: false; retryMayDuplicate: boolean };
+  | {
+      ok: false;
+      retryMayDuplicate: boolean;
+      reason: PostDiscordChannelMessageFailureReason;
+      status?: number;
+    };
+
+/** Whether outbound Discord REST calls can authenticate as the bot. */
+export function isDiscordBotTokenConfigured(): boolean {
+  return Boolean(process.env.DISCORD_BOT_TOKEN?.trim());
+}
 
 function errorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;
@@ -51,9 +67,25 @@ export async function postDiscordChannelMessageResult(
 ): Promise<PostDiscordChannelMessageResult> {
   const source = options.source ?? "unspecified";
   const token = process.env.DISCORD_BOT_TOKEN?.trim();
-  if (!token || !channelId) {
-    console.warn("[discord] channel message skipped — not configured.", { source });
-    return { ok: false, retryMayDuplicate: false };
+  if (!token) {
+    console.warn("[discord] channel message skipped — missing bot token.", {
+      source,
+    });
+    return {
+      ok: false,
+      retryMayDuplicate: false,
+      reason: "missing_bot_token",
+    };
+  }
+  if (!channelId) {
+    console.warn("[discord] channel message skipped — missing channel id.", {
+      source,
+    });
+    return {
+      ok: false,
+      retryMayDuplicate: false,
+      reason: "missing_channel",
+    };
   }
 
   const startedAt = Date.now();
@@ -82,7 +114,12 @@ export async function postDiscordChannelMessageResult(
         retryMayDuplicate: false,
         body: body.slice(0, DISCORD_ERROR_BODY_LOG_CHARS),
       });
-      return { ok: false, retryMayDuplicate: false };
+      return {
+        ok: false,
+        retryMayDuplicate: false,
+        reason: "http_error",
+        status: res.status,
+      };
     }
 
     return { ok: true };
@@ -99,7 +136,11 @@ export async function postDiscordChannelMessageResult(
       elapsedMs: Date.now() - startedAt,
       retryMayDuplicate,
     });
-    return { ok: false, retryMayDuplicate };
+    return {
+      ok: false,
+      retryMayDuplicate,
+      reason: "network_error",
+    };
   }
 }
 

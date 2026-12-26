@@ -5,6 +5,7 @@ import {
   type DiscordTranslate,
 } from "@/lib/discord/i18n";
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
+import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
 import {
   bindGuildAllianceForRegistration,
   callerCanRegisterGuildAlliance,
@@ -349,6 +350,19 @@ export async function handleDiscordSetVrReportChannel(input: {
       "set_vr_report_channel",
       input,
       { reply, minRank: access.minRank },
+    );
+    return { reply };
+  }
+
+  const channelCheck = await verifyChannelForSetterCommand(input);
+  if (!channelCheck.ok) {
+    const reply = channelCheck.reply;
+    await audit(
+      registeredAllianceId,
+      input.discordUserId,
+      "set_vr_report_channel",
+      input,
+      { reply, verified: false },
     );
     return { reply };
   }

@@ -2203,7 +2203,17 @@ export async function bindGuildAllianceForRegistration(input: {
     // tenant after our auth check.
     const updated = await db
       .update(schema.discordGuildAlliances)
-      .set({ allianceId: input.allianceId, registeredAt: new Date() })
+      .set({
+        allianceId: input.allianceId,
+        registeredAt: new Date(),
+        vrReportChannelId: null,
+        trainChannelId: null,
+        seasonalEventsChannelId: null,
+        regularEventsChannelId: null,
+        r4ChannelId: null,
+        vsAnnouncementsChannelId: null,
+        bankingChannelId: null,
+      })
       .where(
         and(
           eq(schema.discordGuildAlliances.guildId, input.guildId),

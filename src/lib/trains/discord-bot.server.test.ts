@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   claimConductorDepartingSoonAnnounced: vi.fn(),
   clearConductorDepartingSoonAnnounced: vi.fn(),
   postDiscord: vi.fn(),
+  postDiscordResult: vi.fn(),
+  botTokenConfigured: vi.fn(),
+  listGuildTrainChannelsForAlliance: vi.fn(),
 }));
 
 vi.mock("@/lib/trains/service", () => ({
@@ -19,7 +22,8 @@ vi.mock("@/lib/trains/service", () => ({
 vi.mock("@/lib/vr/repository", () => ({
   getAllianceTrainDiscordAnnouncementsEnabled: (...args: unknown[]) =>
     mocks.getAllianceTrainDiscordAnnouncementsEnabled(...args),
-  listGuildTrainChannelsForAlliance: vi.fn(),
+  listGuildTrainChannelsForAlliance: (...args: unknown[]) =>
+    mocks.listGuildTrainChannelsForAlliance(...args),
   listRegisteredGuildsWithTrainChannel: (...args: unknown[]) =>
     mocks.listRegisteredGuildsWithTrainChannel(...args),
 }));
@@ -39,9 +43,15 @@ vi.mock("@/lib/trains/repository", () => ({
 
 vi.mock("@/lib/discord/post-message.server", () => ({
   postDiscordChannelMessage: (...args: unknown[]) => mocks.postDiscord(...args),
+  postDiscordChannelMessageResult: (...args: unknown[]) =>
+    mocks.postDiscordResult(...args),
+  isDiscordBotTokenConfigured: () => mocks.botTokenConfigured(),
 }));
 
-import { processDepartingSoonReminders } from "./discord-bot.server";
+import {
+  maybeAnnounceTrainReady,
+  processDepartingSoonReminders,
+} from "./discord-bot.server";
 
 const ALLIANCE_ID = "alliance-1";
 const RECORD_ID = "record-1";
@@ -63,12 +73,16 @@ describe("processDepartingSoonReminders claim-before-post", () => {
     mocks.claimConductorDepartingSoonAnnounced.mockResolvedValue(true);
 
     const lockedAt = new Date("2026-06-20T14:00:00.000Z");
-    mocks.getConductorRecord.mockResolvedValue({
+    const lockedRecord = {
       id: RECORD_ID,
       lockedAt,
       conductorMemberName: "Conductor One",
       discordDepartingSoonAt: null,
-    });
+    };
+    mocks.getConductorRecord.mockImplementation(
+      (_allianceId, _date, _season, _db, track?: number) =>
+        Promise.resolve(track === 2 ? null : lockedRecord),
+    );
   });
 
   afterEach(() => {
@@ -123,19 +137,31 @@ describe("processDepartingSoonReminders claim-before-post", () => {
       { guildId: "g2", allianceId: "alliance-2", channelId: "channel-2" },
     ]);
     const lockedAt = new Date("2026-06-20T14:00:00.000Z");
-    mocks.getConductorRecord
-      .mockResolvedValueOnce({
-        id: RECORD_ID,
-        lockedAt,
-        conductorMemberName: "Conductor One",
-        discordDepartingSoonAt: null,
-      })
-      .mockResolvedValueOnce({
-        id: "record-2",
-        lockedAt,
-        conductorMemberName: "Conductor Two",
-        discordDepartingSoonAt: null,
-      });
+    mocks.getConductorRecord.mockImplementation(
+      (_allianceId, _date, _season, _db, track?: number) => {
+        if (_allianceId === ALLIANCE_ID) {
+          return Promise.resolve(
+            track === 2
+              ? null
+              : {
+                  id: RECORD_ID,
+                  lockedAt,
+                  conductorMemberName: "Conductor One",
+                  discordDepartingSoonAt: null,
+                },
+          );
+        }
+        if (track === 2) {
+          return Promise.resolve(null);
+        }
+        return Promise.resolve({
+          id: "record-2",
+          lockedAt,
+          conductorMemberName: "Conductor Two",
+          discordDepartingSoonAt: null,
+        });
+      },
+    );
     mocks.postDiscord
       .mockRejectedValueOnce(new Error("discord boom"))
       .mockResolvedValueOnce(true);
@@ -151,5 +177,93 @@ describe("processDepartingSoonReminders claim-before-post", () => {
       "alliance-2",
     );
     expect(result.posted).toBe(1);
+  });
+
+  it("processes departing-soon reminders for track 1 and track 2", async () => {
+    mocks.postDiscord.mockResolvedValue(true);
+    mocks.getConductorRecord
+      .mockResolvedValueOnce({
+        id: RECORD_ID,
+        lockedAt: new Date("2026-06-20T14:00:00.000Z"),
+        conductorMemberName: "Track 1",
+        discordDepartingSoonAt: null,
+      })
+      .mockResolvedValueOnce({
+        id: "record-track-2",
+        lockedAt: new Date("2026-06-20T14:00:00.000Z"),
+        conductorMemberName: "Track 2",
+        discordDepartingSoonAt: null,
+      });
+
+    const result = await processDepartingSoonReminders();
+
+    expect(mocks.getConductorRecord).toHaveBeenCalledTimes(2);
+    expect(mocks.postDiscord).toHaveBeenCalledTimes(2);
+    expect(result.posted).toBe(2);
+  });
+});
+
+describe("maybeAnnounceTrainReady structured reasons", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getServerCalendarDate.mockReturnValue(TODAY);
+    mocks.getAllianceTrainDiscordAnnouncementsEnabled.mockResolvedValue(true);
+    mocks.botTokenConfigured.mockReturnValue(true);
+    mocks.listGuildTrainChannelsForAlliance.mockResolvedValue([
+      { guildId: "g1", channelId: "channel-1" },
+    ]);
+    mocks.postDiscordResult.mockResolvedValue({ ok: true });
+  });
+
+  it("returns missing_bot_token when outbound Discord is not configured", async () => {
+    mocks.botTokenConfigured.mockReturnValue(false);
+
+    const result = await maybeAnnounceTrainReady({
+      allianceId: ALLIANCE_ID,
+      date: TODAY,
+      conductorName: "Alice",
+    });
+    expect(result).toEqual({
+      posted: 0,
+      skipped: 0,
+      reason: "missing_bot_token",
+    });
+  });
+
+  it("returns http_error when Discord rejects the channel post", async () => {
+    mocks.postDiscordResult.mockResolvedValue({
+      ok: false,
+      retryMayDuplicate: false,
+      reason: "http_error",
+      status: 403,
+    });
+
+    const result = await maybeAnnounceTrainReady({
+      allianceId: ALLIANCE_ID,
+      date: TODAY,
+      conductorName: "Alice",
+    });
+
+    expect(result).toEqual({
+      posted: 0,
+      skipped: 1,
+      reason: "http_error",
+    });
+  });
+
+  it("returns date_not_today when the lock date is not server today", async () => {
+    mocks.getServerCalendarDate.mockReturnValue("2026-06-21");
+
+    const result = await maybeAnnounceTrainReady({
+      allianceId: ALLIANCE_ID,
+      date: TODAY,
+      conductorName: "Alice",
+    });
+
+    expect(result).toEqual({
+      posted: 0,
+      skipped: 0,
+      reason: "date_not_today",
+    });
   });
 });

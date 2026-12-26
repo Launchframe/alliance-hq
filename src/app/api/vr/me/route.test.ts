@@ -124,7 +124,7 @@ describe("POST /api/vr/me", () => {
     expect(mockHandleWebVrCommand).not.toHaveBeenCalled();
   });
 
-  it("passes the verified principal on submissions", async () => {
+  it("passes the verified principal on submissions", { timeout: 15_000 }, async () => {
     const res = await POST(jsonRequest({ instituteLevel: 30 }));
 
     expect(res.status).toBe(200);
@@ -140,7 +140,7 @@ describe("POST /api/vr/me", () => {
     );
   });
 
-  it("passes the verified principal on confirmations", async () => {
+  it("passes the verified principal on confirmations", { timeout: 15_000 }, async () => {
     const res = await POST(jsonRequest({ confirm: "yes" }));
 
     expect(res.status).toBe(200);

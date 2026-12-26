@@ -2688,7 +2688,8 @@
       "title": "Integração com Discord",
       "subtitle": "Instalação do bot e registro do servidor para {tag}.",
       "trainChannelTitle": "Canal de anúncios do trem",
-      "trainChannelBody": "Escolha onde os pódios Price Is Freight e os anúncios de condutor travado aparecem no Discord."
+      "trainChannelBody": "Escolha onde os pódios Price Is Freight e os anúncios de condutor travado aparecem no Discord.",
+      "botTokenMissing": "Os anúncios enviados pelo Discord estão desativados neste ambiente porque DISCORD_BOT_TOKEN não está configurado. Os comandos slash podem funcionar, mas o bot não consegue publicar em canais até um mantenedor definir o token do bot na Vercel."
     },
     "trains": {
       "title": "Trens",
@@ -2940,6 +2941,7 @@
       "enableAnnouncements": "Publicar anúncios de trem no Discord",
       "channelsConfigured": "{count, plural, one {# servidor Discord com canal do trem} other {# servidores Discord com canal do trem}}",
       "noChannel": "Nenhum canal do trem configurado. Use o fluxo de configuração abaixo.",
+      "botTokenMissing": "Os anúncios enviados pelo Discord estão desativados neste ambiente porque DISCORD_BOT_TOKEN não está configurado. Configure o token na Vercel antes de esperar posts no Discord.",
       "readOnlyHint": "Somente oficiais do trem podem alterar esta opção.",
       "channelSetterTitle": "Quem pode executar comandos /set-*-channel",
       "channelSetterDescription": "Escolha o posto mínimo no jogo necessário para definir canais de anúncio no Discord (/set-train-channel, /set-vr-report-channel, /set-banking-channel e outros). Somente o dono da aliança pode alterar isto.",
@@ -2972,7 +2974,9 @@
         "stepOpenDiscord": "Abra seu servidor Discord registrado usando o link abaixo.",
         "stepPickChannel": "Vá ao canal onde os membros devem ver os anúncios do trem.",
         "stepRunCommand": "Execute este comando no canal:",
-        "stepEnableAnnouncements": "No Alliance HQ → Configurações → Trens, ative os anúncios de trem no Discord."
+        "stepEnableAnnouncements": "No Alliance HQ → Configurações → Trens, ative os anúncios de trem no Discord.",
+        "botTokenMissing": "Este ambiente não consegue publicar no Discord até DISCORD_BOT_TOKEN ser configurado.",
+        "announcementsNotReady": "Só o registro não basta — ative os anúncios no HQ e execute /set-train-channel quando o token do bot estiver configurado."
       }
     },
     "regularEvents": {
@@ -3039,6 +3043,9 @@
       "title": "Bot do Discord — adicionar outro servidor",
       "body": "Sua aliança pode vincular vários servidores Discord ao mesmo bot. Um dono da aliança, oficial R4+ ou mantenedor da plataforma pode adicionar o bot a um servidor Discord que possui ou gerencia e depois registrar esse servidor com a tag da sua aliança para que os comandos slash funcionem lá.",
       "registeredCount": "{count, plural, one {# servidor Discord registrado para esta aliança} other {# servidores Discord registrados para esta aliança}}",
+      "botTokenMissing": "Os anúncios enviados pelo Discord estão desativados neste ambiente porque DISCORD_BOT_TOKEN não está configurado. Registrar o servidor sozinho não habilita posts em canais.",
+      "announcementsReady": "Anúncios de trem prontos: token do bot configurado, anúncios ativados e pelo menos um canal do trem definido.",
+      "announcementsNotReady": "O registro do servidor ainda não significa que os anúncios funcionam. Ative anúncios de trem, configure DISCORD_BOT_TOKEN neste ambiente e execute /set-train-channel no Discord.",
       "noneRegistered": "Nenhum servidor Discord registrado para esta aliança ainda.",
       "installButton": "Adicionar bot a um servidor Discord",
       "installUnavailable": "A instalação do bot não está configurada neste ambiente. Peça a um mantenedor da plataforma para definir DISCORD_APPLICATION_ID.",
@@ -4402,6 +4409,11 @@
     "spinning": "Girando…",
     "pickTopScorer": "Escolher maior pontuador",
     "lockConductor": "Confirmar Condutor",
+    "lockAnnounceSkipped": "O condutor foi travado, mas nenhum anúncio foi enviado ao Discord. Verifique as configurações de trem e o bot.",
+    "lockAnnounceSkippedMissingBotToken": "O condutor foi travado, mas os anúncios no Discord estão desativados porque DISCORD_BOT_TOKEN não está configurado neste ambiente.",
+    "lockAnnounceSkippedDiscordHttpError": "O condutor foi travado, mas o Discord rejeitou o anúncio. Confirme que o bot pode publicar no canal do trem e tente de novo.",
+    "lockAnnounceSkippedAnnouncementsDisabled": "O condutor foi travado, mas os anúncios de trem estão desativados nas configurações do Alliance HQ.",
+    "lockAnnounceSkippedNoChannel": "O condutor foi travado, mas nenhum canal de anúncios do trem está configurado. Execute /set-train-channel no Discord.",
     "trainIsReady": {
       "action": "Trem pronto",
       "confirm": "Travar **{name}** para **{date}**?",
@@ -6384,7 +6396,10 @@
       "seasonalEventsSuccess": "✅ Canal de eventos sazonais definido para **{tag}**. Contagens regressivas de captura serão publicadas em {channel}.",
       "regularEventsSuccess": "✅ Canal de eventos regulares definido para **{tag}**. Anúncios de eventos serão publicados em {channel}.",
       "r4Success": "✅ Canal R4 definido para **{tag}**. Lembretes de agenda no jogo serão publicados em {channel}.",
-      "bankingSuccess": "✅ Canal bancário definido para **{tag}**. Alertas de timer de proteção serão publicados em {channel}."
+      "bankingSuccess": "✅ Canal bancário definido para **{tag}**. Alertas de timer de proteção serão publicados em {channel}.",
+      "missingBotToken": "Mensagens enviadas pelo Discord estão desativadas neste ambiente (DISCORD_BOT_TOKEN não definido). Peça a um mantenedor da plataforma para configurar o token antes de definir canais de anúncio.",
+      "channelVerifyFailed": "Não foi possível verificar o acesso do bot a {channel}. Execute o comando de novo em um canal de texto que o bot possa ver, ou peça a um oficial com Gerenciar servidor para reconvidar o bot.",
+      "vsAnnouncementsSuccess": "✅ Canal de anúncios VS definido para **{tag}**. Prévias diárias de VS serão publicadas em {channel}."
     },
     "regularEvents": {
       "startsInOneHour": "{event} começa em 1 hora ({time} horário do servidor).",
@@ -6606,7 +6621,12 @@
       "pickCancelled": "Cancelado — condutor inalterado.",
       "draftSaved": "Condutor rascunho para **{date}**: **{name}**. Use `/train-is-ready` para travar e anunciar.",
       "readyAnnounced": "**{name}** travado e anunciado para **{date}** no canal do trem.",
-      "readyLocked": "**{name}** travado para **{date}**. (Anúncios desativados ou sem canal — verifique o HQ.)"
+      "readyLocked": "**{name}** travado para **{date}**. (Anúncios desativados ou sem canal — verifique o HQ.)",
+      "readyLockedMissingBotToken": "**{name}** travado para **{date}**. Anúncios no Discord desativados porque DISCORD_BOT_TOKEN não está configurado neste ambiente.",
+      "readyLockedDiscordHttpError": "**{name}** travado para **{date}**, mas o Discord não aceitou o anúncio. Verifique se o bot pode publicar no canal do trem.",
+      "readyLockedAnnouncementsDisabled": "**{name}** travado para **{date}**. Anúncios de trem desativados no Alliance HQ — ative em Configurações → Trens.",
+      "readyLockedNoChannel": "**{name}** travado para **{date}**. Nenhum canal do trem configurado — execute `/set-train-channel` no canal desejado.",
+      "readyLockedDateNotToday": "**{name}** travado para **{date}**. Anúncios de travamento no Discord só são publicados para a data de hoje (calendário do servidor)."
     },
     "profession": {
       "noProfessionSelect": "Você ainda não definiu uma profissão. Escolha seu papel:",

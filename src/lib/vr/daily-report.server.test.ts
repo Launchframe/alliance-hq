@@ -159,6 +159,8 @@ describe("processVrDailyReports", () => {
     postDiscordChannelMessageResult.mockResolvedValueOnce({
       ok: false,
       retryMayDuplicate: false,
+      reason: "http_error",
+      status: 403,
     });
 
     await expect(processVrDailyReports()).resolves.toEqual({
@@ -173,6 +175,7 @@ describe("processVrDailyReports", () => {
     postDiscordChannelMessageResult.mockResolvedValueOnce({
       ok: false,
       retryMayDuplicate: true,
+      reason: "network_error",
     });
 
     await expect(processVrDailyReports()).resolves.toEqual({

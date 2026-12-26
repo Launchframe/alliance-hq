@@ -2638,7 +2638,10 @@
       "deniedOwnerOnly": "This alliance requires the R5 / alliance owner to set Discord announcement channels. Ask your owner, or have them switch the setting back to R4+ in Alliance HQ → Settings → Trains.",
       "r4Success": "✅ R4 channel set for **{tag}**. In-game schedule reminders will post to {channel}.",
       "regularEventsSuccess": "✅ Regular events channel set for **{tag}**. Event announcements will be posted to {channel}.",
-      "seasonalEventsSuccess": "✅ Seasonal events channel set for **{tag}**. Capture countdowns will be posted to {channel}."
+      "seasonalEventsSuccess": "✅ Seasonal events channel set for **{tag}**. Capture countdowns will be posted to {channel}.",
+      "missingBotToken": "Discord outbound messages are disabled on this deployment (DISCORD_BOT_TOKEN is not set). Ask a platform maintainer to configure the bot token before setting announcement channels.",
+      "channelVerifyFailed": "Could not verify bot access to {channel}. Re-run the command in a text channel the bot can view, or ask an officer with Manage Server permission to re-invite the bot.",
+      "vsAnnouncementsSuccess": "✅ VS announcements channel set for **{tag}**. Daily VS previews will be posted to {channel}."
     },
     "chart": {
       "nowLabel": "Sekarang",
@@ -2946,7 +2949,12 @@
       "statusLocked": "\nStatus: **locked** — train is on the platform.",
       "statusNoSelection": "No conductor selected yet for **{date}**.",
       "statusVipLine": "\nVIP: **{name}**",
-      "usageSetConductor": "Usage: `/set-conductor name:MemberName` (optional `date:YYYY-MM-DD`)."
+      "usageSetConductor": "Usage: `/set-conductor name:MemberName` (optional `date:YYYY-MM-DD`).",
+      "readyLockedMissingBotToken": "Locked **{name}** for **{date}**. Discord announcements are disabled because DISCORD_BOT_TOKEN is not configured on this deployment.",
+      "readyLockedDiscordHttpError": "Locked **{name}** for **{date}**, but Discord did not accept the announcement. Verify the bot can post in the train channel.",
+      "readyLockedAnnouncementsDisabled": "Locked **{name}** for **{date}**. Train announcements are disabled in Alliance HQ — enable them under Settings → Trains.",
+      "readyLockedNoChannel": "Locked **{name}** for **{date}**. No train channel is configured — run `/set-train-channel` in the channel you want.",
+      "readyLockedDateNotToday": "Locked **{name}** for **{date}**. Discord lock announcements only post for today's train date (server calendar)."
     },
     "translate": {
       "disabled": "Message translation is turned off for this alliance. The alliance owner can turn it on with `/set-translation enabled:true`.",
@@ -5887,7 +5895,8 @@
       "subtitle": "Bot install and server registration for {tag}.",
       "title": "Discord integration",
       "trainChannelBody": "Choose where Price Is Freight podium posts and conductor lock announcements appear in Discord.",
-      "trainChannelTitle": "Train announcement channel"
+      "trainChannelTitle": "Train announcement channel",
+      "botTokenMissing": "Outbound Discord announcements are disabled on this deployment because DISCORD_BOT_TOKEN is not configured. Slash commands may still work, but the bot cannot post to channels until a maintainer sets the bot token in Vercel."
     },
     "discordSectionBody": "Install the alliance bot and register your Discord server for train announcements and member tools.",
     "discordSectionLink": "Open Discord settings",
@@ -5903,7 +5912,10 @@
       "noneRegistered": "No Discord servers are registered for this alliance yet.",
       "readOnlyHint": "Only alliance owners, train officers, and platform maintainers can add or register Discord servers. Ask an R4+ officer or platform maintainer to complete setup.",
       "registeredCount": "{count, plural, one {# Discord server is registered for this alliance} other {# Discord servers are registered for this alliance}}",
-      "title": "Discord bot — add another server"
+      "title": "Discord bot — add another server",
+      "botTokenMissing": "Outbound Discord announcements are disabled on this deployment because DISCORD_BOT_TOKEN is not configured. Server registration alone does not enable channel posts.",
+      "announcementsReady": "Train announcements are ready: bot token is configured, announcements are enabled, and at least one train channel is set.",
+      "announcementsNotReady": "Server registration does not mean announcements work yet. Enable train announcements, set DISCORD_BOT_TOKEN on this deployment, and run /set-train-channel in Discord."
     },
     "gameData": {
       "autoSync": {
@@ -6099,7 +6111,9 @@
         "stepOpenDiscord": "Open your registered Discord server using the link below.",
         "stepPickChannel": "Go to the channel where members should see train announcements.",
         "stepRunCommand": "Run this slash command in that channel:",
-        "title": "Set train announcement channel"
+        "title": "Set train announcement channel",
+        "botTokenMissing": "This deployment cannot post to Discord until DISCORD_BOT_TOKEN is configured.",
+        "announcementsNotReady": "Registration alone is not enough — enable announcements in HQ and run /set-train-channel when the bot token is configured."
       },
       "channelsConfigured": "{count, plural, one {# registered Discord server has a train channel} other {# registered Discord servers have train channels}}",
       "description": "When enabled, locking a conductor and daily Price Is Freight leaderboards can post to your Discord train channel.",
@@ -6111,7 +6125,8 @@
       "readOnlyHint": "Only train officers can change this setting.",
       "revokeChannelFailed": "Could not remove the train channel. Try again.",
       "saveFailed": "Could not save Discord train settings.",
-      "title": "Discord train announcements"
+      "title": "Discord train announcements",
+      "botTokenMissing": "Outbound Discord announcements are disabled on this deployment because DISCORD_BOT_TOKEN is not configured. Enable the token in Vercel before expecting Discord posts."
     },
     "trainEconomyThreshold": {
       "chartCaption": "Ticket and win-chance curve for your cliff setting. Dots show yesterday's R3 scores (if available).",
@@ -8079,7 +8094,12 @@
     },
     "weekRole": {
       "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
-    }
+    },
+    "lockAnnounceSkipped": "The conductor locked, but no Discord announcement was sent. Check train Discord settings and bot configuration.",
+    "lockAnnounceSkippedMissingBotToken": "The conductor locked, but Discord announcements are disabled because DISCORD_BOT_TOKEN is not configured on this deployment.",
+    "lockAnnounceSkippedDiscordHttpError": "The conductor locked, but Discord rejected the announcement. Verify the bot can view the train channel and try again.",
+    "lockAnnounceSkippedAnnouncementsDisabled": "The conductor locked, but train announcements are turned off in Alliance HQ settings.",
+    "lockAnnounceSkippedNoChannel": "The conductor locked, but no train announcement channel is configured. Run /set-train-channel in Discord."
   },
   "uploadReminders": {
     "active": "Aktif",

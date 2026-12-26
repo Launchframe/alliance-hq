@@ -13,6 +13,7 @@ import { sessionHasPermissionForAlliance } from "@/lib/rbac/context";
 import { requireAllianceSettingsSession } from "@/lib/settings/alliance-settings-access.server";
 import { countRegisteredGuildsForAlliance } from "@/lib/vr/repository";
 import { loadTrainDiscordSettings } from "@/lib/trains/train-discord-settings.server";
+import { trainDiscordConfigured } from "@/lib/trains/train-discord-settings.shared";
 import { requirePageSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +86,8 @@ export default async function SettingsDiscordPage({
         allianceTag={allianceTag}
         installConfigured={isDiscordBotInstallConfigured()}
         registeredGuildCount={registeredGuildCount}
+        botTokenConfigured={trainDiscordSettings.botTokenConfigured}
+        announcementsReady={trainDiscordConfigured(trainDiscordSettings)}
         canManage={canManageDiscordSetup}
       />
 
@@ -92,11 +95,18 @@ export default async function SettingsDiscordPage({
         <section className="rounded-xl border border-hq-border bg-hq-surface p-5">
           <h2 className="font-medium">{t("trainChannelTitle")}</h2>
           <p className="mt-2 text-sm text-hq-fg-muted">{t("trainChannelBody")}</p>
+          {!trainDiscordSettings.botTokenConfigured ? (
+            <p className="mt-3 rounded-lg border border-hq-warning/40 bg-hq-warning/10 px-3 py-2 text-sm text-hq-warning">
+              {t("botTokenMissing")}
+            </p>
+          ) : null}
           <div className="mt-4">
             <DiscordTrainChannelSetupLinks
               allianceTag={allianceTag}
               guilds={trainDiscordSettings.guilds}
               registeredGuildCount={registeredGuildCount}
+              botTokenConfigured={trainDiscordSettings.botTokenConfigured}
+              announcementsReady={trainDiscordConfigured(trainDiscordSettings)}
               installConfigured={isDiscordBotInstallConfigured()}
               canManage={canManageDiscordSetup}
             />
