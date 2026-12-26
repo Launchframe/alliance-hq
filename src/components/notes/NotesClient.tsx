@@ -9,7 +9,7 @@ import { useWorkspacePreferences } from "./useWorkspacePreferences";
 import { Archive, ArrowRight, ArrowUpDown, BookOpen, Check, ChevronRight, FileText, Filter, Flag, FolderOpen, Globe2, Inbox, LayoutGrid, List, ListTodo, LockKeyhole, MessageSquare, Plus, Search, Share2, StickyNote, Users, X } from "lucide-react";
 import type { PerformanceNoteDto, PerformanceNoteSummary, NotesWorkspacePayload } from "@/lib/performance-notes/types.shared";
 import { NOTE_PRIORITIES, NOTE_LIST_VIEWS, noteListUrl, noteFilterFromWorkspace, readWorkspaceStateFromQuery, activeNoteListCursorParam, workspaceStateLocation, scopedWorkspaceLocation, noteWorkspaceStateSchema, notesFocusKey, type NoteFields, type NotePatch, type NoteWorkspaceView, type NoteWorkspaceState } from "@/lib/notes/workspace.shared";
-import { beginListNavigation, beginListRead, createListPaginationState, endListNavigation, planBackgroundListRefresh, shouldApplyListRead } from "@/lib/notes/list-pagination.client.shared";
+import { beginListNavigation, beginListRead, createListPaginationState, finishNotesListPageTurn, planBackgroundListRefresh, shouldApplyListRead } from "@/lib/notes/list-pagination.client.shared";
 import { useRegisterPageHotkeys } from "@/components/hotkeys/HotkeyProvider";
 import { NoteEditor } from "./NoteEditor";
 import { NoteTasksPanel } from "./NoteTasksPanel";
@@ -49,7 +49,10 @@ function NotesWorkspace({ initial, focusedNote, setListPagingKey }: Props & { se
   const listPagingKey = data.pagingKey;
   const [accessDenied, setAccessDenied] = useState(false);
   const urlCursor = params.get("cursor");
-  const pagePosition = useRef({ cursor: params.get("cursor"), key: JSON.stringify(initial.filter) });
+  const pagePosition = useRef({
+    cursor: activeNoteListCursorParam(urlCursor, initial.scope, initial.pagingKey, null),
+    key: JSON.stringify(initial.filter),
+  });
   const [pageKey, setPageKey] = useState(JSON.stringify(initial.filter));
   const [loading, setLoading] = useState(false);
   const filter = useMemo(() => noteFilterFromWorkspace({ view, q: query, notebook, source, priority, sort, label, member }), [view, query, notebook, source, priority, sort, label, member]);
@@ -239,13 +242,18 @@ function NotesWorkspace({ initial, focusedNote, setListPagingKey }: Props & { se
     let loaded = false;
     try {
       loaded = await refresh(cursor, "page");
-      if (loaded) navigation.change({ cursor });
+      if (loaded) navigation.change({ cursor: pagePosition.current.cursor });
     } finally {
-      const { runDeferredRefresh } = endListNavigation(listPagination.current);
-      if (runDeferredRefresh) void refresh(pagePosition.current.cursor, "background");
+      const { runDeferredRefresh, deferredRefreshCursor } = finishNotesListPageTurn(listPagination.current, pagePosition.current.cursor);
+      if (runDeferredRefresh) void refresh(deferredRefreshCursor, "background");
     }
     return loaded;
   }, [refresh, navigation]);
+
+  useEffect(() => {
+    const canonicalCursor = activeNoteListCursorParam(urlCursor, initial.scope, listPagingKey, null);
+    if ((urlCursor ?? null) !== (canonicalCursor ?? null)) navigation.change({ cursor: canonicalCursor }, true, true);
+  }, [urlCursor, initial.scope, listPagingKey, navigation]);
 
   useEffect(() => {
     alive.current = true;

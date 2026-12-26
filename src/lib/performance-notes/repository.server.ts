@@ -257,6 +257,15 @@ export async function listPerformanceNotePage(actor: KnowledgeActor, raw: NoteLi
     previousCursor: (backwards ? rows.length > NOTE_LIST_PAGE_SIZE : !!cursor) ? makeCursor(page[0], "previous") : null };
 }
 
+export async function listPerformanceNotePageOrFirst(actor: KnowledgeActor, filter: NoteListFilter, cursor: NoteListCursor | null = null): Promise<NotesListPage> {
+  try {
+    return await listPerformanceNotePage(actor, filter, cursor);
+  } catch (error) {
+    if (cursor && error instanceof KnowledgeAccessError && (error.code === "invalid" || error.code === "forbidden")) return listPerformanceNotePage(actor, filter, null);
+    throw error;
+  }
+}
+
 export async function getPerformanceNoteDto(input: { noteId: string; actor: KnowledgeActor }): Promise<PerformanceNoteDto | null> {
   const note = await getPerformanceNoteForAlliance(input);
   return note ? (await noteDtos(input.actor, [note]))[0] ?? null : null;

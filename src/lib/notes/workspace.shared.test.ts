@@ -127,6 +127,14 @@ describe("note list boundaries", () => {
     expect(readWorkspaceStateFromQuery(new URLSearchParams("view=shared"), saved, scope).view).toBe("shared");
   });
 
+  it("keeps strict readWorkspaceState for writes while lenient URL parsing survives malformed view on render", () => {
+    const scope = "alliance:author";
+    const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });
+    expect(() => readWorkspaceState(new URLSearchParams("view=bogus&q=other"), saved, scope)).toThrow();
+    expect(readWorkspaceStateFromQuery(new URLSearchParams("view=bogus&q=other"), saved, scope)).toEqual(saved);
+    expect(() => scopedWorkspaceLocation("/notes?view=bogus", saved, scope, null)).not.toThrow();
+  });
+
   it("strips unusable list cursors and malformed view params during scoped URL normalization", () => {
     const scope = "alliance:author";
     const saved = noteWorkspaceStateSchema.parse({ view: "notebook", q: "saved" });

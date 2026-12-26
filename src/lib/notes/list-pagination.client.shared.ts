@@ -38,3 +38,12 @@ export function planBackgroundListRefresh(state: ListPaginationState): "run" | "
   }
   return "run";
 }
+
+/** Called only after a successful page turn updates navigation to `loadedCursor`. */
+export function finishNotesListPageTurn(state: ListPaginationState, loadedCursor: string | null): {
+  runDeferredRefresh: boolean;
+  deferredRefreshCursor: string | null;
+} {
+  const { runDeferredRefresh } = endListNavigation(state);
+  return { runDeferredRefresh, deferredRefreshCursor: runDeferredRefresh ? loadedCursor : null };
+}
