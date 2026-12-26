@@ -11,6 +11,7 @@ import {
 } from "@/components/members/MemberDisciplineCards";
 import { Link } from "@/i18n/navigation";
 import type { CommanderProfilePayload } from "@/lib/members/commander-profile.shared";
+import { countryFlagParts } from "@/lib/members/country-flag.shared";
 import {
   membersListHrefFromFilters,
   readStoredMembersListFilters,
@@ -48,6 +49,7 @@ export function CommanderProfileView({ initial, donationLaunchError }: Props) {
   const tProfessions = useTranslations("professions");
   const { member, alliance } = initial;
   const professionKey = professionLabelKey(member.profession);
+  const avatarCountryFlag = countryFlagParts(member.country, locale);
   const membersListHref = useSyncExternalStore(
     () => () => {},
     () => membersListHrefFromFilters(readStoredMembersListFilters()),
@@ -164,9 +166,11 @@ export function CommanderProfileView({ initial, donationLaunchError }: Props) {
               avatarUrl={member.gameAvatarUrl}
               size="md"
             />
-            <span className="absolute -bottom-0.5 -right-0.5 rounded-full border border-hq-border bg-hq-canvas px-0.5 text-base leading-none">
-              <CountryFlag code={member.country} locale={locale} decorative />
-            </span>
+            {avatarCountryFlag ? (
+              <span className="absolute -bottom-0.5 -right-0.5 rounded-full border border-hq-border bg-hq-canvas px-0.5 text-base leading-none">
+                <CountryFlag code={member.country} locale={locale} decorative />
+              </span>
+            ) : null}
           </span>
           <div className="min-w-0">
             <p className="truncate text-lg font-medium text-hq-fg">

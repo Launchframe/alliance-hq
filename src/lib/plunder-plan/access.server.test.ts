@@ -14,8 +14,43 @@ vi.mock("@/lib/rbac/context", () => ({
   sessionHasPermissionForAlliance: mocks.sessionHasPermissionForAlliance,
 }));
 
-import { requirePlanWebActor } from "./access.server";
+import { schema } from "@/lib/db";
+import {
+  lockedAshedCredentialConflictsWithHqUser,
+  requirePlanWebActor,
+  type PlanTx,
+} from "./access.server";
 import { PlunderPlanError } from "./types.shared";
+
+function makeShareSelectTx() {
+  const shareCalls: string[] = [];
+  const makeChain = (label: string, result: unknown) => {
+    const forShare = vi.fn(async () => {
+      shareCalls.push(label);
+      return result;
+    });
+    return {
+      where: vi.fn(() => ({ for: forShare })),
+      innerJoin: vi.fn(() => ({
+        where: vi.fn(() => ({ for: forShare })),
+      })),
+    };
+  };
+  const tx = {
+    select: vi.fn(() => ({
+      from: vi.fn((table: unknown) => {
+        if (table === schema.ashedCredentials) {
+          return makeChain("ashed_credentials", [{ userId: "ashed-a" }]);
+        }
+        if (table === schema.hqUsers) {
+          return makeChain("hq_users", [{ userId: "ashed-b" }]);
+        }
+        return makeChain("other", []);
+      }),
+    })),
+  } as unknown as PlanTx;
+  return { tx, shareCalls };
+}
 
 describe("requirePlanWebActor", () => {
   beforeEach(() => {
@@ -48,6 +83,14 @@ describe("requirePlanWebActor", () => {
       hqUserId: "hq-1",
       sessionId: "sess-1",
     });
+  });
+
+  it("reads ashed credentials and hq user on the plan transaction with FOR SHARE", async () => {
+    const { tx, shareCalls } = makeShareSelectTx();
+    await expect(
+      lockedAshedCredentialConflictsWithHqUser(tx, "sess-1", "hq-1"),
+    ).resolves.toBe(true);
+    expect(shareCalls).toEqual(["ashed_credentials", "hq_users"]);
   });
 
   it("still maps an authenticated session without alliance context to 403", async () => {

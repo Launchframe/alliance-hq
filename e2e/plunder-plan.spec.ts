@@ -64,8 +64,8 @@ test("officers can save digest settings with an enabled daily summary", async ({
     ON CONFLICT (id) DO NOTHING
   `;
   await f.sql`UPDATE alliance_memberships SET role_id = 'role-officer' WHERE alliance_id = ${f.allianceId} AND hq_user_id = ${f.user.hqUserId}`;
-  const guildId = `7${randomUUID().replace(/-/g, "").slice(0, 17)}`;
-  const channelId = `8${randomUUID().replace(/-/g, "").slice(0, 17)}`;
+  const guildId = `71234567890123456${String(Date.now() % 1_000_000).padStart(6, "0")}`;
+  const channelId = `82345678901234567${String(Date.now() % 1_000_000).padStart(6, "0")}`;
   await f.sql`INSERT INTO discord_guild_alliances (guild_id, alliance_id) VALUES (${guildId}, ${f.allianceId})`;
   await context.addCookies(playwrightAuthCookies(f.user));
   await page.goto("/en-US/plunder-plan");
