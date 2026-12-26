@@ -4,12 +4,14 @@ import { useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
+import { CountryFlag } from "@/components/members/CountryFlag";
 import {
   MemberCommendationCards,
   MemberViolationCards,
 } from "@/components/members/MemberDisciplineCards";
 import { Link } from "@/i18n/navigation";
 import type { CommanderProfilePayload } from "@/lib/members/commander-profile.shared";
+import { countryFlagParts } from "@/lib/members/country-flag.shared";
 import {
   membersListHrefFromFilters,
   readStoredMembersListFilters,
@@ -47,6 +49,7 @@ export function CommanderProfileView({ initial, donationLaunchError }: Props) {
   const tProfessions = useTranslations("professions");
   const { member, alliance } = initial;
   const professionKey = professionLabelKey(member.profession);
+  const avatarCountryFlag = countryFlagParts(member.country, locale);
   const membersListHref = useSyncExternalStore(
     () => () => {},
     () => membersListHrefFromFilters(readStoredMembersListFilters()),
@@ -121,7 +124,10 @@ export function CommanderProfileView({ initial, donationLaunchError }: Props) {
     <div className="mx-auto w-full min-w-0 max-w-3xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{member.currentName}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
+            {member.currentName}
+            <CountryFlag code={member.country} locale={locale} />
+          </h1>
           <p className="mt-1 text-sm text-hq-fg-muted">
             {t("allianceContext", {
               tag: alliance.tag ?? alliance.slug,
@@ -153,12 +159,19 @@ export function CommanderProfileView({ initial, donationLaunchError }: Props) {
 
       <section className="rounded-xl border border-hq-border bg-hq-surface p-5">
         <div className="mb-5 flex items-center gap-4">
-          <ProfileAvatar
-            displayName={member.currentName}
-            email={member.ashedMemberId}
-            avatarUrl={member.gameAvatarUrl}
-            size="md"
-          />
+          <span className="relative inline-flex shrink-0">
+            <ProfileAvatar
+              displayName={member.currentName}
+              email={member.ashedMemberId}
+              avatarUrl={member.gameAvatarUrl}
+              size="md"
+            />
+            {avatarCountryFlag ? (
+              <span className="absolute -bottom-0.5 -right-0.5 rounded-full border border-hq-border bg-hq-canvas px-0.5 text-base leading-none">
+                <CountryFlag code={member.country} locale={locale} decorative />
+              </span>
+            ) : null}
+          </span>
           <div className="min-w-0">
             <p className="truncate text-lg font-medium text-hq-fg">
               {member.currentName}

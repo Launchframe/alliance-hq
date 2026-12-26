@@ -56,8 +56,40 @@ test("mobile defaults to Day and keeps an explicit Week choice after reload", as
   await expect(page.getByRole("button", { name: "Week", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("officers can save digest settings with an enabled daily summary", async ({ page, context }) => {
+  const f = await fixture();
+  await f.sql`
+    INSERT INTO roles (id, alliance_id, name, description, is_system)
+    VALUES ('role-officer', NULL, 'officer', 'officer system role', 1)
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await f.sql`UPDATE alliance_memberships SET role_id = 'role-officer' WHERE alliance_id = ${f.allianceId} AND hq_user_id = ${f.user.hqUserId}`;
+  const guildId = `71234567890123456${String(Date.now() % 1_000_000).padStart(6, "0")}`;
+  const channelId = `82345678901234567${String(Date.now() % 1_000_000).padStart(6, "0")}`;
+  await f.sql`INSERT INTO discord_guild_alliances (guild_id, alliance_id) VALUES (${guildId}, ${f.allianceId})`;
+  await context.addCookies(playwrightAuthCookies(f.user));
+  await page.goto("/en-US/plunder-plan");
+  await page.getByRole("button", { name: "Plunder Plan notifications", exact: true }).click();
+  const notifications = page.getByRole("dialog");
+  await notifications.getByLabel("Share today’s Plunder Plans on Discord").check();
+  await notifications.getByLabel("Discord channel").fill(channelId);
+  await notifications.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Notification settings saved." })).toBeVisible();
+  const [saved] = await f.sql`
+    SELECT channel_id, enabled, time_st, locale
+    FROM plunder_plan_digest_settings
+    WHERE guild_id = ${guildId} AND alliance_id = ${f.allianceId}
+  `;
+  expect(saved).toMatchObject({
+    channel_id: channelId,
+    enabled: true,
+    time_st: "09:00",
+    locale: "en-US",
+  });
+});
+
 test("Portuguese view and anonymous API boundaries", async ({ page, context, request }) => {
-  expect((await request.get("/api/plunder-plan")).status()).toBeGreaterThanOrEqual(400);
+  expect((await request.get("/api/plunder-plan")).status()).toBe(401);
   const f = await fixture();
   await context.addCookies(playwrightAuthCookies(f.user));
   await page.goto("/pt-BR/plunder-plan");
