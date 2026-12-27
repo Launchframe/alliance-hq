@@ -17,6 +17,14 @@ describe("Plunder Plan Discord transport", () => {
     expect(await verifyPlanChannel(guildId, "../users/@me", "test-only")).toBe(false);
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it("does not bypass channel verification on Vercel even when E2E_TEST is set", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ id: channelId, guild_id: guildId, type: 0 }));
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubEnv("E2E_TEST", "true");
+    vi.stubEnv("VERCEL", "1");
+    expect(await verifyPlanChannel(guildId, channelId, "test-only")).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("checks authorization after opening the DM and suppresses a revoked send", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ id: channelId })); vi.stubGlobal("fetch", fetcher);
     const authorize = vi.fn().mockResolvedValue(null);

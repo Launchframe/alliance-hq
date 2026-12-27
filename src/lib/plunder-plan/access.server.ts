@@ -7,12 +7,34 @@ import { requireApiSession } from "@/lib/session";
 import { sessionHasPermissionForAlliance } from "@/lib/rbac/context";
 import { PlunderPlanError, type PlanActor } from "./types.shared";
 
+/** Snapshot-consistent Ashed identity check for plan locks (both rows on `tx` with FOR SHARE). */
+export async function lockedAshedCredentialConflictsWithHqUser(
+  tx: PlanTx,
+  sessionId: string,
+  hqUserId: string,
+): Promise<boolean> {
+  const credentials = await tx
+    .select({ userId: schema.ashedCredentials.ashedUserId })
+    .from(schema.ashedCredentials)
+    .where(eq(schema.ashedCredentials.sessionId, sessionId))
+    .for("share");
+  const [user] = await tx
+    .select({ userId: schema.hqUsers.ashedUserId })
+    .from(schema.hqUsers)
+    .where(eq(schema.hqUsers.id, hqUserId))
+    .for("share");
+  return credentials.some(
+    (credential) => credential.userId && credential.userId !== user?.userId,
+  );
+}
+
 export type PlanTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 export type PlanIdentity = { principalId: string; aliases: string[]; memberIds: string[]; canSuggest: boolean; canManageSelf: boolean };
 
 export async function requirePlanWebActor(): Promise<PlanActor> {
   const session = await requireApiSession();
-  if (session instanceof NextResponse || !session.hqUserId || !session.currentAllianceId) throw new PlunderPlanError("forbidden", 403);
+  if (session instanceof NextResponse) throw new PlunderPlanError("forbidden", session.status);
+  if (!session.hqUserId || !session.currentAllianceId) throw new PlunderPlanError("forbidden", 403);
   if (!await sessionHasPermissionForAlliance(session.id, session.currentAllianceId, "plunder_plan:read")) throw new PlunderPlanError("forbidden", 403);
   return { kind: "web", allianceId: session.currentAllianceId, hqUserId: session.hqUserId, sessionId: session.id };
 }
@@ -29,9 +51,9 @@ export async function resolvePlanIdentity(tx: PlanTx, actor: PlanActor): Promise
     if (!session) throw new PlunderPlanError("forbidden", 403);
     const memberships = await tx.select({ roleId: schema.allianceMemberships.roleId, source: schema.allianceMemberships.source }).from(schema.allianceMemberships).where(and(eq(schema.allianceMemberships.hqUserId, actor.hqUserId), eq(schema.allianceMemberships.allianceId, actor.allianceId), eq(schema.allianceMemberships.status, "active"))).for("share");
     if (memberships.some((membership) => membership.source === "ashed")) {
-      const credentials = await tx.select({ userId: schema.ashedCredentials.ashedUserId }).from(schema.ashedCredentials).where(eq(schema.ashedCredentials.sessionId, actor.sessionId)).for("share");
-      const [user] = await tx.select({ userId: schema.hqUsers.ashedUserId }).from(schema.hqUsers).where(eq(schema.hqUsers.id, actor.hqUserId)).for("share");
-      if (credentials.some((credential) => credential.userId && credential.userId !== user?.userId)) throw new PlunderPlanError("forbidden", 403);
+      if (await lockedAshedCredentialConflictsWithHqUser(tx, actor.sessionId, actor.hqUserId)) {
+        throw new PlunderPlanError("forbidden", 403);
+      }
     }
     const grants = memberships.length ? await tx.select({ permission: schema.rolePermissions.permissionId }).from(schema.rolePermissions).where(inArray(schema.rolePermissions.roleId, memberships.map((row) => row.roleId))).for("share") : [];
     if (!grants.some((row) => row.permission === "plunder_plan:read")) throw new PlunderPlanError("forbidden", 403);

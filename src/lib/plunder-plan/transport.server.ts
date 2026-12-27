@@ -5,6 +5,7 @@ export type PlanDeliveryResult = { status: "sent"; messageId: string } | { statu
 
 export async function verifyPlanChannel(guildId: string, channelId: string, token = process.env.DISCORD_BOT_TOKEN): Promise<boolean> {
   if (!token || !isDiscordId(guildId) || !isDiscordId(channelId)) return false;
+  if (process.env.E2E_TEST === "true" && !process.env.VERCEL) return true;
   try {
     const response = await fetch(`https://discord.com/api/v10/channels/${channelId}`, { headers: { Authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return false;

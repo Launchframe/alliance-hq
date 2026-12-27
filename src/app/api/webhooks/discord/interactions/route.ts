@@ -5,9 +5,11 @@ import { waitUntil } from "@vercel/functions";
 import {
   createDiscordTranslator,
   getDiscordBotLocale,
+  normalizeDiscordBotLocale,
   parseLanguageChoice,
   type DiscordBotLocale,
 } from "@/lib/discord/i18n";
+import { resolveDiscordInteractionTranslator } from "@/lib/discord/interaction-locale.server";
 import { downloadDiscordAttachment } from "@/lib/discord/attachments";
 import { parseThpSlashInput } from "@/lib/discord/thp-slash-input";
 import { editDiscordOriginalInteraction, editDiscordOriginalInteractionWithFiles, sendDiscordFollowup } from "@/lib/discord/interaction-followup.server";
@@ -1534,7 +1536,10 @@ export async function POST(request: Request) {
     };
     if (payload.type === 3 && discordDraftNeedsModal(payload.data?.custom_id)) return NextResponse.json(serializePerfInteraction(await run()));
     const applicationId = interactionApplicationId(payload), token = interactionToken(payload);
-    if (!applicationId || !token) return NextResponse.json(discordMessageResponse(createDiscordTranslator("en-US")("performanceNotes.review.unavailable"), undefined, EPHEMERAL));
+    if (!applicationId || !token) {
+      const t = await resolveDiscordInteractionTranslator(payload);
+      return NextResponse.json(discordMessageResponse(t("performanceNotes.review.unavailable"), undefined, EPHEMERAL));
+    }
     scheduleBackgroundTask(undefined, async () => {
       try {
         const result = await run();
@@ -1546,20 +1551,39 @@ export async function POST(request: Request) {
   if ((payload.type === 3 || payload.type === 5) && payload.data?.custom_id?.startsWith("boarding:")) {
     if (payload.type === 3 && payload.data.custom_id.endsWith(":open")) return NextResponse.json(await handleBoardingDiscord(payload));
     const applicationId = interactionApplicationId(payload), token = interactionToken(payload);
-    if (!applicationId || !token) return NextResponse.json(discordMessageResponse(createDiscordTranslator("en-US")("errors.serverError"), undefined, EPHEMERAL));
+    if (!applicationId || !token) {
+      const t = await resolveDiscordInteractionTranslator(payload);
+      return NextResponse.json(discordMessageResponse(t("errors.serverError"), undefined, EPHEMERAL));
+    }
     scheduleBackgroundTask(undefined, async () => {
       const reply = await handleBoardingDiscord(payload);
       if (typeof reply.data.content === "string") await editDiscordOriginalInteraction({ applicationId, interactionToken: token, content: reply.data.content, ephemeral: true, suppressMentions: true });
     });
     return NextResponse.json(discordDeferredEphemeralResponse());
   }
-  if (payload.type === 2 && payload.data?.name === "plunder-plan" || (payload.type === 3 || payload.type === 5) && payload.data?.custom_id?.startsWith("plunder:")) {
+  if ((payload.type === 2 && payload.data?.name === "plunder-plan") || ((payload.type === 3 || payload.type === 5) && payload.data?.custom_id?.startsWith("plunder:"))) {
     if (payload.type === 3 && plunderComponentNeedsModal(payload.data?.custom_id)) return NextResponse.json(await openPlunderPlanModal(payload));
     const applicationId = interactionApplicationId(payload), token = interactionToken(payload);
-    if (!applicationId || !token) return NextResponse.json(discordMessageResponse(createDiscordTranslator("en-US")("plunderPlan.errors.expired"), undefined, EPHEMERAL));
+    const interactionLocale = normalizeDiscordBotLocale(payload.locale);
+    if (!applicationId || !token) {
+      return NextResponse.json(discordMessageResponse(createDiscordTranslator(interactionLocale)("plunderPlan.errors.expired"), undefined, EPHEMERAL));
+    }
     scheduleBackgroundTask(undefined, async () => {
-      const reply = await handlePlunderPlanDiscord(payload);
-      await editDiscordOriginalInteraction({ applicationId, interactionToken: token, content: reply.content, components: reply.components, ephemeral: true, suppressMentions: true });
+      try {
+        const reply = await handlePlunderPlanDiscord(payload);
+        await editDiscordOriginalInteraction({ applicationId, interactionToken: token, content: reply.content, components: reply.components, ephemeral: true, suppressMentions: true });
+      } catch {
+        console.error("[plunder-plan] Discord response delivery failed");
+        try {
+          const discordUserId = interactionDiscordUserId(payload);
+          const locale = discordUserId
+            ? await getDiscordBotLocale(discordUserId, payload.locale)
+            : interactionLocale;
+          await editDiscordOriginalInteraction({ applicationId, interactionToken: token, content: createDiscordTranslator(locale)("plunderPlan.errors.save"), ephemeral: true, suppressMentions: true });
+        } catch {
+          console.error("[plunder-plan] Discord error follow-up failed");
+        }
+      }
     });
     return NextResponse.json(discordDeferredEphemeralResponse());
   }
@@ -1585,7 +1609,7 @@ export async function POST(request: Request) {
     const applicationId = interactionApplicationId(payload);
     const token = interactionToken(payload);
     if (!applicationId || !token) {
-      const t = createDiscordTranslator("en-US");
+      const t = await resolveDiscordInteractionTranslator(payload);
       return NextResponse.json(discordMessageResponse(t("timeOff.workflow.errors.expired"), undefined, EPHEMERAL));
     }
     scheduleBackgroundTask(undefined, async () => {
@@ -1618,7 +1642,7 @@ export async function POST(request: Request) {
       return NextResponse.json(body);
     } catch (error) {
       console.error("[discord] slash command failed", error);
-      const t = createDiscordTranslator("en-US");
+      const t = await resolveDiscordInteractionTranslator(payload);
       return NextResponse.json(discordMessageResponse(t("errors.serverError")));
     }
   }
@@ -1627,7 +1651,7 @@ export async function POST(request: Request) {
       return NextResponse.json(await handleButton(payload));
     } catch (error) {
       console.error("[discord] button interaction failed", error);
-      const t = createDiscordTranslator("en-US");
+      const t = await resolveDiscordInteractionTranslator(payload);
       return NextResponse.json(discordMessageResponse(t("errors.serverError")));
     }
   }
@@ -1636,7 +1660,7 @@ export async function POST(request: Request) {
       return NextResponse.json(await handleModalSubmit(payload));
     } catch (error) {
       console.error("[discord] modal submit failed", error);
-      const t = createDiscordTranslator("en-US");
+      const t = await resolveDiscordInteractionTranslator(payload);
       return NextResponse.json(discordMessageResponse(t("errors.serverError")));
     }
   }
