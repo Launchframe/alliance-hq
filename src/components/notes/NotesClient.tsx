@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -8,7 +8,8 @@ import { NotesNavigation, useNotesNavigation, useNotesFetch, useNotesDirtyState 
 import { useWorkspacePreferences } from "./useWorkspacePreferences";
 import { Archive, ArrowRight, ArrowUpDown, BookOpen, Check, ChevronRight, FileText, Filter, Flag, FolderOpen, Globe2, Inbox, LayoutGrid, List, ListTodo, LockKeyhole, MessageSquare, Plus, Search, Share2, StickyNote, Users, X } from "lucide-react";
 import type { PerformanceNoteDto, PerformanceNoteSummary, NotesWorkspacePayload } from "@/lib/performance-notes/types.shared";
-import { NOTE_PRIORITIES, NOTE_LIST_VIEWS, noteListUrl, noteFilterFromWorkspace, readWorkspaceState, workspaceStateLocation, scopedWorkspaceLocation, noteWorkspaceStateSchema, notesFocusKey, type NoteFields, type NotePatch, type NoteWorkspaceView, type NoteWorkspaceState } from "@/lib/notes/workspace.shared";
+import { NOTE_PRIORITIES, NOTE_LIST_VIEWS, noteListUrl, noteFilterFromWorkspace, readWorkspaceStateFromQuery, activeNoteListCursorParam, workspaceStateLocation, scopedWorkspaceLocation, noteWorkspaceStateSchema, notesFocusKey, type NoteFields, type NotePatch, type NoteWorkspaceView, type NoteWorkspaceState } from "@/lib/notes/workspace.shared";
+import { beginListNavigation, beginListRead, createListPaginationState, finishNotesListPageTurn, planBackgroundListRefresh, shouldApplyListRead } from "@/lib/notes/list-pagination.client.shared";
 import { useRegisterPageHotkeys } from "@/components/hotkeys/HotkeyProvider";
 import { NoteEditor } from "./NoteEditor";
 import { NoteTasksPanel } from "./NoteTasksPanel";
@@ -32,21 +33,26 @@ const priorityClass = { low: "text-emerald-600 dark:text-emerald-400", medium: "
 
 type Props = { initial: NotesWorkspacePayload; focusedNote?: PerformanceNoteDto | null };
 export function NotesClient(props: Props) {
-  return <NotesNavigation key={props.initial.scope} scope={props.initial.scope} defaults={props.initial.preferences.state}><NotesWorkspace {...props} /></NotesNavigation>;
+  const [listPagingKey, setListPagingKey] = useState(props.initial.pagingKey);
+  return <NotesNavigation key={props.initial.scope} scope={props.initial.scope} defaults={props.initial.preferences.state} listPagingKey={listPagingKey}><NotesWorkspace {...props} setListPagingKey={setListPagingKey} /></NotesNavigation>;
 }
-function NotesWorkspace({ initial, focusedNote }: Props) {
+function NotesWorkspace({ initial, focusedNote, setListPagingKey }: Props & { setListPagingKey: Dispatch<SetStateAction<string>> }) {
   const t = useTranslations("notes");
   const locale = useLocale();
   const navigation = useNotesNavigation();
   const params = navigation.params;
   const fetchNotes = useNotesFetch();
-  const state = useMemo(() => readWorkspaceState(params, initial.preferences.state, initial.scope), [params, initial.preferences.state, initial.scope]);
+  const state = useMemo(() => readWorkspaceStateFromQuery(params, initial.preferences.state, initial.scope), [params, initial.preferences.state, initial.scope]);
   const { view, notebook, q: query, source, priority, sort, layout, label, member } = state;
   const router = useRouter();
   const [data, setData] = useState(initial);
+  const listPagingKey = data.pagingKey;
   const [accessDenied, setAccessDenied] = useState(false);
   const urlCursor = params.get("cursor");
-  const pagePosition = useRef({ cursor: params.get("cursor"), key: JSON.stringify(initial.filter) });
+  const pagePosition = useRef({
+    cursor: activeNoteListCursorParam(urlCursor, initial.scope, initial.pagingKey, null),
+    key: JSON.stringify(initial.filter),
+  });
   const [pageKey, setPageKey] = useState(JSON.stringify(initial.filter));
   const [loading, setLoading] = useState(false);
   const filter = useMemo(() => noteFilterFromWorkspace({ view, q: query, notebook, source, priority, sort, label, member }), [view, query, notebook, source, priority, sort, label, member]);
@@ -63,7 +69,9 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
   const [creatingNote, setCreatingNote] = useState(false);
   const editingSearch = useRef(false);
   const alive = useRef(false);
-  const request = useRef<AbortController | null>(null);
+  const listPagination = useRef(createListPaginationState());
+  const pageRequest = useRef<AbortController | null>(null);
+  const backgroundRequest = useRef<AbortController | null>(null);
   const opening = useRef<AbortController | null>(null);
   const scheduledRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryInput = useRef<HTMLInputElement>(null);
@@ -72,8 +80,8 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
     url.pathname = url.pathname.replace(/\/notes\/[^/]+$/, "/notes");
     url.searchParams.delete("note"); url.searchParams.delete("draft"); url.searchParams.delete("noteTask");
     if (resetPage) url.searchParams.delete("cursor");
-    navigation.store.request({ url: scopedWorkspaceLocation(`${url.pathname}${url.search}`, initial.preferences.state, initial.scope), mode: "replace" }, true);
-  }, [navigation.store, initial.preferences.state, initial.scope]);
+    navigation.store.request({ url: scopedWorkspaceLocation(`${url.pathname}${url.search}`, initial.preferences.state, initial.scope, listPagingKey), mode: "replace" }, true);
+  }, [navigation.store, initial.preferences.state, initial.scope, listPagingKey]);
   const revoke = useCallback(() => {
     navigation.store.reset(); clearFocus(); opening.current?.abort(); setModal(null); setCapture(""); setCreatingNote(false); setAccessDenied(true);
     setData((current) => ({ ...current, items: [], roster: [], notebooks: [], counts: { notebook: 0, inbox: 0, shared: 0, archived: 0 }, canCreate: false, canReadBoards: false, canReadWorkQueue: false, draftCount: 0 }));
@@ -169,17 +177,27 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
     return () => window.removeEventListener("popstate", reset);
   }, []);
 
-  const refresh = useCallback(async (next?: string | null) => {
+  const refresh = useCallback(async (next?: string | null, source: "page" | "background" = next === undefined ? "background" : "page") => {
+    if (source === "background" && planBackgroundListRefresh(listPagination.current) === "skip") return false;
     if (scheduledRefresh.current) { clearTimeout(scheduledRefresh.current); scheduledRefresh.current = null; }
-    request.current?.abort();
+    const readGeneration = beginListRead(listPagination.current);
     const controller = new AbortController();
-    request.current = controller;
-    const cursor = next === undefined ? urlCursor : next;
+    if (source === "background") {
+      backgroundRequest.current?.abort();
+      backgroundRequest.current = controller;
+    } else {
+      pageRequest.current?.abort();
+      backgroundRequest.current?.abort();
+      pageRequest.current = controller;
+    }
+    const cursor = next === undefined
+      ? activeNoteListCursorParam(urlCursor, initial.scope, listPagingKey, pagePosition.current.cursor)
+      : next;
     setLoading(true);
     try {
       const response = await fetchNotes(noteListUrl(filter, cursor), { cache: "no-store", signal: controller.signal });
       const body = await response.json();
-      if (!alive.current || controller.signal.aborted) return false;
+      if (!alive.current || controller.signal.aborted || !shouldApplyListRead(listPagination.current, readGeneration)) return false;
       if (!response.ok) {
         if ([401, 403].includes(response.status)) revoke();
         throw new Error(body.error ?? t("loadFailed"));
@@ -197,9 +215,12 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
           detailNote = payload.note ?? null;
         }
       }
-      if (!alive.current || controller.signal.aborted) return false;
+      if (!alive.current || controller.signal.aborted || !shouldApplyListRead(listPagination.current, readGeneration)) return false;
       pagePosition.current = { cursor, key: filterKey };
-      setPageKey(filterKey); setData((current) => ({ ...current, ...body })); setError(null); setAccessDenied(false);
+      setPageKey(filterKey);
+      setData((current) => ({ ...current, ...body }));
+      if (body.pagingKey) setListPagingKey(body.pagingKey);
+      setError(null); setAccessDenied(false);
       if (focused?.note && detailNote === null && !(body as NotesWorkspacePayload).items.some((note) => note.id === focused.note!.id)) clearFocus();
       setModal((current) => {
         if (!current?.note) return current;
@@ -209,20 +230,53 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
       });
       return true;
     } catch (failure) {
-      if (alive.current && !controller.signal.aborted) setError(failure instanceof Error ? failure.message : t("loadFailed"));
+      if (alive.current && !controller.signal.aborted && shouldApplyListRead(listPagination.current, readGeneration)) setError(failure instanceof Error ? failure.message : t("loadFailed"));
       return false;
-    } finally { if (alive.current && !controller.signal.aborted) setLoading(false); }
-  }, [filter, filterKey, urlCursor, initial.scope, revoke, clearFocus, t, fetchNotes]);
+    } finally {
+      if (alive.current && shouldApplyListRead(listPagination.current, readGeneration)) setLoading(false);
+    }
+  }, [filter, filterKey, urlCursor, initial.scope, listPagingKey, setListPagingKey, revoke, clearFocus, t, fetchNotes]);
+
+  const paginateList = useCallback(async (cursor: string | null) => {
+    beginListNavigation(listPagination.current);
+    let loaded = false;
+    try {
+      loaded = await refresh(cursor, "page");
+      if (loaded) navigation.change({ cursor: pagePosition.current.cursor });
+    } finally {
+      const { runDeferredRefresh, deferredRefreshCursor } = finishNotesListPageTurn(listPagination.current, pagePosition.current.cursor);
+      if (runDeferredRefresh) void refresh(deferredRefreshCursor, "background");
+    }
+    return loaded;
+  }, [refresh, navigation]);
+
+  useEffect(() => {
+    const canonicalCursor = activeNoteListCursorParam(urlCursor, initial.scope, listPagingKey, null);
+    if ((urlCursor ?? null) !== (canonicalCursor ?? null)) navigation.change({ cursor: canonicalCursor }, true, true);
+  }, [urlCursor, initial.scope, listPagingKey, navigation]);
 
   useEffect(() => {
     alive.current = true;
-    const check = () => { void refresh(); };
-    if (pagePosition.current.key !== filterKey || pagePosition.current.cursor !== urlCursor) scheduledRefresh.current = setTimeout(check, 200);
+    const check = () => { void refresh(undefined, "background"); };
+    if (pagePosition.current.key !== filterKey || pagePosition.current.cursor !== urlCursor) {
+      scheduledRefresh.current = setTimeout(() => {
+        if (!listPagination.current.navigating) void refresh(activeNoteListCursorParam(urlCursor, initial.scope, listPagingKey, pagePosition.current.cursor), "page");
+      }, 200);
+    }
     window.addEventListener("focus", check);
     window.addEventListener("notes-workspace-refresh", check);
     const timer = window.setInterval(check, 30_000);
-    return () => { alive.current = false; request.current?.abort(); opening.current?.abort(); if (scheduledRefresh.current) clearTimeout(scheduledRefresh.current); window.removeEventListener("focus", check); window.removeEventListener("notes-workspace-refresh", check); window.clearInterval(timer); };
-  }, [refresh, filterKey, urlCursor]);
+    return () => {
+      alive.current = false;
+      pageRequest.current?.abort();
+      backgroundRequest.current?.abort();
+      opening.current?.abort();
+      if (scheduledRefresh.current) clearTimeout(scheduledRefresh.current);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("notes-workspace-refresh", check);
+      window.clearInterval(timer);
+    };
+  }, [refresh, filterKey, urlCursor, initial.scope, listPagingKey]);
 
   const draftParam = params.get("draft");
   const openDraft = useCallback(async (id: string, signal?: AbortSignal) => {
@@ -341,8 +395,8 @@ function NotesWorkspace({ initial, focusedNote }: Props) {
           })}
         </div>}
         <div className="mt-5 flex gap-2">
-          <button type="button" disabled={loading || pageKey !== filterKey || !data.previousCursor && !(urlCursor && !data.items.length)} onClick={() => void refresh(data.previousCursor).then((loaded) => { if (loaded) navigation.change({ cursor: data.previousCursor }); })} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.previous")}</button>
-          <button type="button" disabled={loading || pageKey !== filterKey || !data.nextCursor} onClick={() => void refresh(data.nextCursor).then((loaded) => { if (loaded) navigation.change({ cursor: data.nextCursor }); })} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.next")}</button>
+          <button type="button" disabled={loading || pageKey !== filterKey || !data.previousCursor && !(urlCursor && !data.items.length)} onClick={() => void paginateList(data.previousCursor)} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.previous")}</button>
+          <button type="button" disabled={loading || pageKey !== filterKey || !data.nextCursor} onClick={() => void paginateList(data.nextCursor)} className="rounded-lg border border-hq-border px-3 py-2 text-sm disabled:opacity-40">{t("imports.next")}</button>
         </div>
       </section>}
     </div>

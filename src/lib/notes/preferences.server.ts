@@ -4,7 +4,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import type { KnowledgeWebActor } from "./access.server";
 import { KnowledgeAccessError, recheckKnowledgeActor } from "./resources.server";
-import { noteWorkspaceStateSchema, workspacePreferenceWriteSchema, readWorkspaceState, clampWorkspaceBoardsView, noteFilterFromWorkspace, parseNoteListCursor, type WorkspacePreferences } from "./workspace.shared";
+import { noteListCursorForPage, noteListPagingKey } from "./list-paging.server";
+import { noteWorkspaceStateSchema, workspacePreferenceWriteSchema, clampWorkspaceBoardsView, noteFilterFromWorkspace, parseNoteListCursorLenient, readWorkspaceStateFromQuery, type NoteListFilter, type NoteListCursor, type WorkspacePreferences } from "./workspace.shared";
 
 const preferences = schema.knowledgeWorkspacePreferences;
 export async function readWorkspacePreferences(actor: KnowledgeWebActor): Promise<WorkspacePreferences> {
@@ -13,13 +14,23 @@ export async function readWorkspacePreferences(actor: KnowledgeWebActor): Promis
   const state = clampWorkspaceBoardsView(noteWorkspaceStateSchema.parse(row?.state ?? {}), actor.canReadBoards);
   return { scope: `${actor.allianceId}:${actor.hqUserId}`, version: row?.version ?? 0, state };
 }
+export function resolveWorkspaceListQuery(preferences: WorkspacePreferences, canReadBoards: boolean, params: URLSearchParams): {
+  preferences: WorkspacePreferences;
+  filter: NoteListFilter;
+  cursor: NoteListCursor | null;
+  pagingKey: string;
+} {
+  const foreign = params.has("workspaceScope") && params.get("workspaceScope") !== preferences.scope;
+  const state = clampWorkspaceBoardsView(readWorkspaceStateFromQuery(params, preferences.state, preferences.scope), canReadBoards);
+  const filter = noteFilterFromWorkspace(state);
+  const pagingKey = noteListPagingKey(filter);
+  const cursor = foreign ? null : noteListCursorForPage(parseNoteListCursorLenient(params.get("cursor")), preferences.scope, pagingKey);
+  return { preferences: { ...preferences, state }, filter, cursor, pagingKey };
+}
+
 export async function loadWorkspaceQuery(actor: KnowledgeWebActor, params: URLSearchParams) {
   const preferences = await readWorkspacePreferences(actor);
-  try {
-    const state = clampWorkspaceBoardsView(readWorkspaceState(params, preferences.state, preferences.scope), actor.canReadBoards);
-    const foreign = params.has("workspaceScope") && params.get("workspaceScope") !== preferences.scope;
-    return { preferences: { ...preferences, state }, filter: noteFilterFromWorkspace(state), cursor: foreign ? null : parseNoteListCursor(params.get("cursor")) };
-  } catch { throw new KnowledgeAccessError("invalid"); }
+  return resolveWorkspaceListQuery(preferences, actor.canReadBoards, params);
 }
 export async function saveWorkspacePreferences(actor: KnowledgeWebActor, raw: unknown): Promise<WorkspacePreferences> {
   const parsed = workspacePreferenceWriteSchema.safeParse(raw);
