@@ -3649,47 +3649,57 @@ export const hqAuthenticators = pgTable(
   ],
 );
 
-export const hqInvites = pgTable("hq_invites", {
-  id: text("id").primaryKey(),
-  allianceId: text("alliance_id")
-    .notNull()
-    .references(() => alliances.id, { onDelete: "cascade" }),
-  /** email | protected_link | discord_officer */
-  kind: text("kind").notNull().default("email"),
-  email: text("email"),
-  roleId: text("role_id")
-    .notNull()
-    .references(() => roles.id, { onDelete: "restrict" }),
-  tokenHash: text("token_hash").notNull().unique(),
-  passphraseHash: text("passphrase_hash"),
-  passphraseConsumedAt: timestamp("passphrase_consumed_at", {
-    withTimezone: true,
-  }),
-  adminLabel: text("admin_label"),
-  targetDiscordUserId: text("target_discord_user_id"),
-  /**
-   * Commander claim invites: binds acceptance to a specific roster member
-   * (alliance_members.ashed_member_id). The recipient confirms ownership with
-   * their UID; the bound commander record is then populated and linked.
-   */
-  targetAshedMemberId: text("target_ashed_member_id"),
-  requireMemberLink: integer("require_member_link").notNull().default(0),
-  invitedByHqUserId: text("invited_by_hq_user_id").references(
-    () => hqUsers.id,
-    { onDelete: "set null" },
-  ),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
-  acceptedByHqUserId: text("accepted_by_hq_user_id").references(
-    () => hqUsers.id,
-    { onDelete: "set null" },
-  ),
-  revokedAt: timestamp("revoked_at", { withTimezone: true }),
-  redirectPath: text("redirect_path"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const hqInvites = pgTable(
+  "hq_invites",
+  {
+    id: text("id").primaryKey(),
+    allianceId: text("alliance_id")
+      .notNull()
+      .references(() => alliances.id, { onDelete: "cascade" }),
+    /** email | protected_link | discord_officer */
+    kind: text("kind").notNull().default("email"),
+    email: text("email"),
+    roleId: text("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "restrict" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    passphraseHash: text("passphrase_hash"),
+    passphraseConsumedAt: timestamp("passphrase_consumed_at", {
+      withTimezone: true,
+    }),
+    adminLabel: text("admin_label"),
+    targetDiscordUserId: text("target_discord_user_id"),
+    /**
+     * Commander claim invites: binds acceptance to a specific roster member
+     * (alliance_members.ashed_member_id). The recipient confirms ownership with
+     * their UID; the bound commander record is then populated and linked.
+     */
+    targetAshedMemberId: text("target_ashed_member_id"),
+    requireMemberLink: integer("require_member_link").notNull().default(0),
+    invitedByHqUserId: text("invited_by_hq_user_id").references(
+      () => hqUsers.id,
+      { onDelete: "set null" },
+    ),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedByHqUserId: text("accepted_by_hq_user_id").references(
+      () => hqUsers.id,
+      { onDelete: "set null" },
+    ),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    redirectPath: text("redirect_path"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("hq_invites_open_claim_target_unique")
+      .on(table.allianceId, table.targetAshedMemberId)
+      .where(
+        sql`${table.targetAshedMemberId} is not null and ${table.acceptedAt} is null and ${table.revokedAt} is null`,
+      ),
+  ],
+);
 
 export const hqRosterLinkRequests = pgTable(
   "hq_roster_link_requests",

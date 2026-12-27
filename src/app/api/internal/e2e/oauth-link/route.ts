@@ -1,22 +1,19 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
+import { isE2eHarnessEnabled } from "@/lib/dev/env-guard";
 import {
   findHqUserIdForOAuthAccount,
   linkOAuthAccountForSignedInUser,
 } from "@/lib/auth/account-linking.server";
 import type { LinkedOAuthProvider } from "@/lib/auth/account-linking.shared";
 
-function e2eEnabled(): boolean {
-  return process.env.E2E_TEST === "true";
-}
-
 function parseProvider(value: unknown): LinkedOAuthProvider | null {
   return value === "google" || value === "discord" ? value : null;
 }
 
 export async function POST(request: Request) {
-  if (!e2eEnabled()) {
+  if (!isE2eHarnessEnabled()) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 

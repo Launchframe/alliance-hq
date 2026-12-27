@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
+import { isE2eHarnessEnabled } from "@/lib/dev/env-guard";
 import { linkOAuthAccountForSignedInUser } from "@/lib/auth/account-linking.server";
 import type { LinkedOAuthProvider } from "@/lib/auth/account-linking.shared";
 import {
@@ -9,10 +10,6 @@ import {
   oauthAccountLinkErrorRedirect,
 } from "@/lib/auth/oauth-link-error-redirect.shared";
 import { sanitizeInternalRedirectPath } from "@/lib/navigation/safe-redirect.shared";
-
-function e2eEnabled(): boolean {
-  return process.env.E2E_TEST === "true";
-}
 
 function parseProvider(value: string | null): LinkedOAuthProvider | null {
   return value === "google" || value === "discord" ? value : null;
@@ -33,7 +30,7 @@ function parseCallbackPath(value: string | null): string {
  * same signed-in link path as a real OAuth callback without hitting Google/Discord.
  */
 export async function GET(request: Request) {
-  if (!e2eEnabled()) {
+  if (!isE2eHarnessEnabled()) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
