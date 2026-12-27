@@ -277,6 +277,57 @@ async function handleLinkCommanderSlash(
   return discordMessageResponse(result.reply, undefined, EPHEMERAL);
 }
 
+/**
+ * Shared reply path for the /set-*-channel commands. The missing guild/channel
+ * checks are cheap and stay synchronous. Everything after that (rank lookup,
+ * the Discord channel verification call, persistence) runs after a deferred
+ * channel-visible ACK so a slow Discord response cannot miss the 3s window;
+ * the result then replaces the deferred reply via editDiscordOriginalInteraction.
+ */
+async function deferredChannelSetterResponse(input: {
+  payload: DiscordInteractionPayload;
+  guildId: string | null;
+  discordUserId: string;
+  locale: DiscordBotLocale;
+  scheduleBackground?: (task: BackgroundTask) => void;
+  run: (guildId: string, channelId: string) => Promise<{ reply: string }>;
+}) {
+  const t = createDiscordTranslator(input.locale);
+  const { guildId } = input;
+  if (!guildId) {
+    return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
+  }
+  const channelId = interactionChannelId(input.payload);
+  if (!channelId) {
+    return channelVisibleCommandResponse(t("errors.serverError"));
+  }
+  const applicationId = interactionApplicationId(input.payload);
+  const token = interactionToken(input.payload);
+  if (!applicationId || !token) {
+    console.error("[discord-bot] channel setter missing application_id/token");
+    return channelVisibleCommandResponse(t("errors.serverError"));
+  }
+
+  scheduleBackgroundTask(input.scheduleBackground, async () => {
+    let content: string;
+    try {
+      const result = await input.run(guildId, channelId);
+      content = result.reply;
+    } catch (error) {
+      console.error("[discord-bot] deferred channel setter failed", error);
+      content = t("errors.serverError");
+    }
+    await editDiscordOriginalInteraction({
+      applicationId,
+      interactionToken: token,
+      content,
+      ephemeral: false,
+    });
+  });
+
+  return discordDeferredChannelResponse();
+}
+
 async function handleSlashCommand(
   payload: DiscordInteractionPayload,
   scheduleBackground?: (task: BackgroundTask) => void,
@@ -355,105 +406,111 @@ async function handleSlashCommand(
   }
 
   if (commandName === "set-vr-report-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetVrReportChannel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetVrReportChannel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "set-train-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetTrainChannel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetTrainChannel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "set-seasonal-events-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetSeasonalEventsChannel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetSeasonalEventsChannel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "set-regular-events-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetRegularEventsChannel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetRegularEventsChannel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "set-r4-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetR4Channel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetR4Channel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "set-banking-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetBankingChannel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetBankingChannel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "link-ashed") {
@@ -938,20 +995,21 @@ async function handleSlashCommand(
   }
 
   if (commandName === "set-profession-channel") {
-    if (!guildId) {
-      return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
-    }
-    const channelId = interactionChannelId(payload);
-    if (!channelId) {
-      return channelVisibleCommandResponse(t("errors.serverError"));
-    }
-    const result = await handleDiscordSetProfessionChannel({
+    return deferredChannelSetterResponse({
+      payload,
       guildId,
-      channelId,
       discordUserId,
       locale,
+      scheduleBackground,
+      run: (setterGuildId, channelId) =>
+        handleDiscordSetProfessionChannel({
+          guildId: setterGuildId,
+          channelId,
+          discordUserId,
+          locale,
+          appPermissions: payload.app_permissions,
+        }),
     });
-    return channelVisibleCommandResponse(result.reply);
   }
 
   if (commandName === "who-is") {

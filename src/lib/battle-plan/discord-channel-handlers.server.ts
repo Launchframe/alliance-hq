@@ -2,6 +2,7 @@ import "server-only";
 
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
 import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
+import { channelSetterAuditPayload } from "@/lib/discord/channel-setter-audit.shared";
 import {
   createDiscordTranslator,
   type DiscordBotLocale,
@@ -21,6 +22,8 @@ type BotReply = { reply: string };
 type ChannelSetterInput = {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 };
@@ -56,7 +59,7 @@ async function auditChannelSetter(
     allianceId,
     discordUserId: input.discordUserId,
     command,
-    payload: input,
+    payload: channelSetterAuditPayload(input),
     result,
   });
 }
@@ -64,6 +67,8 @@ async function auditChannelSetter(
 export async function handleDiscordSetSeasonalEventsChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<BotReply> {
@@ -94,6 +99,8 @@ export async function handleDiscordSetSeasonalEventsChannel(input: {
 export async function handleDiscordSetRegularEventsChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<BotReply> {
@@ -124,6 +131,8 @@ export async function handleDiscordSetRegularEventsChannel(input: {
 export async function handleDiscordSetR4Channel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<BotReply> {
@@ -154,6 +163,8 @@ export async function handleDiscordSetR4Channel(input: {
 export async function handleDiscordSetBankingChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<BotReply> {

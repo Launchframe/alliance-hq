@@ -1,6 +1,7 @@
 import "server-only";
 
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
+import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
 import type { DiscordBotLocale } from "@/lib/discord/i18n";
 import { createDiscordTranslator } from "@/lib/discord/i18n";
 import {
@@ -268,6 +269,8 @@ export async function handleDiscordMyEngineers(input: {
 export async function handleDiscordSetProfessionChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<ProfessionBotReply> {
@@ -283,6 +286,11 @@ export async function handleDiscordSetProfessionChannel(input: {
   });
   if (!access.allowed) {
     return { reply: t(access.denialKey) };
+  }
+
+  const channelCheck = await verifyChannelForSetterCommand(input);
+  if (!channelCheck.ok) {
+    return { reply: channelCheck.reply };
   }
 
   await upsertProfessionChannel(allianceId, input.guildId, input.channelId);

@@ -2641,7 +2641,9 @@
       "seasonalEventsSuccess": "✅ Seasonal events channel set for **{tag}**. Capture countdowns will be posted to {channel}.",
       "missingBotToken": "Discord outbound messages are disabled on this deployment (DISCORD_BOT_TOKEN is not set). Ask a platform maintainer to configure the bot token before setting announcement channels.",
       "channelVerifyFailed": "Could not verify bot access to {channel}. Re-run the command in a text channel the bot can view, or ask an officer with Manage Server permission to re-invite the bot.",
-      "vsAnnouncementsSuccess": "✅ VS announcements channel set for **{tag}**. Daily VS previews will be posted to {channel}."
+      "vsAnnouncementsSuccess": "✅ VS announcements channel set for **{tag}**. Daily VS previews will be posted to {channel}.",
+      "missingSendPermission": "The bot cannot post in {channel}. Give the bot View Channel and Send Messages permissions in that channel, then run the command again.",
+      "permissionsUnavailable": "Discord did not report the bot's permissions in {channel}, so the channel was not saved. Run the command again, or ask an officer with Manage Server permission to re-invite the bot."
     },
     "chart": {
       "nowLabel": "Sekarang",
@@ -8097,7 +8099,7 @@
     },
     "lockAnnounceSkipped": "The conductor locked, but no Discord announcement was sent. Check train Discord settings and bot configuration.",
     "lockAnnounceSkippedMissingBotToken": "The conductor locked, but Discord announcements are disabled because DISCORD_BOT_TOKEN is not configured on this deployment.",
-    "lockAnnounceSkippedDiscordHttpError": "The conductor locked, but Discord rejected the announcement. Verify the bot can view the train channel and try again.",
+    "lockAnnounceSkippedDiscordHttpError": "The conductor locked, but Discord rejected the announcement. Verify the bot can view and send messages in the train channel and try again.",
     "lockAnnounceSkippedAnnouncementsDisabled": "The conductor locked, but train announcements are turned off in Alliance HQ settings.",
     "lockAnnounceSkippedNoChannel": "The conductor locked, but no train announcement channel is configured. Run /set-train-channel in Discord."
   },

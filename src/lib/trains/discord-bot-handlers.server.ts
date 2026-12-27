@@ -11,6 +11,7 @@ import {
 
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
 import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
+import { channelSetterAuditPayload } from "@/lib/discord/channel-setter-audit.shared";
 import type { DiscordBotLocale } from "@/lib/discord/i18n";
 import { createDiscordTranslator } from "@/lib/discord/i18n";
 import { callerCanManageTrains } from "@/lib/trains/discord-bot-auth.server";
@@ -84,6 +85,8 @@ function localizedTrainStatusReply(
 export async function handleDiscordSetTrainChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<TrainBotReply> {
@@ -104,7 +107,7 @@ export async function handleDiscordSetTrainChannel(input: {
       allianceId,
       discordUserId: input.discordUserId,
       command: "set_train_channel",
-      payload: input,
+      payload: channelSetterAuditPayload(input),
       result: { reply, minRank: access.minRank },
     });
     return { reply };
@@ -117,7 +120,7 @@ export async function handleDiscordSetTrainChannel(input: {
       allianceId,
       discordUserId: input.discordUserId,
       command: "set_train_channel",
-      payload: input,
+      payload: channelSetterAuditPayload(input),
       result: { reply, verified: false },
     });
     return { reply };
@@ -133,7 +136,7 @@ export async function handleDiscordSetTrainChannel(input: {
     allianceId,
     discordUserId: input.discordUserId,
     command: "set_train_channel",
-    payload: input,
+    payload: channelSetterAuditPayload(input),
     result: { reply },
   });
   return { reply };

@@ -2,6 +2,7 @@ import "server-only";
 
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
 import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
+import { channelSetterAuditPayload } from "@/lib/discord/channel-setter-audit.shared";
 import {
   createDiscordTranslator,
   type DiscordBotLocale,
@@ -18,6 +19,8 @@ type BotReply = { reply: string };
 export async function handleDiscordSetVsAnnouncementsChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<BotReply> {
@@ -35,7 +38,7 @@ export async function handleDiscordSetVsAnnouncementsChannel(input: {
       allianceId,
       discordUserId: input.discordUserId,
       command: "set_vs_announcements_channel",
-      payload: input,
+      payload: channelSetterAuditPayload(input),
       result: { reply },
     });
     return { reply };
@@ -48,7 +51,7 @@ export async function handleDiscordSetVsAnnouncementsChannel(input: {
       allianceId,
       discordUserId: input.discordUserId,
       command: "set_vs_announcements_channel",
-      payload: input,
+      payload: channelSetterAuditPayload(input),
       result: { reply, verified: false },
     });
     return { reply };
@@ -64,7 +67,7 @@ export async function handleDiscordSetVsAnnouncementsChannel(input: {
     allianceId,
     discordUserId: input.discordUserId,
     command: "set_vs_announcements_channel",
-    payload: input,
+    payload: channelSetterAuditPayload(input),
     result: { reply },
   });
   return { reply };

@@ -55,6 +55,11 @@ export type DiscordInteractionPayload = {
   application_id?: string;
   guild_id?: string;
   channel_id?: string;
+  /**
+   * Computed permissions of the bot/app in the channel the interaction was
+   * sent from (decimal bitfield string).
+   */
+  app_permissions?: string;
   locale?: string;
   data?: {
     name?: string;

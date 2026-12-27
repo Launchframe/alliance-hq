@@ -6399,7 +6399,9 @@
       "bankingSuccess": "✅ Canal bancário definido para **{tag}**. Alertas de timer de proteção serão publicados em {channel}.",
       "missingBotToken": "Mensagens enviadas pelo Discord estão desativadas neste ambiente (DISCORD_BOT_TOKEN não definido). Peça a um mantenedor da plataforma para configurar o token antes de definir canais de anúncio.",
       "channelVerifyFailed": "Não foi possível verificar o acesso do bot a {channel}. Execute o comando de novo em um canal de texto que o bot possa ver, ou peça a um oficial com Gerenciar servidor para reconvidar o bot.",
-      "vsAnnouncementsSuccess": "✅ Canal de anúncios VS definido para **{tag}**. Prévias diárias de VS serão publicadas em {channel}."
+      "vsAnnouncementsSuccess": "✅ Canal de anúncios VS definido para **{tag}**. Prévias diárias de VS serão publicadas em {channel}.",
+      "missingSendPermission": "O bot não pode publicar em {channel}. Dê ao bot as permissões Ver canal e Enviar mensagens nesse canal e execute o comando de novo.",
+      "permissionsUnavailable": "O Discord não informou as permissões do bot em {channel}, então o canal não foi salvo. Execute o comando de novo, ou peça a um oficial com Gerenciar servidor para reconvidar o bot."
     },
     "regularEvents": {
       "startsInOneHour": "{event} começa em 1 hora ({time} horário do servidor).",
