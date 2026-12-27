@@ -16,6 +16,29 @@ vi.mock("./claim-seat-reservation.server", () => ({
   isCommanderReservedByPendingClaim,
 }));
 
+vi.mock("./claim-seat-accept-lock.server", () => ({
+  withClaimSeatAcceptLock: vi.fn(
+    async (
+      _allianceId: string,
+      _ashedMemberId: string,
+      run: (tx: {
+        execute: ReturnType<typeof vi.fn>;
+        update: ReturnType<typeof vi.fn>;
+        insert: ReturnType<typeof vi.fn>;
+      }) => Promise<unknown>,
+    ) => {
+      const db = getDb();
+      return db.transaction(async (tx: unknown) => {
+        const lockedTx = {
+          ...(tx as object),
+          execute: vi.fn().mockResolvedValue(undefined),
+        };
+        return run(lockedTx as never);
+      });
+    },
+  ),
+}));
+
 vi.mock("./provision-membership", () => ({
   provisionAllianceMembership,
 }));
@@ -83,6 +106,7 @@ describe("redeemAllianceJoinCode claim-bound RBAC defer", () => {
       })),
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
         const tx = {
+          execute: vi.fn().mockResolvedValue(undefined),
           update: vi.fn(() => ({
             set: () => ({
               where: () => ({
@@ -112,7 +136,13 @@ describe("redeemAllianceJoinCode claim-bound RBAC defer", () => {
 
   it("rejects redeem when another acceptor reserved the claim seat", async () => {
     const joinCode = joinCodeRow();
-    const transaction = vi.fn();
+    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
+      await fn({
+        execute: vi.fn().mockResolvedValue(undefined),
+        update: vi.fn(),
+        insert: vi.fn(),
+      });
+    });
     const selectResults = [[joinCode], [] as unknown[]];
     getDb.mockReturnValue({
       select: vi.fn(() => ({
@@ -133,7 +163,7 @@ describe("redeemAllianceJoinCode claim-bound RBAC defer", () => {
         sessionId: "sess-1",
       }),
     ).rejects.toMatchObject({ code: "commander_already_claimed" });
-    expect(transaction).not.toHaveBeenCalled();
+    expect(transaction).toHaveBeenCalled();
     expect(provisionAllianceMembership).not.toHaveBeenCalled();
   });
 

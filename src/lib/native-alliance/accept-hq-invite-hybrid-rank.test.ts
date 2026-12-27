@@ -44,6 +44,22 @@ vi.mock("./claim-seat-reservation.server", () => ({
   isCommanderReservedByPendingClaim: vi.fn().mockResolvedValue(false),
 }));
 
+vi.mock("./claim-seat-accept-lock.server", () => ({
+  withClaimSeatAcceptLock: vi.fn(
+    async (
+      _allianceId: string,
+      _ashedMemberId: string,
+      run: (tx: ReturnType<typeof getDb>) => Promise<unknown>,
+    ) => {
+      const db = getDb();
+      return run({
+        ...db,
+        execute: vi.fn().mockResolvedValue(undefined),
+      } as ReturnType<typeof getDb>);
+    },
+  ),
+}));
+
 vi.mock("@/lib/onboarding/onboarding-audit.server", () => ({
   auditInviteAccepted,
 }));
