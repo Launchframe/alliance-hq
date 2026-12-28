@@ -47,13 +47,18 @@ describe("postDiscordChannelMessage", () => {
   it("logs HTTP failures with status, source, and no duplicate risk", async () => {
     process.env.DISCORD_BOT_TOKEN = "test-token";
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response('{"code":50013}', { status: 403 })),
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response('{"code":50013}', { status: 403 }),
     );
+    vi.stubGlobal("fetch", fetchMock);
     await expect(
       postDiscordChannelMessage("chan-1", "hi", { source: "vs.daily_announcement" }),
     ).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(errorSpy).toHaveBeenCalledWith(
       "[discord] channel post failed",
       expect.objectContaining({

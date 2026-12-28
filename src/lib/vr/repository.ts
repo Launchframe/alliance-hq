@@ -2227,6 +2227,13 @@ export async function bindGuildAllianceForRegistration(input: {
       if (current === input.allianceId) return { ok: true };
       return { ok: false, reason: "guild_bound_to_other_alliance" };
     }
+
+    // Profession channels live outside discord_guild_alliances; drop stale
+    // guild bindings so the old alliance cannot post into a re-registered guild.
+    await db
+      .delete(schema.professionChannels)
+      .where(eq(schema.professionChannels.guildId, input.guildId));
+
     return { ok: true };
   }
 

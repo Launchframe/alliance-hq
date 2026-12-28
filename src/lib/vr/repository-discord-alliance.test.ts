@@ -49,11 +49,12 @@ describe("bindGuildAllianceForRegistration channel hygiene", () => {
     expect(rebindStart).toBeGreaterThan(-1);
     const rebindBlock = source.slice(
       rebindStart,
-      source.indexOf("return { ok: true };", rebindStart),
+      source.indexOf("// Unbound guild: insert-only", rebindStart),
     );
     for (const column of GUILD_CHANNEL_COLUMNS) {
       expect(rebindBlock).toContain(`${column}: null`);
     }
+    expect(rebindBlock).toContain("professionChannels");
   });
 });
 

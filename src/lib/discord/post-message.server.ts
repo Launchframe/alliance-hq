@@ -99,6 +99,7 @@ export async function postDiscordChannelMessageResult(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ content: truncateDiscordContent(content) }),
+        signal: AbortSignal.timeout(10_000),
       },
     );
 
