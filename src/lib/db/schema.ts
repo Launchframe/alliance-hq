@@ -4389,6 +4389,14 @@ export const trainConductorRecords = pgTable(
     ),
     substituteForMemberId: text("substitute_for_member_id"),
     substituteForMemberName: text("substitute_for_member_name"),
+    giftedToMemberId: text("gifted_to_member_id"),
+    giftedToMemberName: text("gifted_to_member_name"),
+    giftedAt: timestamp("gifted_at", { withTimezone: true }),
+    giftedByHqUserId: text("gifted_by_hq_user_id").references(
+      () => hqUsers.id,
+      { onDelete: "set null" },
+    ),
+    giftedVia: text("gifted_via"),
     lockedAt: timestamp("locked_at", { withTimezone: true }),
     lockedByHqUserId: text("locked_by_hq_user_id").references(
       () => hqUsers.id,

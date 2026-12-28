@@ -1,5 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
+import { effectiveConductorName } from "@/lib/trains/conductor-record.shared";
+
 type Props = {
   record: {
     conductorMemberName: string | null;
@@ -10,6 +14,7 @@ type Props = {
     vipMechanism: string | null;
     lockedAt: string | null;
     substituteForMemberName?: string | null;
+    giftedToMemberName?: string | null;
   } | null;
   stats: {
     lastConductedDate: string | null;
@@ -53,15 +58,21 @@ export function TodayConductorCard({
   onShareImage,
   "data-testid": dataTestId,
 }: Props) {
+  const t = useTranslations("trains");
   const locked = Boolean(record?.lockedAt);
+  const displayConductorName = effectiveConductorName(record);
+  const giftedByBadge =
+    record?.giftedToMemberName && record?.conductorMemberName
+      ? t("gift.giftedBy", { name: record.conductorMemberName })
+      : null;
   const guardianName = record?.guardianIsVip
     ? record.vipMemberName
-    : record?.conductorMemberName;
+    : displayConductorName;
   const hasGuardianContext = Boolean(
-    record?.conductorMemberName || record?.vipMemberName,
+    displayConductorName || record?.vipMemberName,
   );
   const showShare =
-    Boolean(record?.conductorMemberName) &&
+    Boolean(displayConductorName) &&
     onShareImage != null &&
     shareActionLabel != null;
 
@@ -74,8 +85,16 @@ export function TodayConductorCard({
         <div>
           <h2 className="text-lg font-semibold text-hq-fg">{dayLabel}</h2>
           <p className="mt-1 text-3xl font-bold tracking-tight text-hq-accent">
-            {record?.conductorMemberName ?? labels.awaiting}
+            {displayConductorName ?? labels.awaiting}
           </p>
+          {giftedByBadge ? (
+            <p
+              className="mt-2 inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300"
+              data-testid="trains-conductor-gifted-badge"
+            >
+              {giftedByBadge}
+            </p>
+          ) : null}
           {substituteBadge ? (
             <p className="mt-2 inline-flex rounded-full bg-[#8957e5]/15 px-3 py-1 text-xs font-medium text-[#d2a8ff]">
               {substituteBadge}

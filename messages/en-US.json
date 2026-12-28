@@ -5415,6 +5415,9 @@
     },
     "weekRole": {
       "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
+    },
+    "gift": {
+      "giftedBy": "Gifted by {name}"
     }
   },
   "videoHygieneCoach": {

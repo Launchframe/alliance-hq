@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
+import { effectiveConductorName } from "@/lib/trains/conductor-record.shared";
 import type { WeekConductorRecordSummary } from "@/lib/trains/load-dashboard";
 import { formatBrowserLocalDateTime } from "@/lib/timezone/format";
 
@@ -24,7 +27,7 @@ type Props = {
 
 function guardianName(row: WeekConductorRecordSummary): string | null {
   if (row.guardianIsVip) return row.vipMemberName;
-  return row.conductorMemberName;
+  return effectiveConductorName(row);
 }
 
 export function ConductorHistoryTable({
@@ -32,6 +35,7 @@ export function ConductorHistoryTable({
   labels,
   mechanismLabels,
 }: Props) {
+  const t = useTranslations("trains");
   if (rows.length === 0) {
     return (
       <section className="rounded-2xl border border-hq-border bg-hq-surface p-5">
@@ -81,8 +85,13 @@ export function ConductorHistoryTable({
                   </td>
                   <td className="px-2 py-2.5">
                     <div className="font-medium text-hq-fg">
-                      {row.conductorMemberName ?? labels.noneYet}
+                      {effectiveConductorName(row) ?? labels.noneYet}
                     </div>
+                    {row.giftedToMemberName && row.conductorMemberName ? (
+                      <div className="text-xs text-emerald-400">
+                        {t("gift.giftedBy", { name: row.conductorMemberName })}
+                      </div>
+                    ) : null}
                     {conductorMech ? (
                       <div className="text-xs text-hq-fg-muted">{conductorMech}</div>
                     ) : null}
