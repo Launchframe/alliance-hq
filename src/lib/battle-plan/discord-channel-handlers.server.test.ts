@@ -4,14 +4,20 @@ vi.mock("@/lib/discord/channel-setter-auth.server", () => ({
   resolveDiscordChannelSetterAccess: vi.fn(),
 }));
 
+vi.mock("@/lib/discord/channel-setter-verify.server", () => ({
+  verifyChannelForSetterCommand: vi.fn(),
+}));
+
 vi.mock("@/lib/vr/repository", () => ({
   getGuildAllianceId: vi.fn(),
   getAllianceById: vi.fn(),
   setGuildBankingChannel: vi.fn(),
   setGuildRegularEventsChannel: vi.fn(),
   setGuildSeasonalEventsChannel: vi.fn(),
+  writeDiscordBotAudit: vi.fn(),
 }));
 
+import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
 import {
   handleDiscordSetBankingChannel,
@@ -29,6 +35,7 @@ describe("battle-plan Discord channel setters", () => {
     vi.clearAllMocks();
     vi.mocked(getGuildAllianceId).mockResolvedValue("alliance-1");
     vi.mocked(getAllianceById).mockResolvedValue({ tag: "LFgo" } as never);
+    vi.mocked(verifyChannelForSetterCommand).mockResolvedValue({ ok: true });
   });
 
   it("returns a translated denial (not a raw i18n key) when R4 is blocked", async () => {

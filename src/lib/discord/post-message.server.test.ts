@@ -47,13 +47,18 @@ describe("postDiscordChannelMessage", () => {
   it("logs HTTP failures with status, source, and no duplicate risk", async () => {
     process.env.DISCORD_BOT_TOKEN = "test-token";
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response('{"code":50013}', { status: 403 })),
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response('{"code":50013}', { status: 403 }),
     );
+    vi.stubGlobal("fetch", fetchMock);
     await expect(
       postDiscordChannelMessage("chan-1", "hi", { source: "vs.daily_announcement" }),
     ).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(errorSpy).toHaveBeenCalledWith(
       "[discord] channel post failed",
       expect.objectContaining({
@@ -121,6 +126,40 @@ describe("postDiscordChannelMessage", () => {
     );
     await expect(
       postDiscordChannelMessageResult("chan-1", "hi"),
-    ).resolves.toEqual({ ok: false, retryMayDuplicate: true });
+    ).resolves.toEqual({
+      ok: false,
+      retryMayDuplicate: true,
+      reason: "network_error",
+    });
+  });
+
+  it("returns missing_bot_token reason when token is absent", async () => {
+    const original = process.env.DISCORD_BOT_TOKEN;
+    delete process.env.DISCORD_BOT_TOKEN;
+    await expect(postDiscordChannelMessageResult("channel", "hello")).resolves.toEqual(
+      {
+        ok: false,
+        retryMayDuplicate: false,
+        reason: "missing_bot_token",
+      },
+    );
+    if (original) process.env.DISCORD_BOT_TOKEN = original;
+  });
+
+  it("returns http_error with status on Discord API failure", async () => {
+    process.env.DISCORD_BOT_TOKEN = "test-token";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("forbidden", { status: 403 })),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(postDiscordChannelMessageResult("chan-1", "hi")).resolves.toEqual(
+      {
+        ok: false,
+        retryMayDuplicate: false,
+        reason: "http_error",
+        status: 403,
+      },
+    );
   });
 });

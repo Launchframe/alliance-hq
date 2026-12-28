@@ -10,6 +10,8 @@ import {
 } from "@/lib/trains/depleting-manual-pick.shared";
 
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
+import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
+import { channelSetterAuditPayload } from "@/lib/discord/channel-setter-audit.shared";
 import type { DiscordBotLocale } from "@/lib/discord/i18n";
 import { createDiscordTranslator } from "@/lib/discord/i18n";
 import { callerCanManageTrains } from "@/lib/trains/discord-bot-auth.server";
@@ -17,6 +19,7 @@ import {
   draftConductorForAlliance,
   lockTrainAndAnnounce,
 } from "@/lib/trains/discord-bot.server";
+import type { TrainDiscordAnnounceResult } from "@/lib/trains/discord-bot.shared";
 import { getConductorRecord } from "@/lib/trains/repository";
 import { getServerCalendarDate } from "@/lib/trains/service";
 import { getEffectiveSeasonForAlliance } from "@/lib/game-season/sync";
@@ -82,6 +85,8 @@ function localizedTrainStatusReply(
 export async function handleDiscordSetTrainChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<TrainBotReply> {
@@ -102,8 +107,21 @@ export async function handleDiscordSetTrainChannel(input: {
       allianceId,
       discordUserId: input.discordUserId,
       command: "set_train_channel",
-      payload: input,
+      payload: channelSetterAuditPayload(input),
       result: { reply, minRank: access.minRank },
+    });
+    return { reply };
+  }
+
+  const channelCheck = await verifyChannelForSetterCommand(input);
+  if (!channelCheck.ok) {
+    const reply = channelCheck.reply;
+    await writeDiscordBotAudit({
+      allianceId,
+      discordUserId: input.discordUserId,
+      command: "set_train_channel",
+      payload: channelSetterAuditPayload(input),
+      result: { reply, verified: false },
     });
     return { reply };
   }
@@ -118,10 +136,36 @@ export async function handleDiscordSetTrainChannel(input: {
     allianceId,
     discordUserId: input.discordUserId,
     command: "set_train_channel",
-    payload: input,
+    payload: channelSetterAuditPayload(input),
     result: { reply },
   });
   return { reply };
+}
+
+function trainIsReadyReply(
+  t: ReturnType<typeof createDiscordTranslator>,
+  announce: TrainDiscordAnnounceResult,
+  name: string,
+  date: string,
+): string {
+  if (announce.posted > 0) {
+    return t("train.readyAnnounced", { name, date });
+  }
+  switch (announce.reason) {
+    case "missing_bot_token":
+      return t("train.readyLockedMissingBotToken", { name, date });
+    case "http_error":
+    case "network_error":
+      return t("train.readyLockedDiscordHttpError", { name, date });
+    case "disabled":
+      return t("train.readyLockedAnnouncementsDisabled", { name, date });
+    case "missing_channel":
+      return t("train.readyLockedNoChannel", { name, date });
+    case "date_not_today":
+      return t("train.readyLockedDateNotToday", { name, date });
+    default:
+      return t("train.readyLocked", { name, date });
+  }
 }
 
 export async function handleDiscordWhoIsConductor(input: {
@@ -349,16 +393,12 @@ export async function handleDiscordTrainIsReady(input: {
       locale: input.locale,
       lockedByHqUserId: await resolveDiscordHqUserId(input.discordUserId),
     });
-    const reply =
-      announce.posted > 0
-        ? t("train.readyAnnounced", {
-            name: record.conductorMemberName ?? "?",
-            date,
-          })
-        : t("train.readyLocked", {
-            name: record.conductorMemberName ?? "?",
-            date,
-          });
+    const reply = trainIsReadyReply(
+      t,
+      announce,
+      record.conductorMemberName ?? "?",
+      date,
+    );
     await writeDiscordBotAudit({
       allianceId: input.allianceId,
       discordUserId: input.discordUserId,

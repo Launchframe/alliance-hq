@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { isDiscordBotInstallConfigured } from "@/lib/discord/bot-install-url.server";
 import { countRegisteredGuildsForAlliance } from "@/lib/vr/repository";
 import { loadTrainDiscordSettings } from "@/lib/trains/train-discord-settings.server";
+import { trainDiscordConfigured } from "@/lib/trains/train-discord-settings.shared";
 import { requirePageSession } from "@/lib/session";
 import { resolveAllianceRouteForSession } from "@/lib/alliance/alliance-route-context.server";
 import { sessionHasPermissionForAlliance } from "@/lib/rbac/context";
@@ -77,6 +78,8 @@ export default async function DiscordTrainChannelPage({
         allianceTag={alliance.tag}
         guilds={settings.guilds}
         registeredGuildCount={registeredGuildCount}
+        botTokenConfigured={settings.botTokenConfigured}
+        announcementsReady={trainDiscordConfigured(settings)}
         installConfigured={installConfigured}
         canManage={canManage}
       />

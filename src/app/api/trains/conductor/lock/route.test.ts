@@ -199,6 +199,52 @@ describe("conductor lock POST", () => {
     );
   });
 
+  it("records truthful announce metadata when Discord delivery posts nothing", async () => {
+    const { getConductorRecord, lockConductorRecord } = await import(
+      "@/lib/trains/repository"
+    );
+    const { maybeAnnounceTrainReady } = await import(
+      "@/lib/trains/discord-bot.server"
+    );
+    const { writeTrainsOfficerAudit } = await import(
+      "@/lib/bff/officer-action-audit.server"
+    );
+    vi.mocked(getConductorRecord).mockResolvedValue(LOCKED_RECORD as never);
+    vi.mocked(lockConductorRecord).mockResolvedValue(LOCKED_RECORD as never);
+    vi.mocked(maybeAnnounceTrainReady).mockResolvedValueOnce({
+      posted: 0,
+      skipped: 1,
+      reason: "missing_bot_token",
+    });
+
+    const res = await POST(
+      new Request("http://localhost/api/trains/conductor/lock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: "2026-08-10" }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      announce?: { posted: number; reason?: string };
+    };
+    expect(body.announce).toEqual({
+      posted: 0,
+      skipped: 1,
+      reason: "missing_bot_token",
+    });
+    expect(writeTrainsOfficerAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          announced: false,
+          announceSkipped: 1,
+          announceReason: "missing_bot_token",
+        }),
+      }),
+    );
+  });
+
   it("restamps a leftover snapshot on lock when the member is eligible today", async () => {
     const { getConductorRecord, lockConductorRecord, restampConductorRules } =
       await import("@/lib/trains/repository");

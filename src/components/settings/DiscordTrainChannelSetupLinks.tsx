@@ -10,6 +10,8 @@ type Props = {
   allianceTag: string;
   guilds: TrainDiscordGuildLink[];
   registeredGuildCount: number;
+  botTokenConfigured: boolean;
+  announcementsReady: boolean;
   installConfigured: boolean;
   canManage: boolean;
   busy?: boolean;
@@ -28,6 +30,8 @@ export function DiscordTrainChannelSetupLinks({
   allianceTag,
   guilds,
   registeredGuildCount,
+  botTokenConfigured,
+  announcementsReady,
   installConfigured,
   canManage,
   busy = false,
@@ -45,6 +49,16 @@ export function DiscordTrainChannelSetupLinks({
     <div className="rounded-lg border border-hq-border bg-hq-canvas px-4 py-3">
       <p className="text-sm font-medium text-hq-fg">{t("title")}</p>
       <p className="mt-1 text-sm text-hq-fg-muted">{t("body")}</p>
+
+      {!botTokenConfigured ? (
+        <p className="mt-3 rounded-md border border-hq-warning/40 bg-hq-warning/10 px-3 py-2 text-sm text-hq-warning">
+          {t("botTokenMissing")}
+        </p>
+      ) : null}
+
+      {registeredGuildCount > 0 && !announcementsReady ? (
+        <p className="mt-3 text-sm text-hq-fg-muted">{t("announcementsNotReady")}</p>
+      ) : null}
 
       {registeredGuildCount === 0 ? (
         <div className="mt-3 space-y-2">

@@ -4,7 +4,12 @@ import { lockConductorWithBoarding as lockConductorRecord } from "./boarding.ser
 import { writeTrainsOfficerAudit } from "@/lib/bff/officer-action-audit.server";
 import type { DiscordBotLocale } from "@/lib/discord/i18n";
 import { buildDiscordBotAppUrl } from "@/lib/discord/app-url.shared";
-import { postDiscordChannelMessage } from "@/lib/discord/post-message.server";
+import {
+  isDiscordBotTokenConfigured,
+  postDiscordChannelMessage,
+  postDiscordChannelMessageResult,
+  type PostDiscordChannelMessageFailureReason,
+} from "@/lib/discord/post-message.server";
 import { getEffectiveSeasonForAlliance } from "@/lib/game-season/sync";
 import {
   getConductorRecord,
@@ -19,7 +24,11 @@ import {
   shouldAnnounceTrainLockForDate,
   TRAIN_DEPARTING_SOON_ELAPSED_HOURS,
   TRAIN_PLATFORM_WINDOW_HOURS,
+  type TrainDiscordAnnounceReason,
+  type TrainDiscordAnnounceResult,
 } from "@/lib/trains/discord-bot.shared";
+import type { TrainTrack } from "@/lib/trains/track.shared";
+import { DEFAULT_TRAIN_TRACK } from "@/lib/trains/track.shared";
 import { resolveTrainNextDeparture } from "@/lib/trains/trains-server-time.shared";
 import {
   getAllianceTrainDiscordAnnouncementsEnabled,
@@ -44,6 +53,12 @@ export async function shouldAnnounceTrainForAlliance(
   return channels.length > 0;
 }
 
+function postFailureToAnnounceReason(
+  reason: PostDiscordChannelMessageFailureReason,
+): TrainDiscordAnnounceReason {
+  return reason;
+}
+
 export async function announceTrainReadyToAlliance(input: {
   allianceId: string;
   date: string;
@@ -51,15 +66,21 @@ export async function announceTrainReadyToAlliance(input: {
   vipName?: string | null;
   guildId?: string | null;
   locale?: DiscordBotLocale;
-}): Promise<{ posted: number; skipped: number }> {
+  track?: TrainTrack;
+}): Promise<TrainDiscordAnnounceResult> {
   if (!(await getAllianceTrainDiscordAnnouncementsEnabled(input.allianceId))) {
-    return { posted: 0, skipped: 0 };
+    return { posted: 0, skipped: 0, reason: "disabled" };
+  }
+  if (!isDiscordBotTokenConfigured()) {
+    return { posted: 0, skipped: 0, reason: "missing_bot_token" };
   }
 
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   const message = formatTrainReadyMessage({
     conductorName: input.conductorName,
     vipName: input.vipName,
     date: input.date,
+    track,
     trainsUrl: trainsUrlForLocale(input.locale),
   });
 
@@ -69,16 +90,29 @@ export async function announceTrainReadyToAlliance(input: {
       )
     : await listGuildTrainChannelsForAlliance(input.allianceId);
 
+  if (targets.length === 0) {
+    return { posted: 0, skipped: 0, reason: "missing_channel" };
+  }
+
   let posted = 0;
   let skipped = 0;
+  let failureReason: TrainDiscordAnnounceReason | undefined;
   for (const target of targets) {
-    const ok = await postDiscordChannelMessage(target.channelId, message, {
+    const result = await postDiscordChannelMessageResult(target.channelId, message, {
       source: "train.ready",
     });
-    if (ok) posted += 1;
-    else skipped += 1;
+    if (result.ok) {
+      posted += 1;
+    } else {
+      skipped += 1;
+      failureReason ??= postFailureToAnnounceReason(result.reason);
+    }
   }
-  return { posted, skipped };
+  return {
+    posted,
+    skipped,
+    reason: posted === 0 ? failureReason : undefined,
+  };
 }
 
 export async function lockTrainForAlliance(input: {
@@ -135,15 +169,17 @@ export async function maybeAnnounceTrainReady(input: {
   conductorName?: string | null;
   vipName?: string | null;
   locale?: DiscordBotLocale;
-}): Promise<{ posted: number; skipped: number }> {
+  track?: TrainTrack;
+}): Promise<TrainDiscordAnnounceResult> {
   if (
     !shouldAnnounceTrainLockForDate(input.date, getServerCalendarDate())
   ) {
-    return { posted: 0, skipped: 0 };
+    return { posted: 0, skipped: 0, reason: "date_not_today" };
   }
 
   let conductorName = input.conductorName?.trim();
   let vipName = input.vipName;
+  const track = input.track ?? DEFAULT_TRAIN_TRACK;
   if (!conductorName) {
     const seasonKey = (await getEffectiveSeasonForAlliance(input.allianceId))
       .seasonKey;
@@ -151,9 +187,11 @@ export async function maybeAnnounceTrainReady(input: {
       input.allianceId,
       input.date,
       seasonKey,
+      undefined,
+      track,
     );
     if (!record?.lockedAt || !record.conductorMemberName) {
-      return { posted: 0, skipped: 0 };
+      return { posted: 0, skipped: 0, reason: "not_locked" };
     }
     conductorName = record.conductorMemberName;
     vipName = record.vipMemberName;
@@ -166,6 +204,7 @@ export async function maybeAnnounceTrainReady(input: {
     vipName,
     guildId: input.guildId,
     locale: input.locale,
+    track,
   });
 }
 
@@ -177,7 +216,7 @@ export async function lockTrainAndAnnounce(input: {
   lockedByHqUserId?: string | null;
 }): Promise<{
   record: (typeof import("@/lib/db/schema").trainConductorRecords.$inferSelect);
-  announce: { posted: number; skipped: number };
+  announce: TrainDiscordAnnounceResult;
 }> {
   const locked = await lockTrainForAlliance({
     allianceId: input.allianceId,
@@ -221,86 +260,96 @@ export async function processDepartingSoonReminders(): Promise<{
   let posted = 0;
   let skipped = 0;
 
+  const tracks: TrainTrack[] = [1, 2];
+
   for (const [allianceId, channels] of channelsByAlliance) {
     if (!(await getAllianceTrainDiscordAnnouncementsEnabled(allianceId))) {
-      skipped += channels.length;
+      skipped += channels.length * tracks.length;
       continue;
     }
 
     const seasonKey = (await getEffectiveSeasonForAlliance(allianceId)).seasonKey;
-    const record = await getConductorRecord(allianceId, today, seasonKey);
-    if (
-      !record?.lockedAt ||
-      !record.conductorMemberName ||
-      record.discordDepartingSoonAt
-    ) {
-      skipped += channels.length;
-      continue;
-    }
 
-    const departure = resolveTrainNextDeparture({
-      selectedDate: today,
-      today,
-      lockedAtIso: record.lockedAt.toISOString(),
-    });
-    if (departure.state !== "on_platform") {
-      skipped += channels.length;
-      continue;
-    }
-
-    const elapsedMs = Date.now() - record.lockedAt.getTime();
-    const elapsedHours = elapsedMs / (60 * 60 * 1000);
-    if (elapsedHours < TRAIN_DEPARTING_SOON_ELAPSED_HOURS) {
-      skipped += channels.length;
-      continue;
-    }
-    if (elapsedHours >= TRAIN_PLATFORM_WINDOW_HOURS) {
-      skipped += channels.length;
-      continue;
-    }
-
-    const message = formatTrainDepartingSoonMessage({
-      conductorName: record.conductorMemberName,
-      date: today,
-      trainsUrl: trainsUrlForLocale(),
-    });
-
-    const claimed = await claimConductorDepartingSoonAnnounced(
-      record.id,
-      allianceId,
-    );
-    if (!claimed) {
-      skipped += channels.length;
-      continue;
-    }
-
-    let alliancePosted = 0;
-    try {
-      for (const channel of channels) {
-        const ok = await postDiscordChannelMessage(channel.channelId, message, {
-          source: "train.departing_soon",
-        });
-        if (ok) {
-          alliancePosted += 1;
-        } else {
-          skipped += 1;
-        }
-      }
-    } catch (error) {
-      // Network-level Discord failures can throw; keep the claim only when at
-      // least one channel was delivered so a later tick does not double-post.
-      console.error(
-        "[train-departing-soon] Discord post failed after claim",
-        { allianceId, recordId: record.id },
-        error,
+    for (const track of tracks) {
+      const record = await getConductorRecord(
+        allianceId,
+        today,
+        seasonKey,
+        undefined,
+        track,
       );
-      skipped += Math.max(0, channels.length - alliancePosted);
-    }
+      if (
+        !record?.lockedAt ||
+        !record.conductorMemberName ||
+        record.discordDepartingSoonAt
+      ) {
+        skipped += channels.length;
+        continue;
+      }
 
-    if (alliancePosted > 0) {
-      posted += alliancePosted;
-    } else {
-      await clearConductorDepartingSoonAnnounced(record.id, allianceId);
+      const departure = resolveTrainNextDeparture({
+        selectedDate: today,
+        today,
+        lockedAtIso: record.lockedAt.toISOString(),
+      });
+      if (departure.state !== "on_platform") {
+        skipped += channels.length;
+        continue;
+      }
+
+      const elapsedMs = Date.now() - record.lockedAt.getTime();
+      const elapsedHours = elapsedMs / (60 * 60 * 1000);
+      if (elapsedHours < TRAIN_DEPARTING_SOON_ELAPSED_HOURS) {
+        skipped += channels.length;
+        continue;
+      }
+      if (elapsedHours >= TRAIN_PLATFORM_WINDOW_HOURS) {
+        skipped += channels.length;
+        continue;
+      }
+
+      const message = formatTrainDepartingSoonMessage({
+        conductorName: record.conductorMemberName,
+        date: today,
+        track,
+        trainsUrl: trainsUrlForLocale(),
+      });
+
+      const claimed = await claimConductorDepartingSoonAnnounced(
+        record.id,
+        allianceId,
+      );
+      if (!claimed) {
+        skipped += channels.length;
+        continue;
+      }
+
+      let alliancePosted = 0;
+      try {
+        for (const channel of channels) {
+          const ok = await postDiscordChannelMessage(channel.channelId, message, {
+            source: "train.departing_soon",
+          });
+          if (ok) {
+            alliancePosted += 1;
+          } else {
+            skipped += 1;
+          }
+        }
+      } catch (error) {
+        console.error(
+          "[train-departing-soon] Discord post failed after claim",
+          { allianceId, recordId: record.id, track },
+          error,
+        );
+        skipped += Math.max(0, channels.length - alliancePosted);
+      }
+
+      if (alliancePosted > 0) {
+        posted += alliancePosted;
+      } else {
+        await clearConductorDepartingSoonAnnounced(record.id, allianceId);
+      }
     }
   }
 

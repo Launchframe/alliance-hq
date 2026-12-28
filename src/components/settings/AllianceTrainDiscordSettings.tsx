@@ -16,6 +16,7 @@ type Props = {
 
 type Payload = {
   announcementsEnabled: boolean;
+  botTokenConfigured: boolean;
   channelSetterMinRank: TrainChannelSetterMinRank;
   guildChannelCount: number;
   guilds: TrainDiscordGuildLink[];
@@ -143,6 +144,11 @@ export function AllianceTrainDiscordSettings({
         <p className="mt-4 text-sm text-hq-danger">{error}</p>
       ) : display ? (
         <div className="mt-4 space-y-3">
+          {!display.botTokenConfigured ? (
+            <p className="rounded-lg border border-hq-warning/40 bg-hq-warning/10 px-3 py-2 text-sm text-hq-warning">
+              {t("botTokenMissing")}
+            </p>
+          ) : null}
           <label className="flex items-start gap-3">
             <input
               type="checkbox"
@@ -162,6 +168,12 @@ export function AllianceTrainDiscordSettings({
             allianceTag={allianceTag}
             guilds={display.guilds}
             registeredGuildCount={display.guilds.length}
+            botTokenConfigured={display.botTokenConfigured}
+            announcementsReady={
+              display.botTokenConfigured &&
+              display.announcementsEnabled &&
+              display.guildChannelCount > 0
+            }
             installConfigured={installConfigured}
             canManage={display.canManage}
             busy={busy}

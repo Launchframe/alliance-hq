@@ -93,6 +93,8 @@ import { MonthPaintLeaveBridge } from "@/components/trains/MonthPaintLeaveBridge
 import {
   formatTrainReadyMessage,
   shouldAnnounceTrainLockForDate,
+  type TrainDiscordAnnounceReason,
+  type TrainDiscordAnnounceResult,
 } from "@/lib/trains/discord-bot.shared";
 import { buildDiscordBotAppUrl } from "@/lib/discord/app-url.shared";
 import type { DiscordBotLocale } from "@/lib/discord/i18n";
@@ -293,7 +295,27 @@ type RollResponse = TrainRollErrorResponse & {
     conductsThisYear: number;
   };
   poolsRefreshed?: PoolRefreshedInfo[];
+  announce?: TrainDiscordAnnounceResult;
 };
+
+function lockAnnounceSkippedMessage(
+  t: ReturnType<typeof useTranslations<"trains">>,
+  reason?: TrainDiscordAnnounceReason,
+): string {
+  switch (reason) {
+    case "missing_bot_token":
+      return t("lockAnnounceSkippedMissingBotToken");
+    case "http_error":
+    case "network_error":
+      return t("lockAnnounceSkippedDiscordHttpError");
+    case "disabled":
+      return t("lockAnnounceSkippedAnnouncementsDisabled");
+    case "missing_channel":
+      return t("lockAnnounceSkippedNoChannel");
+    default:
+      return t("lockAnnounceSkipped");
+  }
+}
 
 type PoolRefreshedHint = PoolRefreshedInfo & {
   role: "conductor" | "vip";
@@ -342,6 +364,9 @@ export function TrainsDashboard({
   const pathname = usePathname();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const [lockAnnounceWarning, setLockAnnounceWarning] = useState<string | null>(
+    null,
+  );
   const [unlockConfirm, setUnlockConfirm] = useState(false);
   const [unlockRequestCopied, setUnlockRequestCopied] = useState(false);
   const [trainReadyConfirm, setTrainReadyConfirm] = useState(false);
@@ -1786,6 +1811,7 @@ export function TrainsDashboard({
   ) => {
     if (rollingRole || reseedingPool || conductorLockBusy) return;
     setConductorLockBusy("lock");
+    setLockAnnounceWarning(null);
     try {
       await withOptimisticMutation(
         (snap) =>
@@ -1803,6 +1829,19 @@ export function TrainsDashboard({
           const body = (await res.json()) as RollResponse;
           if (res.ok && body.poolsRefreshed?.length) {
             presentPoolRefreshedHints(body.poolsRefreshed);
+          }
+          if (
+            res.ok &&
+            options?.announce !== false &&
+            body.announce &&
+            body.announce.posted === 0 &&
+            body.announce.reason &&
+            body.announce.reason !== "date_not_today" &&
+            body.announce.reason !== "not_locked"
+          ) {
+            setLockAnnounceWarning(
+              lockAnnounceSkippedMessage(t, body.announce.reason),
+            );
           }
           return {
             ok: res.ok,
@@ -3158,11 +3197,13 @@ export function TrainsDashboard({
       conductorName,
       vipName: selectedRecord?.vipMemberName,
       date: selectedDate,
+      track: selectedTrack,
       trainsUrl: buildDiscordBotAppUrl(locale as DiscordBotLocale, "/trains"),
     });
   }, [
     locale,
     selectedDate,
+    selectedTrack,
     selectedRecord?.conductorMemberName,
     selectedRecord?.vipMemberName,
   ]);
@@ -3688,6 +3729,23 @@ export function TrainsDashboard({
             type="button"
             className="shrink-0 text-xs underline opacity-80 hover:opacity-100"
             onClick={() => setError(null)}
+          >
+            {t("errorBanner.dismiss")}
+          </button>
+        </div>
+      ) : null}
+
+      {lockAnnounceWarning ? (
+        <div
+          className="rounded-lg border border-hq-warning/40 bg-hq-warning/10 px-3 py-2 text-sm text-hq-warning"
+          role="status"
+          data-testid="trains-lock-announce-warning"
+        >
+          <p className="min-w-0">{lockAnnounceWarning}</p>
+          <button
+            type="button"
+            className="mt-2 text-xs underline opacity-80 hover:opacity-100"
+            onClick={() => setLockAnnounceWarning(null)}
           >
             {t("errorBanner.dismiss")}
           </button>

@@ -5,6 +5,8 @@ import {
   type DiscordTranslate,
 } from "@/lib/discord/i18n";
 import { resolveDiscordChannelSetterAccess } from "@/lib/discord/channel-setter-auth.server";
+import { verifyChannelForSetterCommand } from "@/lib/discord/channel-setter-verify.server";
+import { channelSetterAuditPayload } from "@/lib/discord/channel-setter-audit.shared";
 import {
   bindGuildAllianceForRegistration,
   callerCanRegisterGuildAlliance,
@@ -324,6 +326,8 @@ export async function handleDiscordLinkAlliance(input: {
 export async function handleDiscordSetVrReportChannel(input: {
   guildId: string;
   channelId: string;
+  /** Discord interaction app_permissions: bot permissions in channelId. */
+  appPermissions?: string | null;
   discordUserId: string;
   locale: DiscordBotLocale;
 }): Promise<BotReply> {
@@ -331,7 +335,7 @@ export async function handleDiscordSetVrReportChannel(input: {
   const registeredAllianceId = await getGuildAllianceId(input.guildId);
   if (!registeredAllianceId) {
     const reply = t("errors.guildNotRegistered");
-    await audit(null, input.discordUserId, "set_vr_report_channel", input, {
+    await audit(null, input.discordUserId, "set_vr_report_channel", channelSetterAuditPayload(input), {
       reply,
     });
     return { reply };
@@ -347,8 +351,21 @@ export async function handleDiscordSetVrReportChannel(input: {
       registeredAllianceId,
       input.discordUserId,
       "set_vr_report_channel",
-      input,
+      channelSetterAuditPayload(input),
       { reply, minRank: access.minRank },
+    );
+    return { reply };
+  }
+
+  const channelCheck = await verifyChannelForSetterCommand(input);
+  if (!channelCheck.ok) {
+    const reply = channelCheck.reply;
+    await audit(
+      registeredAllianceId,
+      input.discordUserId,
+      "set_vr_report_channel",
+      channelSetterAuditPayload(input),
+      { reply, verified: false },
     );
     return { reply };
   }
@@ -363,7 +380,7 @@ export async function handleDiscordSetVrReportChannel(input: {
     registeredAllianceId,
     input.discordUserId,
     "set_vr_report_channel",
-    input,
+    channelSetterAuditPayload(input),
     { reply },
   );
   return { reply };

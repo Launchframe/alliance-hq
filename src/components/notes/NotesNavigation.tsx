@@ -42,7 +42,9 @@ function NotesNavigationContext({ children, scope, normalize }: { children: Reac
 export function NotesNavigation({ children, scope, defaults, listPagingKey = null }: { children: ReactNode; scope: string; defaults: NoteWorkspaceState; listPagingKey?: string | null }) {
   const t = useTranslations("notes");
   const pagingKeyRef = useRef(listPagingKey);
-  pagingKeyRef.current = listPagingKey;
+  useEffect(() => {
+    pagingKeyRef.current = listPagingKey;
+  }, [listPagingKey]);
   const normalize = useCallback((url: string) => scopedWorkspaceLocation(url, defaults, scope, pagingKeyRef.current), [defaults, scope]);
   return (
     <DirtyNavigation

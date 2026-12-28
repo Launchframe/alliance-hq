@@ -68,8 +68,8 @@ import {
 } from "@/lib/trains/train-week-calendar.shared";
 import {
   loadTrainDiscordSettings,
-  trainDiscordConfigured,
 } from "@/lib/trains/train-discord-settings.server";
+import { trainDiscordConfigured } from "@/lib/trains/train-discord-settings.shared";
 import { loadTrainsUserPreferences } from "@/lib/trains/trains-user-preferences.server";
 import { loadMemberInviteProfiles } from "@/lib/trains/conductor-invite.server";
 import type { MemberInviteProfile } from "@/lib/trains/conductor-invite.shared";
@@ -421,6 +421,7 @@ export async function loadTrainsDashboard(
     ? await loadTrainDiscordSettings(allianceId, canManageTrains)
     : {
         announcementsEnabled: false,
+        botTokenConfigured: false,
         channelSetterMinRank: "officer" as const,
         guildChannelCount: 0,
         guilds: [],
