@@ -1,6 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { allianceScopedMetadata } from "@/lib/metadata/generate-page-metadata.server";
 
+import { HqCard } from "@/components/layout/HqCard";
+import { HqPage } from "@/components/layout/HqPage";
+import { HqPageHeader } from "@/components/layout/HqPageHeader";
 import { ReleaseNoteMarkdown } from "@/components/release-notes/ReleaseNoteMarkdown";
 import { loadReleaseNotesFromEdgeConfig } from "@/lib/release-notes/edge-config";
 import { compareAppVersions } from "@/lib/release-notes/version";
@@ -21,16 +24,16 @@ export default async function ReleasesPage() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold text-hq-fg">{t("pageTitle")}</h1>
-        <p className="text-sm text-hq-fg-muted">{t("pageDescription")}</p>
-      </header>
+    <HqPage width="reading">
+      <HqPageHeader
+        title={t("pageTitle")}
+        description={t("pageDescription")}
+      />
 
       {entries.length === 0 ? (
         <p className="text-sm text-hq-fg-muted">{t("emptyHistory")}</p>
       ) : (
-        <article className="space-y-10 rounded-xl border border-hq-border bg-hq-surface p-5 sm:p-6">
+        <HqCard as="article" className="space-y-10">
           {entries.map((entry, index) => (
             <section
               key={entry.version}
@@ -52,8 +55,8 @@ export default async function ReleasesPage() {
               <ReleaseNoteMarkdown markdown={entry.bodyMarkdown} />
             </section>
           ))}
-        </article>
+        </HqCard>
       )}
-    </div>
+    </HqPage>
   );
 }

@@ -1,4 +1,6 @@
 import { AllianceSettingsForm } from "@/components/AllianceSettingsForm";
+import { HqPage } from "@/components/layout/HqPage";
+import { HqPageHeader } from "@/components/layout/HqPageHeader";
 import { allianceScopedMetadata } from "@/lib/metadata/generate-page-metadata.server";
 import { getTranslations } from "next-intl/server";
 import { AllianceSettingsSetupGuideSection } from "@/components/settings/AllianceSettingsSetupGuideSection";
@@ -51,8 +53,11 @@ export default async function SettingsPage({
     ? await loadGameDataSyncStatus(access.session.currentAllianceId)
     : null;
 
+  const t = await getTranslations("settings");
+
   return (
-    <div className="mx-auto max-w-lg space-y-6 min-w-0 w-full">
+    <HqPage width="narrow" className="gap-6">
+      <HqPageHeader title={t("titleAlliance")} />
       <AllianceSettingsSetupGuideSection initial={setupGuide} />
       <AllianceSettingsForm
         allianceTag={allianceTag}
@@ -60,6 +65,6 @@ export default async function SettingsPage({
         showComplianceLink={showComplianceLink}
       />
       {gameDataSync ? <GameDataSyncCard status={gameDataSync} /> : null}
-    </div>
+    </HqPage>
   );
 }

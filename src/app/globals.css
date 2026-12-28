@@ -27,6 +27,13 @@
   --hq-pill-border: #d0d7de;
   --hq-warning: #9a6700;
   --hq-purple: #8250df;
+  --hq-radius-md: 0.625rem;
+  --hq-radius-lg: 0.75rem;
+  --hq-radius-xl: 1rem;
+  --hq-shadow-sm: 0 1px 2px rgb(31 35 40 / 0.06);
+  --hq-shadow-md: 0 4px 12px rgb(31 35 40 / 0.08);
+  --hq-mobile-nav-height: 3.25rem;
+  --hq-shell-header-height: 3.25rem;
 
   --background: var(--hq-canvas);
   --foreground: var(--hq-fg);
@@ -57,6 +64,8 @@
   --hq-pill-border: #484f58;
   --hq-warning: #d29922;
   --hq-purple: #a371f7;
+  --hq-shadow-sm: 0 1px 2px rgb(1 4 9 / 0.45);
+  --hq-shadow-md: 0 4px 16px rgb(1 4 9 / 0.55);
 }
 
 /* yet-another-react-lightbox — match Alliance HQ chrome */

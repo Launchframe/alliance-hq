@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { Link } from "@/i18n/navigation";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
+import { HqPage } from "@/components/layout/HqPage";
+import { HqPageHeader } from "@/components/layout/HqPageHeader";
 import {
   getActivityPrincipalForSession,
   resolveActivityPageGate,
@@ -54,16 +56,16 @@ export default async function ActivityPage({
   }
   if (gate.type === "select-alliance") {
     return (
-      <div className="min-w-0 px-4 py-6 md:px-0">
-        <h1 className="text-2xl font-semibold text-hq-fg">{t("title")}</h1>
-        <p className="mt-4 text-sm text-hq-fg-muted">{t("selectAlliance")}</p>
+      <HqPage width="wide">
+        <HqPageHeader title={t("title")} />
+        <p className="text-sm text-hq-fg-muted">{t("selectAlliance")}</p>
         <Link
           href="/activity"
-          className="mt-2 inline-block text-sm text-hq-accent hover:underline"
+          className="text-sm text-hq-accent hover:underline"
         >
           {t("tabs.personal")}
         </Link>
-      </div>
+      </HqPage>
     );
   }
 
@@ -85,7 +87,7 @@ export default async function ActivityPage({
   }
 
   return (
-    <div className="min-w-0 px-4 py-6 md:px-0">
+    <HqPage width="wide">
       <ActivityFeed
         key={`${principal.scopeFence}:${scope}`}
         scope={scope}
@@ -95,6 +97,6 @@ export default async function ActivityPage({
         initialOptions={initialOptions}
         initialError={initialError}
       />
-    </div>
+    </HqPage>
   );
 }

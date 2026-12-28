@@ -76,14 +76,20 @@ export function HybridAshedPageShell({ pageId, canUseAshedPane, children }: Prop
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-hq-border bg-hq-surface px-4 py-2 lg:hidden">
-        <div className="inline-flex rounded-lg border border-hq-border bg-hq-canvas p-1">
+      <div className="border-b border-hq-border bg-hq-surface-muted/60 px-3 py-2 lg:hidden">
+        <div
+          className="inline-flex rounded-xl border border-hq-border bg-hq-canvas p-1 shadow-sm"
+          role="tablist"
+          aria-label={t("hqPane")}
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mobile.activePane === "hq"}
             onClick={() => setMobilePane("hq")}
-            className={`rounded-md px-3 py-1.5 text-sm ${
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm font-medium ${
               mobile.activePane === "hq"
-                ? "bg-hq-accent text-white"
+                ? "bg-hq-accent text-white shadow-sm"
                 : "text-hq-fg-muted hover:text-hq-fg"
             }`}
           >
@@ -91,10 +97,12 @@ export function HybridAshedPageShell({ pageId, canUseAshedPane, children }: Prop
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mobile.activePane === "ashed"}
             onClick={() => setMobilePane("ashed")}
-            className={`rounded-md px-3 py-1.5 text-sm ${
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm font-medium ${
               mobile.activePane === "ashed"
-                ? "bg-hq-accent text-white"
+                ? "bg-hq-accent text-white shadow-sm"
                 : "text-hq-fg-muted hover:text-hq-fg"
             }`}
           >

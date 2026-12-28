@@ -58,8 +58,10 @@ function DestinationRow({
   return (
     <div
       className={cn(
-        "group flex items-center rounded-lg",
-        active ? "bg-hq-selected" : "hover:bg-hq-surface-muted",
+        "group flex items-center rounded-xl border border-transparent",
+        active
+          ? "border-hq-accent/30 bg-hq-selected shadow-sm"
+          : "hover:bg-hq-surface-muted",
       )}
     >
       <Link
@@ -69,7 +71,7 @@ function DestinationRow({
           onNavigate?.();
         }}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-sm",
+          "flex min-h-11 min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-sm",
           active
             ? "font-medium text-hq-selected-fg"
             : "text-hq-fg-muted hover:text-hq-fg",

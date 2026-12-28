@@ -2090,6 +2090,8 @@
     "connectPrompt": "Conecte sua conta Ashed →",
     "openMenu": "Abrir menu de navegação",
     "closeMenu": "Fechar menu de navegação",
+    "mobileNavLabel": "Navegação rápida",
+    "mobileNavMore": "Mais",
     "appearanceLabel": "Tema de cores",
     "appearanceLight": "Claro",
     "appearanceDark": "Escuro",

@@ -24,6 +24,8 @@ import { HotkeyProvider } from "@/components/hotkeys/HotkeyProvider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ConnectAshedBanner } from "@/components/onboarding/ConnectAshedBanner";
 import { FeedbackProvider } from "@/components/feedback";
+import { MobileBottomNav } from "@/components/ashed-shell/MobileBottomNav";
+import { ShellPageTitle } from "@/components/ashed-shell/ShellPageTitle";
 import { SidebarNav } from "@/components/ashed-shell/SidebarNav";
 import { ShellProfileMenu } from "@/components/ashed-shell/ShellProfileMenu";
 import { DevQuickSwitch } from "@/components/dev/DevQuickSwitch";
@@ -142,6 +144,35 @@ export function AshedShell({
 
   const context: NavContext = pathname.startsWith("/admin") ? "admin" : "app";
 
+  const mobileNavVisibility = React.useMemo(
+    () => ({
+      permissions: new Set(sessionPermissions),
+      hasAllianceMemberLink,
+      operatingMode: operatingMode ?? null,
+      canUseAshedEmbeds,
+      showAshedPages: navigationPreferences.showAshedPages,
+      showVideoQueue,
+      showVideoJobsOps,
+      showVideoProcessorsNav,
+      showTeamAccess,
+      showAdminPortal,
+      isPlatformMaintainer,
+    }),
+    [
+      sessionPermissions,
+      hasAllianceMemberLink,
+      operatingMode,
+      canUseAshedEmbeds,
+      navigationPreferences.showAshedPages,
+      showVideoQueue,
+      showVideoJobsOps,
+      showVideoProcessorsNav,
+      showTeamAccess,
+      showAdminPortal,
+      isPlatformMaintainer,
+    ],
+  );
+
   const closeMobileNav = React.useCallback(() => {
     setMobileNavOpen(false);
   }, []);
@@ -213,7 +244,7 @@ export function AshedShell({
 
           <aside
             className={cn(
-              "fixed inset-y-0 left-0 z-50 flex h-screen max-h-[100dvh] w-full max-w-[min(100vw,20rem)] flex-col border-r border-hq-border bg-hq-surface transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:z-auto lg:w-60 lg:max-w-none lg:shrink-0 lg:self-start lg:translate-x-0",
+              "fixed inset-y-0 left-0 z-50 flex h-screen max-h-[100dvh] w-full max-w-[min(100vw,20rem)] flex-col border-r border-hq-border bg-hq-surface shadow-md transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:z-auto lg:w-64 lg:max-w-none lg:shrink-0 lg:self-start lg:translate-x-0",
               mobileNavOpen
                 ? "translate-x-0"
                 : "-translate-x-full max-lg:pointer-events-none",
@@ -243,10 +274,10 @@ export function AshedShell({
           </aside>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex min-h-[3.25rem] shrink-0 items-center gap-3 border-b border-hq-border bg-hq-surface px-4 py-2 md:px-6 md:py-3">
+            <header className="sticky top-0 z-30 flex min-h-[var(--hq-shell-header-height)] shrink-0 items-center gap-2 border-b border-hq-border bg-hq-surface/95 px-3 py-2 shadow-sm backdrop-blur-md sm:gap-3 sm:px-4 md:px-6 md:py-3">
               <button
                 type="button"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-hq-border text-hq-fg transition-colors hover:bg-hq-surface-muted lg:hidden"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-hq-border text-hq-fg transition-colors hover:bg-hq-surface-muted lg:hidden"
                 onClick={openMobileNav}
                 aria-label={t("openMenu")}
                 aria-expanded={mobileNavOpen}
@@ -255,9 +286,10 @@ export function AshedShell({
                 <Menu className="h-5 w-5" aria-hidden />
               </button>
 
-              <div className="min-w-0 flex-1 truncate text-sm text-hq-fg-muted">
+              <ShellPageTitle context={context} />
+              <div className="hidden min-w-0 flex-1 truncate text-sm text-hq-fg-muted sm:block">
                 {showSignedInChrome ? (
-                  <span className="hidden sm:inline">
+                  <span>
                     {isNativeAlliance
                       ? t("nativeSignedInAs", {
                           user: userLabel ?? t("defaultUser"),
@@ -265,11 +297,6 @@ export function AshedShell({
                       : t("connectedAs", {
                           user: userLabel ?? t("defaultUser"),
                         })}
-                  </span>
-                ) : null}
-                {hasAppAccess ? (
-                  <span className="truncate sm:hidden">
-                    {userLabel ?? t("defaultUser")}
                   </span>
                 ) : null}
               </div>
@@ -316,7 +343,7 @@ export function AshedShell({
 
             <main
               id="hq-app-shell"
-              className="flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-6"
+              className="flex min-h-0 min-w-0 flex-1 flex-col p-3 pb-[calc(var(--hq-mobile-nav-height)+env(safe-area-inset-bottom)+0.75rem)] sm:p-4 md:p-6 lg:pb-6"
             >
               {showSetupGuideBanner ? (
                 <AllianceSetupGuideDashboardBanner />
@@ -325,6 +352,12 @@ export function AshedShell({
             </main>
           </div>
           </div>
+          <MobileBottomNav
+            context={context}
+            onOpenMenu={openMobileNav}
+            menuActive={mobileNavOpen}
+            {...mobileNavVisibility}
+          />
           <HotkeyCommandPalette
             sessionPermissions={sessionPermissions}
             hasAllianceMemberLink={hasAllianceMemberLink}
