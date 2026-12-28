@@ -8079,6 +8079,9 @@
     },
     "weekRole": {
       "unmarked": "Last week was not marked Push or Economy. Pick the Construction conductor yourself."
+    },
+    "gift": {
+      "giftedBy": "Dihadiahkan oleh {name}"
     }
   },
   "uploadReminders": {

@@ -5361,6 +5361,9 @@
     },
     "weekRole": {
       "unmarked": "A semana passada não estava marcada como Push ou Economy. Escolha o Condutor de Construction manualmente."
+    },
+    "gift": {
+      "giftedBy": "Presenteado por {name}"
     }
   },
   "videoHygieneCoach": {

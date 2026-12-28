@@ -473,6 +473,7 @@ function lockedConductorHistoryWhere(
     conditions.push(
       or(
         eq(schema.trainConductorRecords.conductorMemberId, input.memberId),
+        eq(schema.trainConductorRecords.giftedToMemberId, input.memberId),
         eq(schema.trainConductorRecords.vipMemberId, input.memberId),
       )!,
     );
@@ -597,6 +598,11 @@ export async function upsertConductorDraft(input: {
   if (existing) {
     const nextConductorMemberId =
       input.conductorMemberId ?? existing.conductorMemberId;
+    const replacingConductor = Boolean(
+      existing.conductorMemberId &&
+        nextConductorMemberId &&
+        existing.conductorMemberId !== nextConductorMemberId,
+    );
     const nextVipMemberId =
       input.vipMemberId !== undefined
         ? input.vipMemberId
@@ -661,6 +667,15 @@ export async function upsertConductorDraft(input: {
           input.substituteForMemberName !== undefined
             ? input.substituteForMemberName
             : existing.substituteForMemberName,
+        ...(replacingConductor
+          ? {
+              giftedToMemberId: null,
+              giftedToMemberName: null,
+              giftedAt: null,
+              giftedByHqUserId: null,
+              giftedVia: null,
+            }
+          : {}),
         conductorEligibilityOverridden:
           input.conductorEligibilityOverridden ??
           existing.conductorEligibilityOverridden,
@@ -801,6 +816,11 @@ export async function clearConductorAssignment(
       conductorRankEventId: null,
       substituteForMemberId: null,
       substituteForMemberName: null,
+      giftedToMemberId: null,
+      giftedToMemberName: null,
+      giftedAt: null,
+      giftedByHqUserId: null,
+      giftedVia: null,
       conductorEligibilityOverridden: 0,
       conductorEligibilityOverriddenAt: null,
       conductorEligibilityOverriddenByHqUserId: null,
@@ -1321,6 +1341,11 @@ export async function swapConductorAssignmentsAtomic(input: {
           conductorRankEventId: input.rankEventIdForA,
           substituteForMemberId: input.expectedMemberA.id,
           substituteForMemberName: input.expectedMemberA.name,
+          giftedToMemberId: null,
+          giftedToMemberName: null,
+          giftedAt: null,
+          giftedByHqUserId: null,
+          giftedVia: null,
           updatedAt: now,
         })
         .where(eq(schema.trainConductorRecords.id, rowA.id));
@@ -1334,6 +1359,11 @@ export async function swapConductorAssignmentsAtomic(input: {
           conductorRankEventId: input.rankEventIdForB,
           substituteForMemberId: input.expectedMemberB.id,
           substituteForMemberName: input.expectedMemberB.name,
+          giftedToMemberId: null,
+          giftedToMemberName: null,
+          giftedAt: null,
+          giftedByHqUserId: null,
+          giftedVia: null,
           updatedAt: now,
         })
         .where(eq(schema.trainConductorRecords.id, rowB.id));
@@ -1350,6 +1380,11 @@ export async function swapConductorAssignmentsAtomic(input: {
           conductorRankEventId: input.rankEventIdForB,
           substituteForMemberId: null,
           substituteForMemberName: null,
+          giftedToMemberId: null,
+          giftedToMemberName: null,
+          giftedAt: null,
+          giftedByHqUserId: null,
+          giftedVia: null,
           updatedAt: now,
         })
         .where(eq(schema.trainConductorRecords.id, rowB.id));
@@ -1362,6 +1397,11 @@ export async function swapConductorAssignmentsAtomic(input: {
           conductorRankEventId: null,
           substituteForMemberId: null,
           substituteForMemberName: null,
+          giftedToMemberId: null,
+          giftedToMemberName: null,
+          giftedAt: null,
+          giftedByHqUserId: null,
+          giftedVia: null,
           updatedAt: now,
         })
         .where(eq(schema.trainConductorRecords.id, rowA.id));
@@ -1704,12 +1744,17 @@ export async function getConductorStats(
     .where(
       and(
         eq(schema.trainConductorRecords.allianceId, allianceId),
-        eq(schema.trainConductorRecords.conductorMemberId, memberId),
+        or(
+          eq(schema.trainConductorRecords.conductorMemberId, memberId),
+          eq(schema.trainConductorRecords.giftedToMemberId, memberId),
+        ),
       ),
     )
     .orderBy(desc(schema.trainConductorRecords.date));
 
-  const locked = rows.filter((r) => r.lockedAt);
+  const locked = rows.filter(
+    (r) => r.lockedAt && (r.giftedToMemberId ?? r.conductorMemberId) === memberId,
+  );
   const lastConductedDate = resolveConductorLastConductedDate(
     locked.map((r) => r.date),
     options?.beforeDate,
@@ -1736,10 +1781,11 @@ export async function getMemberTrainDutyStats(
 ): Promise<MemberTrainDutyStats> {
   const db = getDb();
   const maxDate = options?.maxDate ?? getServerCalendarDate();
+  const effectiveConductor = sql`coalesce(${schema.trainConductorRecords.giftedToMemberId}, ${schema.trainConductorRecords.conductorMemberId})`;
   const [row] = await db
     .select({
       allTimeConducted: sql<number>`count(*) filter (
-        where ${schema.trainConductorRecords.conductorMemberId} = ${memberId}
+        where ${effectiveConductor} = ${memberId}
           and ${schema.trainConductorRecords.lockedAt} is not null
       )::int`,
       allTimeVip: sql<number>`count(*) filter (
@@ -1747,7 +1793,7 @@ export async function getMemberTrainDutyStats(
           and ${schema.trainConductorRecords.lockedAt} is not null
       )::int`,
       lastConductedDate: sql<string | null>`max(${schema.trainConductorRecords.date}) filter (
-        where ${schema.trainConductorRecords.conductorMemberId} = ${memberId}
+        where ${effectiveConductor} = ${memberId}
           and ${schema.trainConductorRecords.lockedAt} is not null
       )`,
       lastVipDate: sql<string | null>`max(${schema.trainConductorRecords.date}) filter (
@@ -1762,6 +1808,7 @@ export async function getMemberTrainDutyStats(
         lte(schema.trainConductorRecords.date, maxDate),
         or(
           eq(schema.trainConductorRecords.conductorMemberId, memberId),
+          eq(schema.trainConductorRecords.giftedToMemberId, memberId),
           eq(schema.trainConductorRecords.vipMemberId, memberId),
         ),
       ),
@@ -1787,21 +1834,22 @@ export async function listMemberLastLockedConducts(
   beforeDate: string,
 ): Promise<MemberLastLockedConductorSummary[]> {
   const db = getDb();
+  const effectiveCol = sql`COALESCE(${schema.trainConductorRecords.giftedToMemberId}, ${schema.trainConductorRecords.conductorMemberId})`;
   const result = await db.execute<{
     member_id: string;
     date: string;
     conductor_mechanism: string | null;
   }>(sql`
-    SELECT DISTINCT ON (${schema.trainConductorRecords.conductorMemberId})
-      ${schema.trainConductorRecords.conductorMemberId} AS member_id,
+    SELECT DISTINCT ON (${effectiveCol})
+      ${effectiveCol} AS member_id,
       ${schema.trainConductorRecords.date} AS date,
       ${schema.trainConductorRecords.conductorMechanism} AS conductor_mechanism
     FROM ${schema.trainConductorRecords}
     WHERE ${schema.trainConductorRecords.allianceId} = ${allianceId}
       AND ${schema.trainConductorRecords.lockedAt} IS NOT NULL
-      AND ${schema.trainConductorRecords.conductorMemberId} IS NOT NULL
+      AND ${effectiveCol} IS NOT NULL
       AND ${schema.trainConductorRecords.date} < ${beforeDate}
-    ORDER BY ${schema.trainConductorRecords.conductorMemberId},
+    ORDER BY ${effectiveCol},
              ${schema.trainConductorRecords.date} DESC
   `);
 

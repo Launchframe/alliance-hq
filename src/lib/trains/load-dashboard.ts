@@ -94,7 +94,10 @@ import type { MergedWeekScheduleDayConfig } from "@/lib/trains/week-schedule-day
 
 export type { TrainsVsDataStatus, TrainsRosterDataStatus, ConductorMinimumsDataStatus };
 export type { WeekConductorRecordSummary } from "@/lib/trains/conductor-record.shared";
-import type { WeekConductorRecordSummary } from "@/lib/trains/conductor-record.shared";
+import {
+  effectiveConductorMemberId,
+  type WeekConductorRecordSummary,
+} from "@/lib/trains/conductor-record.shared";
 
 export type WeekScheduleDayConfig = TrainsDashboardPayload["dayConfigs"][number];
 
@@ -175,6 +178,9 @@ function mapConductorRecord(
     lockedByHqUserId?: string | null;
     substituteForMemberId?: string | null;
     substituteForMemberName?: string | null;
+    giftedToMemberId?: string | null;
+    giftedToMemberName?: string | null;
+    giftedAt?: Date | null;
     conductorNominationStatus?: string | null;
     nominationTrigger?: string | null;
     confirmationDeadlineAt?: Date | null;
@@ -217,6 +223,9 @@ function mapConductorRecord(
     }),
     substituteForMemberId: row.substituteForMemberId ?? null,
     substituteForMemberName: row.substituteForMemberName ?? null,
+    giftedToMemberId: row.giftedToMemberId ?? null,
+    giftedToMemberName: row.giftedToMemberName ?? null,
+    giftedAt: row.giftedAt?.toISOString() ?? null,
     conductorNominationStatus: row.conductorNominationStatus ?? null,
     nominationTrigger: row.nominationTrigger ?? null,
     confirmationDeadlineAt:
@@ -532,12 +541,11 @@ export async function loadTrainsDashboard(
   }
 
   let conductorStats = null;
-  if (record?.conductorMemberId) {
-    conductorStats = await getConductorStats(
-      allianceId,
-      record.conductorMemberId,
-      { beforeDate: today },
-    );
+  const statsMemberId = effectiveConductorMemberId(record);
+  if (statsMemberId) {
+    conductorStats = await getConductorStats(allianceId, statsMemberId, {
+      beforeDate: today,
+    });
   }
 
   const inventory = await listInventoryItems();

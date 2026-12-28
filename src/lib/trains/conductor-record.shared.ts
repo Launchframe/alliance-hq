@@ -63,6 +63,9 @@ export type WeekConductorRecordSummary = {
   canUnlock?: boolean;
   substituteForMemberId: string | null;
   substituteForMemberName: string | null;
+  giftedToMemberId?: string | null;
+  giftedToMemberName?: string | null;
+  giftedAt?: string | null;
   /** awaiting_scores | pending_confirmation | confirmed | forfeited | fallback_r4 */
   conductorNominationStatus?: string | null;
   nominationTrigger?: string | null;
@@ -71,3 +74,31 @@ export type WeekConductorRecordSummary = {
   /** Officer confirmed a manual-pick eligibility override for this conductor. */
   eligibilityOverridden?: boolean;
 };
+
+type GiftableConductorRecord = {
+  conductorMemberId?: string | null;
+  conductorMemberName?: string | null;
+  giftedToMemberId?: string | null;
+  giftedToMemberName?: string | null;
+};
+
+/** Effective conductor member ID (gift recipient when gifted, else original winner). */
+export function effectiveConductorMemberId(
+  record: GiftableConductorRecord | null | undefined,
+): string | null {
+  return record?.giftedToMemberId ?? record?.conductorMemberId ?? null;
+}
+
+/** Effective conductor display name (gift recipient when gifted, else original winner). */
+export function effectiveConductorName(
+  record: GiftableConductorRecord | null | undefined,
+): string | null {
+  return record?.giftedToMemberName ?? record?.conductorMemberName ?? null;
+}
+
+/** True when a conductor turn has been gifted to another member. */
+export function isConductorGifted(
+  record: GiftableConductorRecord | null | undefined,
+): boolean {
+  return Boolean(record?.giftedToMemberId && record?.giftedToMemberName);
+}
