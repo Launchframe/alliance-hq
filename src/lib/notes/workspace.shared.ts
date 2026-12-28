@@ -29,9 +29,20 @@ export const noteWorkspaceStateSchema = noteListFilterSchema.extend({
 export type NoteWorkspaceState = z.infer<typeof noteWorkspaceStateSchema>;
 export type WorkspacePreferences = { scope: string; version: number; state: NoteWorkspaceState };
 export const workspacePreferenceWriteSchema = z.object({ expectedScope: z.string().min(1).max(300), expectedVersion: z.number().int().nonnegative(), state: noteWorkspaceStateSchema }).strict();
+function workspaceStateFromParams(params: URLSearchParams, saved: NoteWorkspaceState): NoteWorkspaceState {
+  return { ...saved, ...Object.fromEntries(Object.keys(saved).flatMap((key) => params.has(key) ? [[key, typeof saved[key as keyof NoteWorkspaceState] === "boolean" ? params.get(key) === "1" : params.get(key)]] : [])) };
+}
+
 export function readWorkspaceState(params: URLSearchParams, saved: NoteWorkspaceState, scope: string): NoteWorkspaceState {
   if (params.has("workspaceScope") && params.get("workspaceScope") !== scope) return normalizeWorkspaceView({ ...saved });
-  return normalizeWorkspaceView(noteWorkspaceStateSchema.parse({ ...saved, ...Object.fromEntries(Object.keys(saved).flatMap((key) => params.has(key) ? [[key, typeof saved[key as keyof NoteWorkspaceState] === "boolean" ? params.get(key) === "1" : params.get(key)]] : [])) }));
+  return normalizeWorkspaceView(noteWorkspaceStateSchema.parse(workspaceStateFromParams(params, saved)));
+}
+
+/** Lenient server/page query parse: malformed URL workspace params fall back to saved preferences. */
+export function readWorkspaceStateFromQuery(params: URLSearchParams, saved: NoteWorkspaceState, scope: string): NoteWorkspaceState {
+  if (params.has("workspaceScope") && params.get("workspaceScope") !== scope) return normalizeWorkspaceView({ ...saved });
+  const parsed = noteWorkspaceStateSchema.safeParse(workspaceStateFromParams(params, saved));
+  return normalizeWorkspaceView(parsed.success ? parsed.data : { ...saved });
 }
 export function normalizeWorkspaceView(state: NoteWorkspaceState): NoteWorkspaceState {
   return state.view === "imports" ? { ...state, view: "chatLogs" } : state;
@@ -46,14 +57,26 @@ export function workspaceOffset(raw: string | null, step: number): number {
   const value = Number(raw ?? 0);
   return Number.isSafeInteger(value) && value >= 0 && value <= 100_000 && value % step === 0 ? value : 0;
 }
-export function scopedWorkspaceLocation(location: string, saved: NoteWorkspaceState, scope: string): string {
+export function noteListCursorAccepted(cursor: NoteListCursor | null, scope: string, pagingKey: string | null): cursor is NoteListCursor {
+  return !!cursor && cursor.scope === scope && (!pagingKey || cursor.key === pagingKey);
+}
+
+export function activeNoteListCursorParam(raw: string | null, scope: string, pagingKey: string | null, fallback: string | null = null): string | null {
+  if (raw === null || raw === "") return null;
+  const parsed = parseNoteListCursorLenient(raw);
+  if (noteListCursorAccepted(parsed, scope, pagingKey)) return raw;
+  return fallback;
+}
+
+export function scopedWorkspaceLocation(location: string, saved: NoteWorkspaceState, scope: string, pagingKey: string | null = null): string {
   const url = new URL(location, "https://notes.invalid");
   if (!/^\/(?:(?:en-US|pt-BR)\/)?notes(?:\/|$)/.test(url.pathname)) return `${url.pathname}${url.search}${url.hash}`;
   const foreign = url.searchParams.has("workspaceScope") && url.searchParams.get("workspaceScope") !== scope;
   const reset = foreign ? Object.fromEntries(["cursor", "importCursor", "taskCursor", "noteTaskCursor", "draftCursor", "reviewCursor", "studioCursor", "studioOffset", "knowledgeCursor", "knowledgeOffset", "searchOffset", "searchRun", "messageOffset", "publicationCursor", "snapshotCursor"].map((key) => [key, null])) : {};
   const canonical: Record<string, string | null> = {};
   if (url.searchParams.has("import")) { if (!url.searchParams.has("chatLog")) canonical.chatLog = url.searchParams.get("import"); canonical.import = null; }
-  return workspaceStateLocation(url.pathname, url.search, readWorkspaceState(url.searchParams, saved, scope), scope, { ...reset, ...canonical }) + url.hash;
+  if (url.searchParams.has("cursor") && !noteListCursorAccepted(parseNoteListCursorLenient(url.searchParams.get("cursor")), scope, pagingKey)) canonical.cursor = null;
+  return workspaceStateLocation(url.pathname, url.search, readWorkspaceStateFromQuery(url.searchParams, saved, scope), scope, { ...reset, ...canonical }) + url.hash;
 }
 export function notesFocusKey(pathname: string, params: URLSearchParams): string {
   const draft = params.get("draft");
@@ -68,6 +91,20 @@ const noteListCursorSchema = z.object({ version: z.literal(1), scope: z.string()
 export type NoteListCursor = z.infer<typeof noteListCursorSchema>;
 export function parseNoteListCursor(raw: string | null): NoteListCursor | null {
   return raw === null ? null : noteListCursorSchema.parse(JSON.parse(z.string().min(1).max(900).parse(raw)));
+}
+
+/** Lenient list cursor parse for Notes pages: invalid or stale cursors fall back to the first page. */
+export function parseNoteListCursorLenient(raw: string | null): NoteListCursor | null {
+  if (raw === null) return null;
+  const bounded = z.string().min(1).max(900).safeParse(raw);
+  if (!bounded.success) return null;
+  try {
+    const decoded: unknown = JSON.parse(bounded.data);
+    const parsed = noteListCursorSchema.safeParse(decoded);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 export function readNoteListFilter(params: URLSearchParams): NoteListFilter {
   const view = params.get("view");

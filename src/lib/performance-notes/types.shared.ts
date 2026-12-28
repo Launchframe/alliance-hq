@@ -63,6 +63,7 @@ export type NotesListPage = {
   nextCursor: string | null;
   previousCursor: string | null;
   filter: import("@/lib/notes/workspace.shared").NoteListFilter;
+  pagingKey: string;
   counts: Record<"notebook" | "inbox" | "shared" | "archived", number>;
   notebooks: string[];
 };

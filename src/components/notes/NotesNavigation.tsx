@@ -39,9 +39,11 @@ function NotesNavigationContext({ children, scope, normalize }: { children: Reac
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-export function NotesNavigation({ children, scope, defaults }: { children: ReactNode; scope: string; defaults: NoteWorkspaceState }) {
+export function NotesNavigation({ children, scope, defaults, listPagingKey = null }: { children: ReactNode; scope: string; defaults: NoteWorkspaceState; listPagingKey?: string | null }) {
   const t = useTranslations("notes");
-  const normalize = useCallback((url: string) => scopedWorkspaceLocation(url, defaults, scope), [defaults, scope]);
+  const pagingKeyRef = useRef(listPagingKey);
+  pagingKeyRef.current = listPagingKey;
+  const normalize = useCallback((url: string) => scopedWorkspaceLocation(url, defaults, scope, pagingKeyRef.current), [defaults, scope]);
   return (
     <DirtyNavigation
       normalize={normalize}
