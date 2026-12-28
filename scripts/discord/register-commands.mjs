@@ -613,6 +613,15 @@ const commandBody = [
     ],
   },
   {
+    name: "gift-my-train",
+    description: "Gift your earliest upcoming unlocked train (next 7 days) to another member.",
+    description_localizations: { "pt-BR": "Presenteie seu próximo trem destravado (próximos 7 dias) a outro membro." },
+    options: [
+      { name: "recipient", description: "Alliance member receiving your train.", description_localizations: { "pt-BR": "Membro da aliança que receberá seu trem." }, type: 3, required: true },
+      { name: "member", description: "Officer only: commander whose train you are gifting.", description_localizations: { "pt-BR": "Somente oficiais: comandante cujo trem você está presenteando." }, type: 3, required: false },
+    ],
+  },
+  {
     name: "train-is-ready",
     description: "Officer: lock today's conductor and announce in the train channel.",
     description_localizations: {

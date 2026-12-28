@@ -32,6 +32,27 @@ export function formatTrainReadyMessage(input: {
   );
 }
 
+/**
+ * Bilingual (English + Portuguese) D&D dungeon-master announcement when a
+ * conductor gifts their train. Uses commander names only, no pronouns.
+ */
+export function formatTrainGiftedAnnouncement(input: {
+  date: string;
+  giverName: string;
+  recipientName: string;
+}): string {
+  const giver = input.giverName.trim();
+  const recipient = input.recipientName.trim();
+  return (
+    `🚂 Hear ye, commanders of the realm! (${input.date})\n` +
+    `By the boundless grace and noble heart of ${giver}, ${giver} has bestowed this train upon ${recipient}.\n` +
+    `Conductor: **${recipient}**\n\n` +
+    `🚂 Ouçam, comandantes do reino! (${input.date})\n` +
+    `Pela graça sem limites e pelo nobre coração de ${giver}, ${giver} concedeu este trem a ${recipient}.\n` +
+    `Condutor(a): **${recipient}**`
+  );
+}
+
 export function formatTrainDepartingSoonMessage(input: {
   conductorName: string;
   date: string;
