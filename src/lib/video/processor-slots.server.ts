@@ -309,6 +309,14 @@ export async function isAllianceVideoProcessor(
   const [row] = await db
     .select({ id: schema.allianceVideoProcessors.id })
     .from(schema.allianceVideoProcessors)
+    .innerJoin(
+      schema.allianceMemberships,
+      and(
+        eq(schema.allianceMemberships.hqUserId, hqUserId),
+        eq(schema.allianceMemberships.allianceId, allianceId),
+        eq(schema.allianceMemberships.status, "active"),
+      ),
+    )
     .where(
       and(
         eq(schema.allianceVideoProcessors.allianceId, allianceId),

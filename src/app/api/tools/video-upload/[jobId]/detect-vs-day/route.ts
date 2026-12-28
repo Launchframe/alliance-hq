@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { getDb, schema } from "@/lib/db";
 import { requireSessionPermission } from "@/lib/rbac/require-permission";
@@ -49,6 +49,40 @@ export async function POST(_request: Request, { params }: Props) {
     });
   }
 
+  const db = getDb();
+  const claimPlaceholder = attachVsDayPreview(
+    {
+      status: "undetected",
+      dayNumber: null,
+      frameIndex: null,
+      timestampSeconds: null,
+    },
+    null,
+  );
+  const [claimed] = await db
+    .update(schema.videoJobs)
+    .set({ vsDayProbe: claimPlaceholder, updatedAt: new Date() })
+    .where(
+      and(eq(schema.videoJobs.id, job.id), isNull(schema.videoJobs.vsDayProbe)),
+    )
+    .returning({ id: schema.videoJobs.id });
+
+  if (!claimed) {
+    const [existing] = await db
+      .select({ vsDayProbe: schema.videoJobs.vsDayProbe })
+      .from(schema.videoJobs)
+      .where(eq(schema.videoJobs.id, job.id))
+      .limit(1);
+    const stored = existing?.vsDayProbe as StoredVsDayProbe | null | undefined;
+    if (stored) {
+      return NextResponse.json({
+        probe: vsDayProbeForClient(stored),
+        preview: vsDayPreviewJpeg(stored),
+      });
+    }
+    return NextResponse.json({ error: "busy", code: "busy" }, { status: 409 });
+  }
+
   const storageKey = await resolveJobVideoStorageKey(job);
   if (!storageKey) {
     return NextResponse.json({ error: "invalid", code: "invalid" }, { status: 400 });
@@ -84,7 +118,7 @@ export async function POST(_request: Request, { params }: Props) {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 
-  await getDb()
+  await db
     .update(schema.videoJobs)
     .set({ vsDayProbe: attachVsDayPreview(probe, preview), updatedAt: new Date() })
     .where(eq(schema.videoJobs.id, job.id));

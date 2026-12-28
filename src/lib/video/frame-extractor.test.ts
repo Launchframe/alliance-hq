@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  VS_DAY_DETECT_MAX_DURATION_SECONDS,
   assignVideoTimestampsToFrames,
   buildSceneSelectFilter,
   forcedFirstFrameIndexForFps,
@@ -12,6 +13,13 @@ import {
   parseFfmpegShowinfoPtsTimes,
   supplementFrameIntervalForFps,
 } from "@/lib/video/frame-extractor";
+
+describe("VS day detect duration budget", () => {
+  it("caps median-frame extraction below a bounded duration", () => {
+    expect(VS_DAY_DETECT_MAX_DURATION_SECONDS).toBeGreaterThan(0);
+    expect(VS_DAY_DETECT_MAX_DURATION_SECONDS).toBeLessThanOrEqual(900);
+  });
+});
 
 describe("parseFfmpegDurationSeconds", () => {
   it("parses Duration from ffmpeg -i stderr", () => {

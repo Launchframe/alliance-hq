@@ -44,6 +44,14 @@ export function parseTrainsAutoSpinParam(
   return value?.trim() === "1";
 }
 
+/** Deep-link query params may open the spin confirmation dialog but must not auto-roll. */
+export function trainsSpinPromptOpenFromQuery(input: {
+  scoresReady: boolean;
+  autoSpin: boolean;
+}): boolean {
+  return input.scoresReady || input.autoSpin;
+}
+
 /** VS Performance upload deep-link for Trains guided flow (prior-day / lead-time scores). */
 export function buildTrainsGuidedVideoUploadHref(input: {
   trainDate: string;

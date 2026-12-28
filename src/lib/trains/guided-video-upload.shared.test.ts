@@ -7,6 +7,7 @@ import {
   parseTrainsAutoSpinParam,
   parseTrainsHubDateParam,
   parseTrainsScoresReadyParam,
+  trainsSpinPromptOpenFromQuery,
 } from "@/lib/trains/guided-video-upload.shared";
 
 describe("buildTrainsGuidedVideoUploadHref", () => {
@@ -67,5 +68,17 @@ describe("trains hub return params", () => {
     );
     expect(parseTrainsAutoSpinParam("1")).toBe(true);
     expect(parseTrainsAutoSpinParam("0")).toBe(false);
+  });
+
+  it("opens the spin prompt for scoresReady or autoSpin without implying auto-roll", () => {
+    expect(
+      trainsSpinPromptOpenFromQuery({ scoresReady: true, autoSpin: false }),
+    ).toBe(true);
+    expect(
+      trainsSpinPromptOpenFromQuery({ scoresReady: false, autoSpin: true }),
+    ).toBe(true);
+    expect(
+      trainsSpinPromptOpenFromQuery({ scoresReady: false, autoSpin: false }),
+    ).toBe(false);
   });
 });

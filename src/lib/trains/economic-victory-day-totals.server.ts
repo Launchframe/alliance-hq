@@ -1,7 +1,6 @@
 import "server-only";
 
 import { getDb } from "@/lib/db";
-import { resolveTrainRequestContext } from "@/lib/trains/api-context";
 import { loadAllianceTrainLeadTimeDays } from "@/lib/trains/alliance-train-lead-time.server";
 import { vsScoreReferenceDate } from "@/lib/trains/vs-week-days.shared";
 import { saveVsMatchDayResultTx } from "@/lib/vs-performance/match-results.server";
@@ -10,6 +9,7 @@ import {
   upsertVsMatchup,
 } from "@/lib/vs-performance/match-results.repository.server";
 import { vsActorForSession } from "@/lib/vs-performance/api-helpers.server";
+import { normalizeVsResult } from "@/lib/vs-performance/match-results.shared";
 import { vsScope } from "@/lib/vs-performance/vs-scope.server";
 import {
   isVsCalendarDate,
@@ -58,12 +58,10 @@ export async function saveEconomicVictoryDayTotals(input: {
     return NextResponse.json({ error: "invalid_scores" }, { status: 400 });
   }
 
-  const ctx = await resolveTrainRequestContext();
-  if (ctx instanceof NextResponse) return ctx;
   const actor = vsActorForSession(input.session);
   if (actor instanceof NextResponse) return actor;
 
-  const leadDays = await loadAllianceTrainLeadTimeDays(ctx.allianceId);
+  const leadDays = await loadAllianceTrainLeadTimeDays(actor.allianceId);
   const scoreDate = vsScoreReferenceDate(input.trainDate, leadDays);
   const weekStart = vsWeekForDate(scoreDate);
   const scope = vsScope(actor, weekStart);
@@ -85,6 +83,11 @@ export async function saveEconomicVictoryDayTotals(input: {
         scoreDate,
         actor.allianceId,
       );
+      const normalized = normalizeVsResult({
+        totals: { ourScore, opponentScore },
+        reportedOutcome: null,
+        finality: "final",
+      });
       await saveVsMatchDayResultTx(tx, {
         actor,
         matchupId: matchup.id,
@@ -92,11 +95,7 @@ export async function saveEconomicVictoryDayTotals(input: {
         expectedVersion: head?.version ?? 0,
         requestId,
         scope,
-        normalized: {
-          finality: "final",
-          totals: { ourScore, opponentScore },
-          outcome: "pending",
-        },
+        normalized,
         hqConfirmed: true,
         evidence: { kind: "hq_manual" },
         markOpponentDirty: true,

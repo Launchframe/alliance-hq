@@ -16,6 +16,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+/** Metadata-only ffmpeg probe — must not decode the full bitstream. */
+export const FFMPEG_METADATA_PROBE_TIMEOUT_MS = 15_000;
+
+/** VS day-tab detection runs on API routes; cap duration before any frame decode. */
+export const VS_DAY_DETECT_MAX_DURATION_SECONDS = 600;
+
 /**
  * Opening bookend is the first decoded frame (t=0). A 50ms seek already skips
  * the top of a fast leaderboard scroll. Scene detection still skips n=0, so
@@ -125,9 +131,18 @@ export type MedianFrameJpeg = {
 /** One JPEG at `floor(totalFrames / 2)`, using duration × fps as the frame count. */
 export async function extractMedianFrameJpeg(
   videoPath: string,
+  options?: { maxDurationSeconds?: number },
 ): Promise<MedianFrameJpeg | null> {
   if (!(await ffmpegAvailable())) return null;
   const probe = await probeVideoWithFfmpeg(videoPath);
+  const maxDuration =
+    options?.maxDurationSeconds ?? VS_DAY_DETECT_MAX_DURATION_SECONDS;
+  if (
+    probe.durationSeconds != null &&
+    probe.durationSeconds > maxDuration
+  ) {
+    return null;
+  }
   const median = medianFrameTimestampSeconds(probe.durationSeconds, probe.frameRateFps);
   if (!median) return null;
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hq-median-frame-"));
@@ -574,8 +589,11 @@ async function probeVideo(ffmpeg: string, videoPath: string): Promise<string> {
   try {
     const { stderr } = await execFileAsync(
       ffmpeg,
-      ["-hide_banner", "-i", videoPath, "-f", "null", "-"],
-      { maxBuffer: 10 * 1024 * 1024 },
+      ["-hide_banner", "-nostdin", "-i", videoPath],
+      {
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: FFMPEG_METADATA_PROBE_TIMEOUT_MS,
+      },
     );
     return stderr?.trim() ?? "";
   } catch (error) {

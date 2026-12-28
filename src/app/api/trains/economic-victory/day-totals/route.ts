@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireApiSession } from "@/lib/session";
-import { requireTrainOfficer } from "@/lib/rbac/require-permission";
+import { requireAlliancePermission } from "@/lib/rbac/require-permission";
 import { saveEconomicVictoryDayTotals } from "@/lib/trains/economic-victory-day-totals.server";
+import { vsActorForSession } from "@/lib/vs-performance/api-helpers.server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,13 @@ const bodySchema = z
 export async function POST(request: Request) {
   const sessionOrError = await requireApiSession();
   if (sessionOrError instanceof NextResponse) return sessionOrError;
-  const denied = await requireTrainOfficer(sessionOrError.id);
+  const actor = vsActorForSession(sessionOrError);
+  if (actor instanceof NextResponse) return actor;
+  const denied = await requireAlliancePermission(
+    sessionOrError.id,
+    actor.allianceId,
+    "trains:write",
+  );
   if (denied) return denied;
 
   let body: unknown;

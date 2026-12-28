@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const sessionOrError = await requireApiSession();
   if (sessionOrError instanceof NextResponse) return sessionOrError;
   const session = sessionOrError;
-  const denied = await requireSessionPermission(session.id, "scores:read");
+  const denied = await requireSessionPermission(session.id, "scores:write");
   if (denied) return denied;
 
   let form: FormData;
