@@ -27,8 +27,11 @@ export type MyVrPayload = {
   instituteLevel: number | null;
   effectiveVr: number | null;
   weeklyPassBoost: number;
-  /** True when the Commander's weekly pass is active (+250 effective VR). */
-  weeklyPassActive: boolean | null;
+  /** True when the Commander's weekly pass is active (+250 effective VR). Defaults on. */
+  weeklyPassActive: boolean;
+  /** Self-reported Faction War Rank virus resistance added to effective VR. */
+  warRankVrBonus: number;
+  warRankVrBonusMax: number;
   updatedAt: string | null;
   commanderName: string | null;
   percentile: MyVrPercentile | null;

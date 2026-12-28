@@ -232,6 +232,20 @@ export function mergedCommanderFields(
     next.currentSquadPowerJson = dup.currentSquadPowerJson;
   }
 
+  // Timestamp presence is the report signal so an explicit reset to 0 wins
+  // over an unreported default 0 on the other record.
+  if (
+    duplicateValueIsNewer({
+      keptValuePresent: kept.warRankVrBonusUpdatedAt != null,
+      duplicateValuePresent: dup.warRankVrBonusUpdatedAt != null,
+      keptUpdatedAt: kept.warRankVrBonusUpdatedAt,
+      duplicateUpdatedAt: dup.warRankVrBonusUpdatedAt,
+    })
+  ) {
+    next.warRankVrBonus = dup.warRankVrBonus;
+    next.warRankVrBonusUpdatedAt = dup.warRankVrBonusUpdatedAt;
+  }
+
   return next;
 }
 

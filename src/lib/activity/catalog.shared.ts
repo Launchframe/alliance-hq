@@ -196,6 +196,14 @@ export const activityCatalog = {
     resource: "memberProfile",
     payload: emptyPayloadSchema,
   },
+  "member.war_rank_vr_updated": {
+    feature: "members",
+    kind: "change",
+    visibility: "alliance",
+    descriptor: "updated",
+    resource: "memberProfile",
+    payload: emptyPayloadSchema,
+  },
   "scores.discarded": {
     feature: "scores",
     kind: "change",
@@ -283,6 +291,7 @@ export const activityEventInputSchema = z
     eventInput("member.rank_cleared", memberRankClearedPayloadSchema),
     eventInput("member.role_changed", memberRoleChangedPayloadSchema),
     eventInput("member.weekly_pass_updated", emptyPayloadSchema),
+    eventInput("member.war_rank_vr_updated", emptyPayloadSchema),
     eventInput("scores.discarded", scoresDiscardedPayloadSchema),
     eventInput("note.updated", emptyPayloadSchema),
     eventInput("account.email_changed", emptyPayloadSchema),

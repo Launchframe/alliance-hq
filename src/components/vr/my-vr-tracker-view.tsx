@@ -1,15 +1,19 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { fireCelebrationConfetti } from "@/lib/client/celebration-confetti";
 import type { MyVrPayload, MyVrPostResponse } from "@/lib/vr/my-vr.shared";
-import { effectiveBaseVr } from "@/lib/vr/effective-vr.shared";
+import {
+  effectiveBaseVr,
+  vrBreakdownTerms,
+} from "@/lib/vr/effective-vr.shared";
 import {
   coerceInstituteLevelFromBaseVr,
   maxInstituteLevel,
 } from "@/lib/vr/validation";
+import { seasonNumberFromKey } from "@/lib/vr/institute-levels.shared";
 import { Dialog } from "@/components/ui/dialog";
 import {
   FORM_SUBMIT_ENTER_KEY_HINT,
@@ -32,6 +36,12 @@ export function MyVrTrackerView({ initial }: Props) {
   const [percentileOpen, setPercentileOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [passBusy, setPassBusy] = useState(false);
+  const [warRankBusy, setWarRankBusy] = useState(false);
+  const [warRankDraft, setWarRankDraft] = useState(
+    String(initial.warRankVrBonus),
+  );
+  const savedWarRankBonusRef = useRef(initial.warRankVrBonus);
+  const refreshSeqRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [setDialogOpen, setSetDialogOpen] = useState(false);
   const [setLevelDraft, setSetLevelDraft] = useState("");
@@ -43,12 +53,20 @@ export function MyVrTrackerView({ initial }: Props) {
   );
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     const res = await fetch("/api/vr/me");
     const body = (await res.json()) as MyVrPayload & { error?: string };
     if (!res.ok) {
       throw new Error(body.error ?? t("loadFailed"));
     }
+    if (seq !== refreshSeqRef.current) return;
     setData(body);
+    setWarRankDraft((draft) =>
+      draft === String(savedWarRankBonusRef.current)
+        ? String(body.warRankVrBonus)
+        : draft,
+    );
+    savedWarRankBonusRef.current = body.warRankVrBonus;
   }, [t]);
 
   const onVrUpdated = useCallback(
@@ -56,12 +74,16 @@ export function MyVrTrackerView({ initial }: Props) {
       fireCelebrationConfetti();
       await refresh();
       setData((prev) => {
-        const pass = prev.weeklyPassActive ?? false;
         return {
           ...prev,
           currentVr: newVr,
           instituteLevel: coerceInstituteLevelFromBaseVr(prev.seasonKey, newVr),
-          effectiveVr: effectiveBaseVr(newVr, pass),
+          effectiveVr: effectiveBaseVr(
+            newVr,
+            prev.weeklyPassActive,
+            prev.warRankVrBonus,
+            prev.seasonKey,
+          ),
         };
       });
     },
@@ -159,6 +181,42 @@ export function MyVrTrackerView({ initial }: Props) {
     }
   };
 
+  const controlsBusy = busy || passBusy || warRankBusy;
+
+  const warRankDraftValue = /^\d+$/.test(warRankDraft.trim())
+    ? Number.parseInt(warRankDraft.trim(), 10)
+    : null;
+  const warRankDraftValid =
+    warRankDraftValue != null && warRankDraftValue <= data.warRankVrBonusMax;
+
+  const saveWarRankBonus = async () => {
+    if (warRankDraftValue == null || !warRankDraftValid) {
+      setError(t("warRankUpdateFailed"));
+      return;
+    }
+    setWarRankBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/vr/war-rank-bonus", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ warRankVrBonus: warRankDraftValue }),
+      });
+      await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(t("warRankUpdateFailed"));
+        return;
+      }
+      await refresh();
+      setWarRankDraft(String(warRankDraftValue));
+      savedWarRankBonusRef.current = warRankDraftValue;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("warRankUpdateFailed"));
+    } finally {
+      setWarRankBusy(false);
+    }
+  };
+
   const confirmAnomaly = (answer: "yes" | "no") => {
     void postVr({ confirm: answer });
   };
@@ -168,6 +226,7 @@ export function MyVrTrackerView({ initial }: Props) {
   const hasReported = baseVr != null && baseVr > 0;
   const maxLevel = maxInstituteLevel(data.seasonKey);
   const updatesLocked = data.vrUpdatesLocked;
+  const warRankLocked = updatesLocked || data.vrSandboxActive;
   const seasonLabelText = data.vrSandboxActive
     ? t("sandboxSeasonLabel")
     : updatesLocked && data.priorSeason
@@ -257,12 +316,12 @@ export function MyVrTrackerView({ initial }: Props) {
                 className="mt-2 font-mono text-sm text-hq-fg-muted"
                 data-testid="my-vr-breakdown"
               >
-                {data.weeklyPassActive
-                  ? t("vrBreakdownWithPass", {
-                      base: baseVr,
-                      pass: data.weeklyPassBoost,
-                    })
-                  : t("vrBreakdownBaseOnly", { base: baseVr })}
+                {vrBreakdownTerms(
+                  baseVr,
+                  data.weeklyPassActive,
+                  data.warRankVrBonus,
+                  data.seasonKey,
+                ).join(" + ")}
               </p>
             ) : null}
             {hasReported && data.instituteLevel != null ? (
@@ -282,14 +341,61 @@ export function MyVrTrackerView({ initial }: Props) {
               </span>
               <input
                 type="checkbox"
-                checked={data.weeklyPassActive ?? false}
-                disabled={busy || passBusy || updatesLocked}
+                checked={data.weeklyPassActive}
+                disabled={controlsBusy || updatesLocked}
                 onChange={(e) => void toggleWeeklyPass(e.target.checked)}
                 className="h-4 w-4 shrink-0 rounded border-hq-border bg-hq-canvas accent-hq-success"
                 data-testid="my-vr-weekly-pass-toggle"
                 aria-label={t("weeklyPassLabel")}
               />
             </label>
+          ) : null}
+
+          {hasReported &&
+          (seasonNumberFromKey(data.seasonKey) >= 6 ||
+            data.warRankVrBonus > 0) ? (
+            <form
+              className="space-y-2 rounded-xl border border-hq-border bg-hq-surface px-4 py-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveWarRankBonus();
+              }}
+            >
+              <label
+                htmlFor="my-vr-war-rank-input"
+                className="block text-sm text-hq-fg"
+              >
+                {t("warRankLabel")}
+              </label>
+              <p className="text-xs text-hq-fg-muted">{t("warRankHint")}</p>
+              <div className="flex items-center gap-2">
+                <input
+                  id="my-vr-war-rank-input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={warRankDraft}
+                  disabled={controlsBusy || warRankLocked}
+                  onChange={(e) => setWarRankDraft(e.target.value)}
+                  enterKeyHint={FORM_SUBMIT_ENTER_KEY_HINT}
+                  className="min-w-0 flex-1 rounded-lg border border-hq-border bg-hq-canvas px-3 py-2 font-mono text-sm text-hq-fg"
+                  data-testid="my-vr-war-rank-input"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    controlsBusy ||
+                    warRankLocked ||
+                    !warRankDraftValid ||
+                    warRankDraftValue === data.warRankVrBonus
+                  }
+                  className="rounded-lg border border-hq-border bg-hq-surface-muted px-4 py-2 text-sm font-medium text-hq-fg disabled:opacity-50"
+                  data-testid="my-vr-war-rank-save"
+                >
+                  {t("setSubmit")}
+                </button>
+              </div>
+            </form>
           ) : null}
 
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -468,12 +574,12 @@ export function MyVrTrackerView({ initial }: Props) {
           ) : null}
           {anomalyProposed != null ? (
             <p className="font-mono text-2xl font-bold text-hq-fg">
-              {data.weeklyPassActive
-                ? t("vrBreakdownWithPass", {
-                    base: anomalyProposed,
-                    pass: data.weeklyPassBoost,
-                  })
-                : t("vrBreakdownBaseOnly", { base: anomalyProposed })}
+              {vrBreakdownTerms(
+                anomalyProposed,
+                data.weeklyPassActive,
+                data.warRankVrBonus,
+                data.seasonKey,
+              ).join(" + ")}
             </p>
           ) : null}
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
