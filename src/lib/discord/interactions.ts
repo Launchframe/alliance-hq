@@ -232,6 +232,8 @@ export type ParsedButton =
   | { kind: "link_ask_officer" }
   | { kind: "train_pick"; memberId: string; date: string }
   | { kind: "train_confirm"; memberId: string; date: string; answer: "yes" | "no" }
+  | { kind: "train_gift_pick"; recordId: string; memberId: string }
+  | { kind: "train_gift_confirm"; recordId: string; memberId: string; answer: "yes" | "no" }
   | {
       kind: "train_override";
       memberId: string;
@@ -305,6 +307,10 @@ export function parseButtonCustomId(
       answer: trainConfirm[3] as "yes" | "no",
     };
   }
+  const trainGiftPick = /^train:gift_pick:([^:]+):([^:]+)$/.exec(customId);
+  if (trainGiftPick) return { kind: "train_gift_pick", recordId: trainGiftPick[1]!, memberId: trainGiftPick[2]! };
+  const trainGiftConfirm = /^train:gift_confirm:([^:]+):([^:]+):(yes|no)$/.exec(customId);
+  if (trainGiftConfirm) return { kind: "train_gift_confirm", recordId: trainGiftConfirm[1]!, memberId: trainGiftConfirm[2]!, answer: trainGiftConfirm[3] as "yes" | "no" };
   const trainOverride =
     /^train:override:([^:]+):(\d{4}-\d{2}-\d{2}):(yes|no)$/.exec(customId);
   if (trainOverride) {
@@ -594,6 +600,17 @@ export function buildWhoIsClaimButton(label: string, ashedMemberId: string) {
       ],
     },
   ];
+}
+
+export function buildTrainGiftPickButtons(recordId: string, candidates: Array<{ memberId: string; name: string }>) {
+  return [{ type: 1, components: candidates.slice(0, 5).map((c) => ({ type: 2, style: 1, label: c.name.slice(0, 80), custom_id: `train:gift_pick:${recordId}:${c.memberId}` })) }];
+}
+
+export function buildTrainGiftConfirmButtons(recordId: string, memberId: string, labels: { yes: string; no: string }) {
+  return [{ type: 1, components: [
+    { type: 2, style: 3, label: labels.yes.slice(0, 80), custom_id: `train:gift_confirm:${recordId}:${memberId}:yes` },
+    { type: 2, style: 4, label: labels.no.slice(0, 80), custom_id: `train:gift_confirm:${recordId}:${memberId}:no` },
+  ] }];
 }
 
 export function buildTrainConfirmButtons(

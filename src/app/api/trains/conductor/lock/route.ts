@@ -6,7 +6,10 @@ import { normalizeDiscordBotLocale } from "@/lib/discord/i18n";
 import { getEffectiveSeasonForAlliance } from "@/lib/game-season/sync";
 import { loadAllianceTrainLeadTimeSettings } from "@/lib/trains/alliance-train-lead-time.server";
 import { resolveTrainRequestContext } from "@/lib/trains/api-context";
-import { conductorLockBlockedByPendingConfirmation } from "@/lib/trains/conductor-record.shared";
+import {
+  conductorLockBlockedByPendingConfirmation,
+  effectiveConductorName,
+} from "@/lib/trains/conductor-record.shared";
 import { loadActiveAlliancePoolMembers } from "@/lib/members/game-roster";
 import { resolveRollDayConfig } from "@/lib/trains/day-config-resolve.server";
 import {
@@ -178,7 +181,7 @@ async function post(request: Request) {
       await maybeAnnounceTrainReady({
         allianceId: ctx.allianceId,
         date,
-        conductorName: locked.conductorMemberName,
+        conductorName: effectiveConductorName(locked),
         vipName: locked.vipMemberName,
         locale: normalizeDiscordBotLocale(body.locale),
       });

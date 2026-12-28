@@ -6609,7 +6609,20 @@
       "pickCancelled": "Cancelado — condutor inalterado.",
       "draftSaved": "Condutor rascunho para **{date}**: **{name}**. Use `/train-is-ready` para travar e anunciar.",
       "readyAnnounced": "**{name}** travado e anunciado para **{date}** no canal do trem.",
-      "readyLocked": "**{name}** travado para **{date}**. (Anúncios desativados ou sem canal — verifique o HQ.)"
+      "readyLocked": "**{name}** travado para **{date}**. (Anúncios desativados ou sem canal — verifique o HQ.)",
+      "statusGiftedLine": "\nPresenteado por: **{name}**",
+      "usageGiftMyTrain": "Uso: `/gift-my-train recipient:NomeDoMembro` (oficiais também podem informar `member:NomeDoDoador`).",
+      "giftNotLinked": "Vincule seu comandante com `/link-commander` antes de presentear um trem.",
+      "giftGiverNotFound": "Não foi possível identificar **{query}** no roster da aliança.",
+      "giftNoUpcomingTrain": "Nenhum trem destravado encontrado nos próximos 7 dias.",
+      "giftAlreadyGifted": "O trem de **{date}** já foi presenteado a **{recipient}** e não pode ser presenteado novamente.",
+      "giftAlreadyLocked": "O trem de **{date}** já está travado. Peça a um oficial para destravá-lo no Alliance HQ primeiro.",
+      "giftSameMember": "Escolha outro membro da aliança para presentear este trem.",
+      "giftConfirmPrompt": "Presentear o trem de **{giver}** em **{date}** para **{recipient}**? A vez de **{giver}** no sorteio continua usada e **{recipient}** mantém a próxima vez.",
+      "giftSaved": "Trem de **{giver}** em **{date}** presenteado para **{recipient}**.",
+      "giftCancelled": "Cancelado — presente do trem não registrado.",
+      "giftExpired": "Esta confirmação expirou. Execute `/gift-my-train` novamente.",
+      "giftNotAuthorized": "Somente o condutor designado ou um oficial pode confirmar este presente."
     },
     "profession": {
       "noProfessionSelect": "Você ainda não definiu uma profissão. Escolha seu papel:",

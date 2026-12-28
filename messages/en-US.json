@@ -6663,7 +6663,20 @@
       "pickCancelled": "Cancelled — conductor unchanged.",
       "draftSaved": "Draft conductor for **{date}**: **{name}**. Run `/train-is-ready` when ready to lock and announce.",
       "readyAnnounced": "Locked and announced **{name}** for **{date}** in your train channel.",
-      "readyLocked": "Locked **{name}** for **{date}**. (Announcements are off or no train channel — check Alliance HQ settings.)"
+      "readyLocked": "Locked **{name}** for **{date}**. (Announcements are off or no train channel — check Alliance HQ settings.)",
+      "statusGiftedLine": "\nGifted by: **{name}**",
+      "usageGiftMyTrain": "Usage: `/gift-my-train recipient:MemberName` (officers may also pass `member:GiverName`).",
+      "giftNotLinked": "Link your commander with `/link-commander` before gifting a train.",
+      "giftGiverNotFound": "Could not uniquely match **{query}** on the alliance roster.",
+      "giftNoUpcomingTrain": "No upcoming unlocked train found in the next 7 days.",
+      "giftAlreadyGifted": "The train for **{date}** was already gifted to **{recipient}** and cannot be gifted again.",
+      "giftAlreadyLocked": "The train for **{date}** is already locked. Ask an officer to unlock it in Alliance HQ first.",
+      "giftSameMember": "Choose another alliance member to gift this train to.",
+      "giftConfirmPrompt": "Gift **{giver}**'s train on **{date}** to **{recipient}**? **{giver}**'s pool turn stays used and **{recipient}** keeps a future turn.",
+      "giftSaved": "Gifted **{giver}**'s train on **{date}** to **{recipient}**.",
+      "giftCancelled": "Cancelled — train gift not recorded.",
+      "giftExpired": "That gift prompt expired. Run `/gift-my-train` again.",
+      "giftNotAuthorized": "Only the assigned conductor or an officer can confirm this gift."
     },
     "profession": {
       "noProfessionSelect": "You don't have a profession set yet. Choose your role:",

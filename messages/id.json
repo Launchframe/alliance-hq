@@ -2946,7 +2946,20 @@
       "statusLocked": "\nStatus: **locked** — train is on the platform.",
       "statusNoSelection": "No conductor selected yet for **{date}**.",
       "statusVipLine": "\nVIP: **{name}**",
-      "usageSetConductor": "Usage: `/set-conductor name:MemberName` (optional `date:YYYY-MM-DD`)."
+      "usageSetConductor": "Usage: `/set-conductor name:MemberName` (optional `date:YYYY-MM-DD`).",
+      "statusGiftedLine": "\nDihadiahkan oleh: **{name}**",
+      "usageGiftMyTrain": "Penggunaan: `/gift-my-train recipient:NamaAnggota` (perwira juga dapat menambahkan `member:NamaPemberi`).",
+      "giftNotLinked": "Tautkan komandan Anda dengan `/link-commander` terlebih dahulu.",
+      "giftGiverNotFound": "Tidak dapat mencocokkan **{query}** secara unik di daftar aliansi.",
+      "giftNoUpcomingTrain": "Tidak ada kereta terbuka yang ditemukan dalam 7 hari ke depan.",
+      "giftAlreadyGifted": "Kereta untuk **{date}** sudah dihadiahkan kepada **{recipient}** dan tidak dapat dihadiahkan lagi.",
+      "giftAlreadyLocked": "Kereta untuk **{date}** sudah dikunci. Minta perwira membukanya di Alliance HQ terlebih dahulu.",
+      "giftSameMember": "Pilih anggota aliansi lain sebagai penerima kereta ini.",
+      "giftConfirmPrompt": "Hadiahkan kereta **{giver}** pada **{date}** kepada **{recipient}**? Giliran **{giver}** tetap terpakai dan **{recipient}** tetap menyimpan giliran berikutnya.",
+      "giftSaved": "Kereta **{giver}** pada **{date}** dihadiahkan kepada **{recipient}**.",
+      "giftCancelled": "Dibatalkan — hadiah kereta tidak dicatat.",
+      "giftExpired": "Konfirmasi hadiah ini kedaluwarsa. Jalankan `/gift-my-train` lagi.",
+      "giftNotAuthorized": "Hanya kondektur yang ditugaskan atau perwira yang dapat mengonfirmasi hadiah ini."
     },
     "translate": {
       "disabled": "Message translation is turned off for this alliance. The alliance owner can turn it on with `/set-translation enabled:true`.",

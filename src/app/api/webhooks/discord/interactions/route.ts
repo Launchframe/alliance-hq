@@ -22,6 +22,8 @@ import {
   buildThpConfirmButtons,
   buildKillsConfirmButtons,
   buildTrainConfirmButtons,
+  buildTrainGiftConfirmButtons,
+  buildTrainGiftPickButtons,
   buildTrainPickButtons,
   buildWhoIsClaimButton,
   buildWhoIsPickButtons,
@@ -124,6 +126,11 @@ import {
   handleDiscordWhoIsConductor,
   handleDiscordSetConductor,
 } from "@/lib/trains/discord-bot-handlers.server";
+import {
+  handleDiscordGiftConfirm,
+  handleDiscordGiftMyTrain,
+  handleDiscordGiftPick,
+} from "@/lib/trains/discord-gift-handler.server";
 import { loadAllianceMembersForBot } from "@/lib/vr/member-roster";
 import {
   handleDiscordMyEngineers,
@@ -884,6 +891,16 @@ async function handleSlashCommand(
     return channelVisibleCommandResponse(result.reply);
   }
 
+  if (commandName === "gift-my-train") {
+    if (!guildId) return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
+    const recipient = parseSlashOptionString(payload, "recipient");
+    if (!recipient?.trim()) return discordMessageResponse(t("train.usageGiftMyTrain"), undefined, EPHEMERAL);
+    const result = await handleDiscordGiftMyTrain({ allianceId, guildId, discordUserId, locale, recipient, member: parseSlashOptionString(payload, "member") });
+    if (result.pickCandidates) return discordMessageResponse(result.reply, buildTrainGiftPickButtons(result.pickCandidates.recordId, result.pickCandidates.candidates), EPHEMERAL);
+    if (result.pendingConfirm) return discordMessageResponse(result.reply, buildTrainGiftConfirmButtons(result.pendingConfirm.recordId, result.pendingConfirm.recipientMemberId, { yes: t("buttons.yes"), no: t("buttons.no") }), EPHEMERAL);
+    return discordMessageResponse(result.reply, undefined, EPHEMERAL);
+  }
+
   if (commandName === "train-is-ready") {
     if (!guildId) {
       return channelVisibleCommandResponse(t("errors.guildNotRegistered"));
@@ -1388,6 +1405,18 @@ async function handleButton(payload: DiscordInteractionPayload) {
       );
     }
     return discordButtonResponse(result.reply, [], CHANNEL_VISIBLE);
+  }
+
+  if (parsed.kind === "train_gift_pick") {
+    const result = await handleDiscordGiftPick({ allianceId, discordUserId, locale, recordId: parsed.recordId, recipientMemberId: parsed.memberId });
+    const btns = result.pendingConfirm ? buildTrainGiftConfirmButtons(result.pendingConfirm.recordId, result.pendingConfirm.recipientMemberId, { yes: t("buttons.yes"), no: t("buttons.no") }) : [];
+    return discordButtonResponse(result.reply, btns, EPHEMERAL);
+  }
+
+  if (parsed.kind === "train_gift_confirm") {
+    if (parsed.answer === "no") return discordButtonResponse(t("train.giftCancelled"), [], EPHEMERAL);
+    const result = await handleDiscordGiftConfirm({ allianceId, guildId: interactionGuildId(payload), discordUserId, locale, recordId: parsed.recordId, recipientMemberId: parsed.memberId });
+    return discordButtonResponse(result.reply, [], EPHEMERAL);
   }
 
   if (parsed.kind === "train_override") {

@@ -12,8 +12,10 @@ import {
   clearConductorDepartingSoonAnnounced,
 } from "@/lib/trains/repository";
 import { getServerCalendarDate, refreshExhaustedPoolsForDay } from "@/lib/trains/service";
+import { effectiveConductorName } from "@/lib/trains/conductor-record.shared";
 import {
   formatTrainDepartingSoonMessage,
+  formatTrainGiftedAnnouncement,
   formatTrainReadyMessage,
   groupTrainChannelsByAlliance,
   shouldAnnounceTrainLockForDate,
@@ -76,6 +78,27 @@ export async function announceTrainReadyToAlliance(input: {
       source: "train.ready",
     });
     if (ok) posted += 1;
+    else skipped += 1;
+  }
+  return { posted, skipped };
+}
+
+/** Post bilingual D&D gift announcement to registered train channels (not limited to today). */
+export async function announceTrainGiftedToAlliance(input: {
+  allianceId: string;
+  date: string;
+  giverName: string;
+  recipientName: string;
+  guildId?: string | null;
+}): Promise<{ posted: number; skipped: number }> {
+  if (!(await getAllianceTrainDiscordAnnouncementsEnabled(input.allianceId))) return { posted: 0, skipped: 0 };
+  const message = formatTrainGiftedAnnouncement({ date: input.date, giverName: input.giverName, recipientName: input.recipientName });
+  const all = await listGuildTrainChannelsForAlliance(input.allianceId);
+  const targets = input.guildId ? all.filter((r) => r.guildId === input.guildId) : all;
+  let posted = 0;
+  let skipped = 0;
+  for (const target of targets) {
+    if (await postDiscordChannelMessage(target.channelId, message, { source: "train.gifted" })) posted += 1;
     else skipped += 1;
   }
   return { posted, skipped };
@@ -152,10 +175,11 @@ export async function maybeAnnounceTrainReady(input: {
       input.date,
       seasonKey,
     );
-    if (!record?.lockedAt || !record.conductorMemberName) {
+    const resolvedName = effectiveConductorName(record);
+    if (!record?.lockedAt || !resolvedName) {
       return { posted: 0, skipped: 0 };
     }
-    conductorName = record.conductorMemberName;
+    conductorName = resolvedName;
     vipName = record.vipMemberName;
   }
 
@@ -188,7 +212,7 @@ export async function lockTrainAndAnnounce(input: {
     allianceId: input.allianceId,
     date: input.date,
     guildId: input.guildId,
-    conductorName: locked.conductorMemberName,
+    conductorName: effectiveConductorName(locked),
     vipName: locked.vipMemberName,
     locale: input.locale,
   });
@@ -260,7 +284,7 @@ export async function processDepartingSoonReminders(): Promise<{
     }
 
     const message = formatTrainDepartingSoonMessage({
-      conductorName: record.conductorMemberName,
+      conductorName: effectiveConductorName(record) ?? record.conductorMemberName,
       date: today,
       trainsUrl: trainsUrlForLocale(),
     });

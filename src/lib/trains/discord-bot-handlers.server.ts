@@ -17,6 +17,7 @@ import {
   draftConductorForAlliance,
   lockTrainAndAnnounce,
 } from "@/lib/trains/discord-bot.server";
+import { effectiveConductorName } from "@/lib/trains/conductor-record.shared";
 import { getConductorRecord } from "@/lib/trains/repository";
 import { getServerCalendarDate } from "@/lib/trains/service";
 import { getEffectiveSeasonForAlliance } from "@/lib/game-season/sync";
@@ -57,23 +58,27 @@ function localizedTrainStatusReply(
   t: ReturnType<typeof createDiscordTranslator>,
   record: {
     conductorMemberName: string | null;
+    giftedToMemberName?: string | null;
     vipMemberName: string | null;
     lockedAt: Date | null;
   },
   date: string,
 ): string {
-  if (!record.conductorMemberName?.trim()) {
+  const displayName = effectiveConductorName(record)?.trim();
+  if (!displayName) {
     return t("train.statusNoSelection", { date });
   }
+  const giftedLine =
+    record.giftedToMemberName?.trim() && record.conductorMemberName?.trim()
+      ? t("train.statusGiftedLine", { name: record.conductorMemberName.trim() })
+      : "";
   const vip = record.vipMemberName?.trim()
     ? t("train.statusVipLine", { name: record.vipMemberName.trim() })
     : "";
   const status = record.lockedAt ? t("train.statusLocked") : t("train.statusDraft");
   return (
-    t("train.statusHeader", {
-      date,
-      name: record.conductorMemberName.trim(),
-    }) +
+    t("train.statusHeader", { date, name: displayName }) +
+    giftedLine +
     vip +
     status
   );
